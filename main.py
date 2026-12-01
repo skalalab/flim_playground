@@ -18,7 +18,8 @@ def main():
         return base / rel
 
     logo_file = resource_path("logo.png")
-    deployed_url = "https://flim-playground.streamlit.app/"
+    deployed_url = "https://flim-playground.skala-lab-vault.org/"
+    backup_url = "https://flim-playground.streamlit.app/"
     github_repo_url = "https://github.com/skalalab/flim_playground"
     doc_github_url = "https://skalalab.github.io/flim_playground_doc/"
     doc_extraction_url = "https://skalalab.github.io/flim_playground_doc/data_extraction.html"
@@ -415,7 +416,7 @@ def main():
     st.markdown(
         f"[Documentation]({doc_github_url}) &nbsp;·&nbsp; "
         f"[GitHub Repo]({github_repo_url}) &nbsp;·&nbsp; "
-        f"[Streamlit Cloud]({deployed_url}) *(Data Analysis only)*"
+        f"[Online demo]({deployed_url}) ([backup]({backup_url})) *(Data Analysis only)*"
     )
 
 if __name__ == "__main__":

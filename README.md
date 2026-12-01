@@ -9,7 +9,7 @@
   <a href="#install-windows"><img src="https://img.shields.io/badge/Windows-supported-0078D6?logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0wIDBoMTEuNHYxMS40SDB6TTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6TTEyLjYgMTIuNkgyNFYyNEgxMi42eiIvPjwvc3ZnPg==" alt="Windows supported"></a>
   <a href="#install-macos"><img src="https://img.shields.io/badge/macOS-supported-000000?logo=apple&logoColor=white" alt="macOS supported"></a>
   <a href="#install-linux"><img src="https://img.shields.io/badge/Linux-supported-FCC624?logo=linux&logoColor=black" alt="Linux supported"></a>
-  <a href="https://flim-playground.streamlit.app/"><img src="https://img.shields.io/badge/try-live%20demo-2ea44f" alt="Try the live demo"></a>
+  <a href="https://flim-playground.skala-lab-vault.org/"><img src="https://img.shields.io/badge/try-live%20demo-2ea44f" alt="Try the live demo"></a>
   <a href="https://skalalab.github.io/flim_playground_doc/"><img src="https://img.shields.io/badge/docs-online-0969da" alt="Online documentation"></a>
   <a href="https://doi.org/10.5281/zenodo.19744706"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.19744706.svg" alt="DOI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/skalalab/flim_playground" alt="MIT license"></a>
@@ -17,7 +17,7 @@
 
 FLIM Playground is a **FLIM-focused framework for multimodal single-cell imaging**. It extracts measurements from fluorescence lifetime imaging microscopy (FLIM) data, supports quantitative phase imaging (QPI) as an additional modality, and analyzes your own tabular datasets through interactive visual-analytic modules. Its shared configuration, feature schema, and export workflow are designed to expand to additional imaging modalities.
 
-**[Try Data Analysis in your browser](https://flim-playground.streamlit.app/)** · **[Download the desktop app](https://github.com/skalalab/flim_playground/releases)** · **[Read the documentation](https://skalalab.github.io/flim_playground_doc/)** · **[Browse example data](./example_data/)**
+**[Try Data Analysis in your browser](https://flim-playground.skala-lab-vault.org/)** ([backup](https://flim-playground.streamlit.app/)) · **[Download the desktop app](https://github.com/skalalab/flim_playground/releases)** · **[Read the documentation](https://skalalab.github.io/flim_playground_doc/)** · **[Browse example data](./example_data/)**
 
 ## What FLIM Playground does
 
@@ -42,7 +42,7 @@ FLIM is the primary workflow today, with quantitative phase image (QPI) and gene
 
 ## Try it in 60 seconds
 
-1. Open the [browser demo](https://flim-playground.streamlit.app/).
+1. Open the [browser demo](https://flim-playground.skala-lab-vault.org/).
 2. Go to **Data Analysis** and upload the included [inhibitors.csv](./example_data/Data_Analysis/inhibitors.csv) dataset.
 3. Review the detected column roles and feature groups.
 4. Open a histogram, feature comparison, or dimensional-reduction module.
@@ -67,7 +67,7 @@ The hosted demo is intended for analysis of example or non-sensitive data. Use t
 
 ### Browser demo
 
-Use the [live Data Analysis demo](https://flim-playground.streamlit.app/) without installing anything. It demonstrates table-based analysis; FLIM Data Extraction requires the desktop application.
+Use the [live Data Analysis demo](https://flim-playground.skala-lab-vault.org/) without installing anything; if it is down, the same app runs on [Streamlit Community Cloud](https://flim-playground.streamlit.app/). It demonstrates table-based analysis; FLIM Data Extraction requires the desktop application.
 
 ### Option 1: Download from Releases
 
