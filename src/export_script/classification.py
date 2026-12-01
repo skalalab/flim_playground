@@ -2,12 +2,17 @@
 from src.export_script.skeleton import MethodSpec, _extract_source
 
 
-def _print_classification_statistics(metrics):
-    """Report shared metrics with the app table's precision and unweighted averages."""
+def _print_classification_statistics(overall_rows, metrics):
+    """Print the app's Overall Metrics rows, then its per-class table with the same
+    precision and unweighted averages."""
+    header, *body = overall_rows
+    print("| " + " | ".join(header) + " |")
+    print("|" + "|".join("---" for _ in header) + "|")
+    for row in body:
+        print("| " + " | ".join(row) + " |")
+    print()
     per_class = metrics["per_class"]
     total_n = sum(result["n"] for result in per_class.values())
-    print(f"Accuracy: {metrics['accuracy']:.4f}")
-    print(f"Total N: {total_n}")
     print("| Class | N | Precision | Recall | Specificity | Youden's J | F1 Score |")
     print("|-------|---|-----------|--------|-------------|------------|----------|")
     fields = ("precision", "recall", "specificity", "youdens_j", "f1_score")
@@ -20,7 +25,6 @@ def _print_classification_statistics(metrics):
             f"{sum(result[field] for result in per_class.values()) / class_count:.4f}"
             for field in fields)
         print(f"| Average | {total_n / class_count:.2f} | {averages} |")
-    print(f"Balanced Accuracy: {metrics['balanced_accuracy']:.4f}")
 
 
 def _build_classification(state: dict) -> str:
@@ -31,6 +35,11 @@ def _build_classification(state: dict) -> str:
         plot_confusion_matrix,
         plot_feature_importance,
         plot_roc_curve,
+        _auc,
+        _fit_predict,
+        _resample,
+        overall_metric_rows,
+        per_group_metric_rows,
         prepare_data,
         run_classification,
     )
@@ -38,9 +47,10 @@ def _build_classification(state: dict) -> str:
 
     # Inlined from the app so the script computes exactly what the page did.
     computation_src = _extract_source(
-        prepare_data, _build_classifier, calculate_metrics, _print_classification_statistics,
+        _resample, prepare_data, _build_classifier, calculate_metrics, _print_classification_statistics,
         calculate_roc_curve, plot_roc_curve, plot_confusion_matrix, plot_feature_importance,
-        TunedThresholdClassifierCV, run_classification,
+        TunedThresholdClassifierCV, _fit_predict, _auc, overall_metric_rows, per_group_metric_rows,
+        run_classification,
     )
 
     return f"""
@@ -68,12 +78,12 @@ if n_classes < 2:
     raise ValueError(f"Need at least 2 classes for classification, but only found {{n_classes}}: {{df['classes'].unique().tolist()}}. "
                      "Check your CLASSIFY_CLASSES and categorical filters.")
 
-df_classify = df[feature_cols + ["classes"]]
+df_classify = df[feature_cols + ([GROUP_BY] if GROUP_BY else []) + ["classes"]]
 
 # --- Fit, tune and predict through the app's own pipeline (pasted above) ---
 error_msg, result = run_classification(
     df_classify, CLASSIFICATION_METHOD, TRAIN_SIZE, SAMPLING_METHOD, CLASS_WEIGHT,
-    THRESHOLD_METHOD, CLASSIFIER_PARAMS, RANDOM_STATE)
+    THRESHOLD_METHOD, CLASSIFIER_PARAMS, RANDOM_STATE, group_by=GROUP_BY, n_folds=N_FOLDS)
 if error_msg:
     raise RuntimeError(error_msg)
 classifier = result["classifier"]
@@ -85,7 +95,11 @@ metrics, threshold_values = result["metrics"], result["threshold_values"]
 print("=" * 60)
 print(f"Classification Results: {{CLASSIFICATION_METHOD}}")
 print("=" * 60)
-_print_classification_statistics(metrics)
+_print_classification_statistics(overall_metric_rows(result), metrics)
+if result["per_group"]:
+    print()
+    for row in result["per_group"]:
+        print("| " + " | ".join(row) + " |")
 
 # --- Plots ---
 fig_roc = plot_roc_curve(y_test, y_score, axis_label_size=AXIS_LABEL_SIZE,
@@ -122,6 +136,8 @@ def _config_lines(state: dict) -> list[str]:
         f"CLASSIFIER_PARAMS = {mp.get('classifier_params', {})!r}",
         f"CLASSIFY_BY = {mp.get('classify_by', [])!r}  # Categorical columns used to build class labels",
         f"CLASSIFY_CLASSES = {mp.get('classify_classes', [])!r}  # Selected class values to include",
+        f"GROUP_BY = {mp.get('group_by')!r}  # Hold out each value of this column (e.g. patient); None = random row split",
+        f"N_FOLDS = {mp.get('n_folds')!r}  # Folds when GROUP_BY is set; the number of groups = leave-one-group-out",
         "RANDOM_STATE = 42",
     ]
 
@@ -129,10 +145,11 @@ def _config_lines(state: dict) -> list[str]:
 def _imports(state: dict) -> list[str]:
     mp = state.get("method_params", {})
     extra = [
-        "from sklearn.model_selection import train_test_split, StratifiedKFold",
+        "from sklearn.model_selection import train_test_split, StratifiedKFold, StratifiedGroupKFold, LeaveOneGroupOut",
+        "from types import SimpleNamespace",
         "from sklearn.preprocessing import StandardScaler, label_binarize",
         "from sklearn.pipeline import make_pipeline",
-        "from sklearn.metrics import roc_curve, auc, confusion_matrix, ConfusionMatrixDisplay, balanced_accuracy_score, f1_score, accuracy_score, get_scorer",
+        "from sklearn.metrics import roc_curve, auc, roc_auc_score, confusion_matrix, ConfusionMatrixDisplay, balanced_accuracy_score, f1_score, accuracy_score, get_scorer",
         "from sklearn.base import clone",
         "from scipy.optimize import minimize",
         "from copy import deepcopy",

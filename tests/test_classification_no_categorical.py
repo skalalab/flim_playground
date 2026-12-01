@@ -24,7 +24,6 @@ def _no_categorical_script():
         fov_name_col="image_name",
         selected_features=["f1", "f2"],
         classifier="Random Forest",
-        splits=0.7,
     )
     if error_msg:
         st.error(error_msg)
@@ -47,7 +46,6 @@ def _has_categorical_script():
         fov_name_col="image_name",
         selected_features=["f1", "f2"],
         classifier="Random Forest",
-        splits=0.7,
     )
     if error_msg:
         st.error(error_msg)

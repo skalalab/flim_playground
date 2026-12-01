@@ -1,19 +1,33 @@
 import html
+from types import SimpleNamespace
 
 import numpy as np 
 import pandas as pd
-from sklearn.metrics import roc_curve, auc, confusion_matrix, ConfusionMatrixDisplay
+from sklearn.metrics import roc_curve, auc, roc_auc_score, confusion_matrix, ConfusionMatrixDisplay
 from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.svm import SVC
 from sklearn.preprocessing import label_binarize, StandardScaler
 from sklearn.pipeline import make_pipeline
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import train_test_split, LeaveOneGroupOut, StratifiedGroupKFold
+from sklearn.base import clone
 from imblearn.over_sampling import RandomOverSampler
 from imblearn.under_sampling import RandomUnderSampler
 import matplotlib.pyplot as plt
 from copy import deepcopy
 from src.tuned_threshold_classifier import TunedThresholdClassifierCV
+
+def _resample(X, y, sampling_method, random_state, groups=None):
+    sampler = None
+    if sampling_method == "Undersampling":
+        sampler = RandomUnderSampler(random_state=random_state)
+    elif sampling_method == "Oversampling":
+        sampler = RandomOverSampler(random_state=random_state)
+    if sampler is None:
+        return X, y, groups
+    X, y = sampler.fit_resample(X, y)
+    # Kept and duplicated rows stay in their group.
+    return X, y, None if groups is None else np.asarray(groups)[sampler.sample_indices_]
 
 def prepare_data(df, splits, sampling_method, random_state):
     X = df.iloc[:, :-1]
@@ -22,15 +36,7 @@ def prepare_data(df, splits, sampling_method, random_state):
         X_train, X_test, y_train, y_test =  train_test_split(X, y, test_size=1-splits, random_state=random_state, stratify=y)   # keeps original class fractions
     except ValueError as e:
         return f"Error splitting data: {e}", None, None, None, None
-    sampler = None
-    if sampling_method == "Undersampling":
-        sampler = RandomUnderSampler(random_state=random_state)
-    elif sampling_method == "Oversampling":
-        sampler = RandomOverSampler(random_state=random_state)
-
-    if sampler is not None:
-        X_train, y_train = sampler.fit_resample(X_train, y_train)
-    
+    X_train, y_train, _ = _resample(X_train, y_train, sampling_method, random_state)
     return "", X_train, X_test, y_train, y_test
 
 def calculate_roc_curve(num_classes, y_test, y_score, classes=None):
@@ -264,37 +270,71 @@ def calculate_metrics(y_test, y_pred):
         'classes': classes
     }
 
-def create_overall_accuracy_table(metrics_dict):
+def _auc(y_true, y_score, classes):
+    """ROC AUC for these rows: positive-class column when binary, one-vs-rest macro
+    otherwise. NaN when a class is missing from the rows."""
+    try:
+        if len(classes) == 2:
+            return roc_auc_score(np.asarray(y_true) == classes[1], y_score[:, 1])
+        return roc_auc_score(y_true, y_score, multi_class="ovr", labels=classes)
+    except ValueError:
+        return np.nan
+
+
+def overall_metric_rows(result):
+    """Rows of the Overall Metrics table as strings: header, balanced accuracy, accuracy,
+    AUC, then the row counts.
+
+    Balanced accuracy leads because plain accuracy flatters a model that favours the
+    largest class. Grouped runs give each score as mean ± SD across folds. The exported
+    script prints the same rows, so this is the parity contract.
     """
-    Create a markdown table with overall accuracy.
-    
-    Args:
-        metrics_dict: Dictionary containing metrics (from calculate_metrics)
-    
-    Returns:
-        str: Markdown formatted table
-    """
-    # Calculate total N
-    total_n = sum(metrics['n'] for metrics in metrics_dict['per_class'].values()) if 'per_class' in metrics_dict else 0
-    
-    table = "    | **Metric** | **Value** |\n"
-    table += "    |------------|-----------|\n"
-    table += f"    | **Accuracy** | {metrics_dict['accuracy']:.4f} |\n"
-    table += f"    | **N** | {total_n} |\n"
-    
-    return f"\n{table}"
+    y_test, y_pred = np.asarray(result["y_test"]), np.asarray(result["y_pred"])
+    y_score = np.asarray(result["y_score"])
+    classes = np.unique(y_test)
+    folds = result.get("folds")
+    parts = ([np.arange(len(y_test))] if folds is None
+             else [np.flatnonzero(folds == fold) for fold in np.unique(folds)])
+
+    scores = {"Balanced Accuracy": [], "Accuracy": [], "AUC": []}
+    for rows in parts:
+        metrics = calculate_metrics(y_test[rows], y_pred[rows])
+        scores["Balanced Accuracy"].append(metrics["balanced_accuracy"])
+        scores["Accuracy"].append(metrics["accuracy"])
+        scores["AUC"].append(_auc(y_test[rows], y_score[rows], classes))
+    def shown(values):
+        if np.isnan(values).any():
+            return "n/a"
+        if folds is None:
+            return f"{values[0]:.4f}"
+        return f"{np.mean(values):.4f} ± {np.std(values, ddof=1):.4f}"
+
+    rows = [["Metric", "Value"]] + [[name, shown(values)] for name, values in scores.items()]
+    if folds is None:
+        rows.append(["N (Train / Test)", f"{len(result['y_train'])} / {len(y_test)}"])
+    else:
+        rows.append(["N (Tested)", f"{len(y_test)} in {len(parts)} folds"])
+    return rows
+
 
 PER_CLASS_FIELDS = ("precision", "recall", "specificity", "youdens_j", "f1_score")
 PER_CLASS_HEADER = ["Class", "N", "Precision", "Recall", "Specificity", "Youden's J", "F1 Score"]
 # Which column a threshold-tuning method optimised, marked red in the table.
 _TUNED_COLUMN = {"Balanced Accuracy": "Recall", "F1 Score": "F1 Score"}
 
-_PER_CLASS_STYLES = (
+_METRIC_TABLE_STYLES = (
     "<style>"
-    ".fp-per-class table {border-collapse: collapse; font-variant-numeric: tabular-nums;}"
-    ".fp-per-class th, .fp-per-class td {padding: 0.25rem 1rem 0.25rem 0; text-align: left; white-space: nowrap;}"
-    ".fp-per-class th {border-bottom: 1px solid rgba(128, 128, 128, 0.4);}"
-    ".fp-per-class .fp-tuned {color: red;}"
+    # Styled like Streamlit's Markdown tables; currentColor keeps the borders right in
+    # dark mode. A table wider than its column scrolls inside it instead of being cut off.
+    ".fp-metrics {overflow-x: auto; max-width: 100%;}"
+    # 14px like the page's other text, and snug padding, so both tables fit side by side at 1280px.
+    ".fp-metrics table {border-collapse: collapse; font-size: 0.875rem; font-variant-numeric: tabular-nums;"
+    " margin-bottom: 1rem;}"
+    ".fp-metrics th, .fp-metrics td {padding: 0.375rem 0.5rem; text-align: left; white-space: nowrap;"
+    " line-height: 1.6; vertical-align: middle;"
+    " border: 1px solid color-mix(in srgb, currentColor 10%, transparent);}"
+    ".fp-metrics th {font-weight: 700;}"
+    ".fp-metrics .fp-tuned {color: red;}"
     "</style>"
 )
 
@@ -319,18 +359,30 @@ def per_class_metric_rows(metrics_dict):
 
 
 def create_per_class_metrics_table(metrics_dict, threshold_method):
-    """The per-class metrics as an HTML table for ``st.html``; the tuned metric is red.
+    """The per-class metrics as an HTML table for ``st.html``; the tuned metric is red."""
+    return _metric_table_html(per_class_metric_rows(metrics_dict), _TUNED_COLUMN.get(threshold_method))
+
+
+def create_overall_metrics_table(result):
+    """The overall metrics as an HTML table for ``st.html``."""
+    return _metric_table_html(overall_metric_rows(result))
+
+
+def _metric_table_html(table_rows, tuned=None):
+    """Rows (header first) as an HTML table; the ``tuned`` column is red.
 
     Class values come from the file and are escaped into fixed markup. ``st.html``
     parses no Markdown, so a value may hold HTML, pipes, backticks or line breaks
     without changing the table, and the sanitizer stands behind the escaping.
     """
-    tuned = _TUNED_COLUMN.get(threshold_method)
-    header, *body = per_class_metric_rows(metrics_dict)
+    header, *body = table_rows
 
     def cell(tag, column, value):
-        marked = ' class="fp-tuned"' if column == tuned else ""
-        return f"<{tag}{marked}>{html.escape(str(value))}</{tag}>"
+        text = html.escape(str(value))
+        # Red on the text, not the cell, so the cell borders keep the table's colour.
+        if column == tuned:
+            text = f'<span class="fp-tuned">{text}</span>'
+        return f"<{tag}>{text}</{tag}>"
 
     head = "<tr>" + "".join(cell("th", column, column) for column in header) + "</tr>"
     if body:
@@ -339,7 +391,7 @@ def create_per_class_metrics_table(metrics_dict, threshold_method):
             for row in body)
     else:
         rows = "<tr><td>No data</td>" + "<td>-</td>" * (len(header) - 1) + "</tr>"
-    return (f'{_PER_CLASS_STYLES}<div class="fp-per-class"><table>'
+    return (f'{_METRIC_TABLE_STYLES}<div class="fp-metrics"><table>'
             f"<thead>{head}</thead><tbody>{rows}</tbody></table></div>")
 
 
@@ -411,10 +463,78 @@ def _build_classifier(method, class_weight, classifier_params, random_state):
     raise ValueError(f"Unsupported classification method: {method}")
 
 
-def run_classification(df, method, splits, sampling_method, class_weight, threshold_method, classifier_params=None, random_state=42):
-    error_msg, X_train, X_test, y_train, y_test = prepare_data(df, splits, sampling_method, random_state)
-    if error_msg:
-        return error_msg, None
+def _fit_predict(classifier, threshold_method, X_train, y_train, X_test, random_state, groups=None):
+    """Fit, tune thresholds if asked (with folds that hold out whole groups when
+    groups are given), and predict X_test: (model, y_pred, y_score, thresholds)."""
+    if threshold_method in ["Balanced Accuracy", "F1 Score"]:
+        scoring = {"Balanced Accuracy": "balanced_accuracy", "F1 Score": "f1_macro"}[threshold_method]
+        tuned = TunedThresholdClassifierCV(
+            deepcopy(classifier), scoring=scoring, random_state=random_state,
+        ).fit(X_train, y_train, groups)
+        # Binary: best_threshold_; multi-class: best_thresholds_.
+        thresholds = tuned.best_threshold_ if tuned.n_classes_ == 2 else tuned.best_thresholds_
+        return tuned.estimator, tuned.predict(X_test), tuned.predict_proba(X_test), thresholds
+    classifier.fit(X_train, y_train)
+    # Default threshold (0.5) for binary classification.
+    thresholds = 0.5 if threshold_method == "None" and len(np.unique(y_train)) == 2 else None
+    return classifier, classifier.predict(X_test), classifier.predict_proba(X_test), thresholds
+
+
+def per_group_metric_rows(group_by, groups, folds, y_test, y_pred, y_score):
+    """Rows of the per-group table as strings: header, one row per held-out group,
+    and the mean ± SD (sample) of each score across folds.
+
+    The exported script prints the same rows, so this is the parity contract.
+    """
+    y_test, y_pred, y_score = np.asarray(y_test), np.asarray(y_pred), np.asarray(y_score)
+    classes = np.unique(y_test)
+
+    def scores(rows):
+        metrics = calculate_metrics(y_test[rows], y_pred[rows])
+        return metrics["accuracy"], metrics["balanced_accuracy"], _auc(y_test[rows], y_score[rows], classes)
+
+    def split(labels):
+        labels = np.asarray(labels)
+        return [(value, np.flatnonzero(labels == value)) for value in np.unique(labels)]
+
+    rows = [[str(group_by), "N", "Accuracy", "Balanced Accuracy", "AUC"]]
+    for group, rows_of_group in split(groups):
+        rows.append([str(group), str(len(rows_of_group)), *(f"{v:.4f}" for v in scores(rows_of_group))])
+    per_fold = np.array([scores(rows_of_fold) for _, rows_of_fold in split(folds)])
+    rows.append([f"Mean ± SD across {len(per_fold)} folds", f"{len(y_test) / len(per_fold):.2f}",
+                 *(f"{np.mean(values):.4f} ± {np.std(values, ddof=1):.4f}" for values in per_fold.T)])
+    return rows
+
+
+def run_classification(df, method, splits, sampling_method, class_weight, threshold_method,
+                       classifier_params=None, random_state=42, group_by=None, n_folds=None):
+    """Fit and score a classifier on df (features..., [group_by], class label last).
+
+    Without group_by: one stratified random split of rows, sized by splits.
+    With group_by: every group is held out once (one fold per group, or n_folds
+    stratified group folds) and the scores pool all held-out predictions.
+    """
+    if group_by:
+        X, y = df.iloc[:, :-1].drop(columns=group_by), df.iloc[:, -1]
+        groups = df[group_by].to_numpy()
+        classes = set(y)
+        # A held-out group without every class cannot score every class.
+        for group, labels in y.groupby(groups):
+            if set(labels) != classes:
+                missing = ", ".join(map(str, sorted(classes - set(labels))))
+                return f"Every {group_by} must contain every class: {group} has no {missing}", None
+        n_groups = len(np.unique(groups))
+        if n_groups < 2:
+            return f"Splitting by {group_by} needs at least 2 groups", None
+        if n_folds is None or n_folds >= n_groups:
+            outer = LeaveOneGroupOut()
+        else:
+            outer = StratifiedGroupKFold(n_splits=n_folds, shuffle=True, random_state=random_state)
+        group_folds = list(outer.split(X, y, groups))
+    else:
+        error_msg, X_train, X_test, y_train, y_test = prepare_data(df, splits, sampling_method, random_state)
+        if error_msg:
+            return error_msg, None
     if class_weight == "Balanced":
         class_weight = 'balanced'
     else:
@@ -423,47 +543,37 @@ def run_classification(df, method, splits, sampling_method, class_weight, thresh
         classifier = _build_classifier(method, class_weight, classifier_params, random_state)
     except Exception as e:
         return f"Error creating {method} model: {e}", None
-    
-    # adjust thresholds based on the threshold method
-    tuned_classifier = None
-    threshold_values = None
 
+    per_group = folds = None
     try:
-        if threshold_method == "None":
-            # Use default threshold (0.5 for binary classification)
-            threshold_values = 0.5 if len(np.unique(y_train)) == 2 else None
-        elif threshold_method in ["Balanced Accuracy", "F1 Score"]:
-            # Map threshold method to scoring metric
-            scoring_map = {
-                "Balanced Accuracy": "balanced_accuracy",
-                "F1 Score": "f1_macro"
-            }
-            # Create a deep copy of the classifier for tuning
-            classifier_copy = deepcopy(classifier)
-            tuned_classifier = TunedThresholdClassifierCV(
-                classifier_copy, 
-                scoring=scoring_map[threshold_method],
-                random_state=random_state
-            ).fit(X_train, y_train)
-            # Extract thresholds (binary: best_threshold_, multi-class: best_thresholds_)
-            if tuned_classifier.n_classes_ == 2:
-                threshold_values = tuned_classifier.best_threshold_
-            else:
-                threshold_values = tuned_classifier.best_thresholds_
-        
-        # Fit the original classifier if not already fitted
-        if tuned_classifier is None:
-            classifier.fit(X_train, y_train)
-        
-        # Get predictions and probabilities
-        if tuned_classifier is not None:
-            y_pred = tuned_classifier.predict(X_test)
-            y_score = tuned_classifier.predict_proba(X_test)
-            # Use the tuned classifier as the main classifier
-            classifier = tuned_classifier.estimator
+        if not group_by:
+            classifier, y_pred, y_score, threshold_values = _fit_predict(
+                classifier, threshold_method, X_train, y_train, X_test, random_state)
         else:
-            y_pred = classifier.predict(X_test)
-            y_score = classifier.predict_proba(X_test)
+            # shortcut: outer folds run one after another; parallelise them if many-group datasets get slow
+            parts = []
+            for fold, (train_idx, test_idx) in enumerate(group_folds):
+                X_fold, y_fold, groups_fold = _resample(
+                    X.iloc[train_idx], y.iloc[train_idx], sampling_method, random_state, groups[train_idx])
+                if threshold_method != "None" and len(np.unique(groups_fold)) < 2:
+                    return (f"Threshold tuning needs at least 2 {group_by} groups to train on in every "
+                            "fold: use more folds or no threshold tuning"), None
+                model, fold_pred, fold_score, _ = _fit_predict(
+                    clone(classifier), threshold_method, X_fold, y_fold, X.iloc[test_idx],
+                    random_state, groups_fold)
+                parts.append((test_idx, fold_pred, fold_score, getattr(model, "feature_importances_", None)))
+            order = np.concatenate([test_idx for test_idx, *_ in parts])
+            X_train, y_train = X, y
+            X_test, y_test = X.iloc[order], y.iloc[order]
+            y_pred = np.concatenate([fold_pred for _, fold_pred, _, _ in parts])
+            y_score = np.vstack([fold_score for _, _, fold_score, _ in parts])
+            # Each fold tunes its own threshold, so no single value describes the pooled ROC.
+            threshold_values = None
+            importances = [importance for *_, importance in parts]
+            classifier = (None if importances[0] is None
+                          else SimpleNamespace(feature_importances_=np.mean(importances, axis=0)))
+            folds = np.concatenate([np.full(len(test_idx), fold) for fold, (test_idx, *_) in enumerate(parts)])
+            per_group = per_group_metric_rows(group_by, groups[order], folds, y_test, y_pred, y_score)
     except Exception as e:
         return f"Error training {method}: {e}", None
 
@@ -480,5 +590,6 @@ def run_classification(df, method, splits, sampling_method, class_weight, thresh
         'y_score': y_score,
         'metrics': metrics,
         'threshold_values': threshold_values,
+        'per_group': per_group,
+        'folds': folds,
     }
-        

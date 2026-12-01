@@ -1,5 +1,5 @@
 import numpy as np
-from sklearn.model_selection import StratifiedKFold
+from sklearn.model_selection import StratifiedKFold, StratifiedGroupKFold
 from sklearn.base import clone
 from sklearn.metrics import (
     get_scorer, balanced_accuracy_score, f1_score,
@@ -129,17 +129,20 @@ class TunedThresholdClassifierCV:
         # Return negative score for minimization
         return -np.mean(scores)
 
-    def fit(self, X, y):
+    def fit(self, X, y, groups=None):
         """
         Fit the classifier and tune thresholds using cross-validation.
-        
+
         Parameters
         ----------
         X : array-like of shape (n_samples, n_features)
             Training features.
         y : array-like of shape (n_samples,)
             Training labels.
-            
+        groups : array-like of shape (n_samples,), default=None
+            Group of each row (e.g. patient). When given, each fold holds out
+            whole groups, so tuning never scores a group the fold model saw.
+
         Returns
         -------
         self : object
@@ -169,12 +172,15 @@ class TunedThresholdClassifierCV:
         self._score_func = scoring_to_func.get(scoring_str, None)
 
         # Prepare cross-validation splits
-        if isinstance(self.cv, int):
+        if groups is not None:
+            cv = StratifiedGroupKFold(n_splits=min(self.cv, len(np.unique(groups))),
+                                      shuffle=True, random_state=self.random_state)
+        elif isinstance(self.cv, int):
             cv = StratifiedKFold(n_splits=self.cv, shuffle=True, random_state=self.random_state)
         else:
             cv = self.cv
 
-        cv_splits = list(cv.split(X, y))
+        cv_splits = list(cv.split(X, y, groups))
 
         # Fit once per CV fold and cache the validation probabilities: threshold
         # optimization below changes only the thresholds, never the probability model.

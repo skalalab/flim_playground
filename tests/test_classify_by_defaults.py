@@ -27,7 +27,7 @@ def _app(columns):
     frame["feature"] = [1., 2., 3., 4.]
     message, *_ = classifier_options_widget(
         frame, columns, fov_name_col=None, selected_features=["feature"],
-        classifier="Random Forest", splits=0.7,
+        classifier="Random Forest",
     )
     if message:
         st.error(message)

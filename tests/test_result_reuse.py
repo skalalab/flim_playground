@@ -70,7 +70,8 @@ def test_an_unchanged_request_does_not_retrain(fits):
     state = {}
     first = classification_widgets.classification_result(state, _data(), *BASE)
     assert classification_widgets.classification_result(state, _data(), *BASE) is first and len(fits) == 1
-    assert fits[0][1] == {"classifier_params": {"n_estimators": 100}, "random_state": 42}
+    assert fits[0][1] == {"classifier_params": {"n_estimators": 100}, "random_state": 42,
+                          "group_by": None, "n_folds": None}
 
 
 @pytest.mark.parametrize("position, value", [(0, "SVM"), (1, 0.8), (2, "Oversampling"), (3, "Balanced"),

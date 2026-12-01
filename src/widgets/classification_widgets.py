@@ -10,6 +10,7 @@ from src.widgets.analysis_widget_state import (
     categorical_default,
     control_default,
     number_input_default,
+    preserve_analysis_controls,
 )
 from src.widgets.visualization_widgets import plot_config_widget
 
@@ -20,16 +21,14 @@ def _classifier_prefix(classifier):
     return f"clf_{classifier.lower().replace(' ', '_')}"
 
 
-def _random_forest_hyperparams_widget(prefix):
+def _random_forest_hyperparams_widget(prefix, main, advanced):
     params = {}
-    row1_col1, row1_col2 = st.columns(2)
-    with row1_col1:
+    with main:
         params["n_estimators"] = st.slider("n_estimators", min_value=50, max_value=1000, value=control_default(st.session_state, f"{prefix}_n_estimators", 100), step=50, key=f"{prefix}_n_estimators")
-    with row1_col2:
         max_depth_raw = st.number_input("max_depth (0=None)", min_value=0, value=number_input_default(st.session_state, f"{prefix}_max_depth", 0), step=1, key=f"{prefix}_max_depth")
         params["max_depth"] = None if max_depth_raw == 0 else int(max_depth_raw)
 
-    with st.expander("Advanced settings", expanded=False):
+    with advanced.expander("Advanced Classifier Hyperparameters", expanded=False):
         adv1_col1, adv1_col2 = st.columns(2)
         with adv1_col1:
             params["min_samples_split"] = st.number_input("min_samples_split", min_value=2, value=number_input_default(st.session_state, f"{prefix}_min_samples_split", 2), step=1, key=f"{prefix}_min_samples_split")
@@ -44,15 +43,13 @@ def _random_forest_hyperparams_widget(prefix):
     return params
 
 
-def _gradient_boosting_hyperparams_widget(prefix):
+def _gradient_boosting_hyperparams_widget(prefix, main, advanced):
     params = {}
-    row1_col1, row1_col2 = st.columns(2)
-    with row1_col1:
+    with main:
         params["n_estimators"] = st.slider("n_estimators", min_value=50, max_value=1000, value=control_default(st.session_state, f"{prefix}_n_estimators", 100), step=50, key=f"{prefix}_n_estimators")
-    with row1_col2:
         params["learning_rate"] = st.number_input("learning_rate", min_value=0.01, max_value=2.0, value=number_input_default(st.session_state, f"{prefix}_learning_rate", 0.1), step=0.01, format="%.2f", key=f"{prefix}_learning_rate")
 
-    with st.expander("Advanced settings", expanded=False):
+    with advanced.expander("Advanced Classifier Hyperparameters", expanded=False):
         adv1_col1, adv1_col2 = st.columns(2)
         with adv1_col1:
             params["max_depth"] = st.number_input("max_depth", min_value=1, value=number_input_default(st.session_state, f"{prefix}_max_depth", 3), step=1, key=f"{prefix}_max_depth")
@@ -62,12 +59,10 @@ def _gradient_boosting_hyperparams_widget(prefix):
     return params
 
 
-def _svm_hyperparams_widget(prefix):
+def _svm_hyperparams_widget(prefix, main, advanced):
     params = {}
-    row1_col1, row1_col2 = st.columns(2)
-    with row1_col1:
+    with main:
         params["kernel"] = st.selectbox("kernel", ["linear", "rbf", "poly", "sigmoid"], key=f"{prefix}_kernel")
-    with row1_col2:
         c_options = [0.001, 0.01, 0.1, 1.0, 10.0, 100.0, 1000.0]
         params["C"] = st.select_slider(
             "C",
@@ -77,7 +72,7 @@ def _svm_hyperparams_widget(prefix):
             key=f"{prefix}_C",
         )
 
-    with st.expander("Advanced settings", expanded=False):
+    with advanced.expander("Advanced Classifier Hyperparameters", expanded=False):
         adv1_col1, adv1_col2 = st.columns(2)
         with adv1_col1:
             gamma_mode = st.selectbox("gamma", ["scale", "auto", "custom"], key=f"{prefix}_gamma_mode")
@@ -102,7 +97,7 @@ def _svm_hyperparams_widget(prefix):
     return params
 
 
-def _logistic_hyperparams_widget(prefix):
+def _logistic_hyperparams_widget(prefix, main, advanced):
     params = {}
     regularization_options_by_solver = {
         "lbfgs": ["l2", "none"],
@@ -113,10 +108,8 @@ def _logistic_hyperparams_widget(prefix):
         "saga": ["l1", "l2", "elasticnet", "none"],
     }
 
-    row1_col1, row1_col2 = st.columns(2)
-    with row1_col1:
+    with main:
         params["solver"] = st.selectbox("solver", ["lbfgs", "liblinear", "newton-cg", "newton-cholesky", "sag", "saga"], key=f"{prefix}_solver")
-    with row1_col2:
         c_options = [0.001, 0.01, 0.1, 1.0, 10.0, 100.0, 1000.0]
         params["C"] = st.select_slider(
             "C",
@@ -126,7 +119,7 @@ def _logistic_hyperparams_widget(prefix):
             key=f"{prefix}_C",
         )
 
-    with st.expander("Advanced settings", expanded=False):
+    with advanced.expander("Advanced Classifier Hyperparameters", expanded=False):
         adv1_col1, adv1_col2 = st.columns(2)
         with adv1_col1:
             params["max_iter"] = st.number_input("max_iter", min_value=100, max_value=50000, value=number_input_default(st.session_state, f"{prefix}_max_iter", 10000), step=100, key=f"{prefix}_max_iter")
@@ -158,22 +151,64 @@ def _logistic_hyperparams_widget(prefix):
     return params
 
 
-def classifier_hyperparams_widget(classifier):
+def classifier_hyperparams_widget(classifier, main=None, advanced=None):
+    """main holds the two key settings, one per row; advanced holds the expander."""
+    main = st.container() if main is None else main
+    advanced = st.container() if advanced is None else advanced
     prefix = _classifier_prefix(classifier)
     if classifier == "Random Forest":
-        return _random_forest_hyperparams_widget(prefix)
+        return _random_forest_hyperparams_widget(prefix, main, advanced)
     if classifier == "Gradient Boosting":
-        return _gradient_boosting_hyperparams_widget(prefix)
+        return _gradient_boosting_hyperparams_widget(prefix, main, advanced)
     if classifier == "SVM":
-        return _svm_hyperparams_widget(prefix)
-    return _logistic_hyperparams_widget(prefix)
+        return _svm_hyperparams_widget(prefix, main, advanced)
+    return _logistic_hyperparams_widget(prefix, main, advanced)
 
 
-def classifier_options_widget(df, categorical_cols, fov_name_col, selected_features, classifier, splits):
+def fold_size(n_groups, n_folds):
+    """Groups per fold, e.g. "2", or "7–8" when they do not divide evenly."""
+    small, extra = divmod(n_groups, n_folds)
+    return f"{small}" if not extra else f"{small}–{small + 1}"
+
+
+def folds_help(n_groups, split_by, n_folds):
+    """Say what the chosen folds do, in the data's own numbers."""
+    size = fold_size(n_groups, n_folds)
+    others = "the other fold" if n_folds == 2 else f"the other {n_folds - 1}"
+    text = (f"Splits the {n_groups} {split_by} values into {n_folds} folds of {size}. "
+            f"Trains {n_folds} models, each tested on one fold and trained on {others}.")
+    if n_folds < n_groups:
+        text += f"\n\nSet Folds to {n_groups} to test one {split_by} at a time."
+    return text
+
+
+def columns_holding_every_class(labelled, candidates):
+    """Candidate columns with 2+ values where every value holds every class in
+    labelled["classes"], so each held-out group can be scored on every class."""
+    n_classes = labelled["classes"].nunique()
+    return [column for column in candidates
+            if labelled[column].nunique() > 1
+            and labelled.groupby(column)["classes"].nunique().eq(n_classes).all()]
+
+
+def classifier_options_widget(df, categorical_cols, fov_name_col, selected_features, classifier):
     available_categories = [category for category in categorical_cols if category in df.columns and df[category].nunique() > 1 and category != fov_name_col]
+    # The split controls show only for a valid class choice, and train size and folds
+    # take turns in one slot; keep each value while its widget is hidden.
+    preserve_analysis_controls(st.session_state, (
+        "analysis_control_split_by", "analysis_control_train_size", "analysis_control_n_folds"))
 
-    col1, col2, col3, col4 = st.columns(4)
-    with col1:
+    choices = st.container()
+    with choices:
+        # Left column as wide as a numerical filter's feature box: its [1, 0.5, 1, 0.5] row
+        # with 16px gaps gives W/3 - 12px, and [1, 2] gives W/3 - gap/2.
+        by_col, way_col = st.columns([1, 2], gap=24)
+        split_col, size_col = st.columns([1, 2], gap=24)
+    # Rendered before the early returns below so their values survive them, but shown
+    # below the class and split choices.
+    with st.expander("Class imbalance: sampling, class weight, threshold tuning", expanded=False):
+        col2, col3, col4 = st.columns(3)
+    with by_col:
         if len(available_categories) > 0:
             classify_by_options = st.multiselect(
                 "Classify by", available_categories,
@@ -199,24 +234,24 @@ def classifier_options_widget(df, categorical_cols, fov_name_col, selected_featu
         threshold_method = st.selectbox("Threshold tuning based on", ["None", "Balanced Accuracy", "F1 Score"], key="analysis_control_threshold_method")
 
     if len(available_categories) == 0:
-        return f"No categorical feature available for classification. Classification requires a categorical column with at least two distinct values {sad_emoji}.", None, None, None, None
+        return f"No categorical feature available for classification. Classification requires a categorical column with at least two distinct values {sad_emoji}.", None, None, None, None, None, None, None
     if len(classify_by_options) == 0:
-        return f"Please select at least one category for classification. {sad_emoji}", None, None, None, None
+        return f"Please select at least one category for classification. {sad_emoji}", None, None, None, None, None, None, None
 
     df = df.copy()
     df['classes'] = df[classify_by_options].agg('_'.join, axis=1)
     classes = df['classes'].unique()
     if len(classes) <= 1:
-        return f"No more than one class available for classification {sad_emoji}.", None, None, None, None
+        return f"No more than one class available for classification {sad_emoji}.", None, None, None, None, None, None, None
     elif len(selected_features) == 0:
-        return f"Please select features. {sad_emoji}", None, None, None, None
+        return f"Please select features. {sad_emoji}", None, None, None, None, None, None, None
     else: 
         # Check if the number of classes would generate too many combinations
         max_combinations = 2000  # Reasonable limit for UI performance
         total_combinations = 2 ** len(classes) - 1  # Total possible non-empty combinations
         
         if total_combinations > max_combinations:
-            return f"Too many classes ({len(classes)}) would generate {total_combinations:,} combinations, which exceeds the limit of {max_combinations:,}. Please reduce the number of classes or group some categories together {sad_emoji}.", None, None, None, None
+            return f"Too many classes ({len(classes)}) would generate {total_combinations:,} combinations, which exceeds the limit of {max_combinations:,}. Please reduce the number of classes or group some categories together {sad_emoji}.", None, None, None, None, None, None, None
         
         classification_options = []
         for i in range(len(classes)+1, 1, -1):
@@ -229,7 +264,8 @@ def classifier_options_widget(df, categorical_cols, fov_name_col, selected_featu
                 classification_options.append([cls, "the rest"])
         classification_options.reverse()
         classification_options_text= [" VS ".join(c) for c in classification_options]
-        selected_option_text = st.selectbox("Select a way to classify", classification_options_text, key="analysis_control_class_combination")
+        with way_col:
+            selected_option_text = st.selectbox("Select a way to classify", classification_options_text, key="analysis_control_class_combination")
         selected_option = classification_options[classification_options_text.index(selected_option_text)]
 
         # handle the case of 1 class vs rest
@@ -242,11 +278,52 @@ def classifier_options_widget(df, categorical_cols, fov_name_col, selected_featu
         if "the rest" in selected_option:
             the_rest = [cls for cls in classes if cls != selected_option[0]]
             selected_option_text = f"{selected_option[0]} VS {', '.join(the_rest)}"
-        st.write(f"Running {classifier} to classify between: {selected_option_text}, trained on {int(splits*100)}% of the data {happy_emoji}.")
-        return "", df_classify, sampling_method, class_weight, threshold_method
+
+        split_options = ["None"] + columns_holding_every_class(
+            df.loc[df_classify.index, available_categories].assign(classes=df_classify["classes"]),
+            available_categories)
+        if st.session_state.get("analysis_control_split_by", "None") not in split_options:
+            st.session_state["analysis_control_split_by"] = "None"
+        with split_col:
+            split_by = st.selectbox(
+                "Split train/test by", split_options, key="analysis_control_split_by",
+                format_func=lambda option: "None (random rows)" if option == "None" else option,
+                help="**None:** rows are split at random.\n\n"
+                     "**A column, e.g. patient_id:** each patient is entirely in training or "
+                     "entirely in testing, so the score reflects unseen patients. "
+                     "Only columns where every value has all classes are listed.")
+        n_folds = None
+        if split_by != "None":
+            # Each fold trains on all groups but the held-out ones, so train size has no say.
+            splits = st.session_state.get("analysis_control_train_size", 0.7)
+            n_groups = df.loc[df_classify.index, split_by].nunique()
+            if st.session_state.get("analysis_control_n_folds", 0) > n_groups:
+                st.session_state["analysis_control_n_folds"] = n_groups
+            # The help names the folds in use, so it reads the value before the box renders.
+            chosen_folds = st.session_state.get("analysis_control_n_folds", min(n_groups, 10))
+            with size_col:
+                n_folds = int(st.number_input(
+                    "Folds", min_value=2, max_value=n_groups,
+                    value=number_input_default(st.session_state, "analysis_control_n_folds", min(n_groups, 10)),
+                    step=1, key="analysis_control_n_folds",
+                    help=folds_help(n_groups, split_by, chosen_folds)))
+            df_classify = df.loc[df_classify.index, selected_features + [split_by]].assign(
+                classes=df_classify["classes"])
+            if n_folds == n_groups:
+                split_text = (f"testing one {split_by} at a time with a model trained on the "
+                              f"other {n_groups - 1} ({n_folds} folds)")
+            else:
+                split_text = (f"testing {fold_size(n_groups, n_folds)} {split_by} values at a time "
+                              f"with a model trained on the rest ({n_folds} folds)")
+        else:
+            with size_col:
+                splits = st.slider("Train size (proportion of training data)", 0.5, 0.9, control_default(st.session_state, "analysis_control_train_size", 0.7), 0.1, key="analysis_control_train_size")
+            split_text = f"trained on {int(splits*100)}% of the data"
+        st.write(f"Running {classifier} to classify between: {selected_option_text}, {split_text} {happy_emoji}.")
+        return "", df_classify, sampling_method, class_weight, threshold_method, splits, (None if split_by == "None" else split_by), n_folds
     
 def classification_result(state, df_classify, method, splits, sampling_method, class_weight,
-                          threshold_method, classifier_params):
+                          threshold_method, classifier_params, group_by=None, n_folds=None):
     """run_classification's result, refitted only when the data or a setting changes.
 
     The page reruns on every interaction; without this a rerun that changes nothing
@@ -256,14 +333,15 @@ def classification_result(state, df_classify, method, splits, sampling_method, c
     rows = hashlib.blake2b(pd.util.hash_pandas_object(df_classify, index=False).to_numpy().tobytes(),
                            digest_size=16).hexdigest()
     key = (rows, df_classify.shape, tuple(df_classify.columns), method, splits, sampling_method,
-           class_weight, threshold_method, repr(sorted((classifier_params or {}).items())))
+           class_weight, threshold_method, repr(sorted((classifier_params or {}).items())),
+           group_by, n_folds)
     memo = state.get("_classification_memo")
     if not memo or memo[0] != key:
         from src.classify import run_classification
 
         memo = state["_classification_memo"] = (key, run_classification(
             df_classify, method, splits, sampling_method, class_weight, threshold_method,
-            classifier_params=classifier_params, random_state=42))
+            classifier_params=classifier_params, random_state=42, group_by=group_by, n_folds=n_folds))
     return memo[1]
 
 
@@ -272,7 +350,7 @@ def classification_plot_widget(results, classification_method, threshold_method)
     import matplotlib.pyplot as plt
 
     from src.classify import (
-        create_overall_accuracy_table,
+        create_overall_metrics_table,
         create_per_class_metrics_table,
         plot_confusion_matrix,
         plot_feature_importance,
@@ -283,20 +361,38 @@ def classification_plot_widget(results, classification_method, threshold_method)
         st.pyplot(fig)
         plt.close(fig)   # pyplot keeps every figure it made until closed, across reruns
 
-    st.subheader("📈 Performance Metrics")
-    
-    # Display metrics tables side by side.
-    metrics = results['metrics']
-    cols_metrics = st.columns(2)
-    with cols_metrics[0]:
-        st.markdown("**Overall Metrics**")
-        overall_table = create_overall_accuracy_table(metrics)
-        st.markdown(overall_table)
-    with cols_metrics[1]:
-        st.markdown("**Per-Class Metrics**")
-        per_class_table = create_per_class_metrics_table(metrics, threshold_method)
-        st.html(per_class_table)   # HTML, not Markdown: class values stay literal
-    
+    # A small chevron folds the tables away. Not an expander: the "Results by" expander
+    # below sits inside, and Streamlit does not allow nesting them.
+    shown = st.session_state.setdefault("performance_metrics_open", True)
+    with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+        st.subheader("📈 Performance Metrics", width="content")
+        st.button(":material/expand_less:" if shown else ":material/expand_more:", type="tertiary",
+                  key="performance_metrics_toggle", help="Hide the tables" if shown else "Show the tables",
+                  on_click=lambda: st.session_state.update(
+                      performance_metrics_open=not st.session_state["performance_metrics_open"]))
+
+    metrics = results['metrics']   # the ROC plot below needs it even while the tables are hidden
+    if shown:
+        # Overall at the left edge, Per-Class at the right; never wraps below, and Per-Class
+        # scrolls inside its box when the row is too narrow (Streamlit's content-width boxes
+        # do not shrink by default). HTML, not Markdown, so class values stay literal.
+        st.html("<style>.st-key-metrics_tables > div:last-child{flex-shrink:1;min-width:0}</style>")
+        with st.container(horizontal=True, wrap=False, horizontal_alignment="distribute",
+                          gap="small", key="metrics_tables"):
+            with st.container(width="content"):
+                st.markdown("**Overall Metrics**")
+                st.html(create_overall_metrics_table(results))
+            with st.container(width="content"):
+                st.markdown("**Per-Class Metrics**")
+                st.html(create_per_class_metrics_table(metrics, threshold_method))
+        if results.get("folds") is not None:
+            st.caption("Mean ± SD across folds; the plots below pool all folds.")
+        if results.get("per_group"):
+            header, *rows = results["per_group"]
+            # Named after the split column, so it is not mistaken for the Per-Class table.
+            with st.expander(f"Results by {header[0]}", expanded=False):
+                st.dataframe(pd.DataFrame(rows, columns=header), hide_index=True)
+
     st.markdown("---")  # Divider between tables and plot controls
     
     plot_config_widget(point_based=False)

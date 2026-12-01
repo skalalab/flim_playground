@@ -12,7 +12,7 @@ import pandas as pd
 import pytest
 
 from src.classify import (
-    create_overall_accuracy_table,
+    overall_metric_rows,
     per_class_metric_rows,
     plot_confusion_matrix,
     plot_feature_importance,
@@ -25,16 +25,22 @@ from src.export_script import generate_script
 
 @pytest.fixture(params=[
     ("Random Forest", ["control_A", "drug B"], "None", "None", "None",
-     {"n_estimators": 50, "max_depth": 3}),
+     {"n_estimators": 50, "max_depth": 3}, None),
     ("Logistic Regression", ["control_A", "drug B", "3"], "F1 Score",
-     "Oversampling", "Balanced", {"C": .1, "solver": "lbfgs"}),
+     "Oversampling", "Balanced", {"C": .1, "solver": "lbfgs"}, None),
     ("SVM", ["drug B", "the rest"], "Balanced Accuracy", "None", "Balanced",
-     {"kernel": "rbf", "C": .5}),
+     {"kernel": "rbf", "C": .5}, None),
     ("Gradient Boosting", ["control_A", "drug B", "3"], "None", "None", "None",
-     {"n_estimators": 40, "max_depth": 2, "learning_rate": .15}),
-], ids=["binary", "multiclass-tuned", "one-versus-rest-tuned", "gradient-boosting"])
+     {"n_estimators": 40, "max_depth": 2, "learning_rate": .15}, None),
+    ("Logistic Regression", ["control_A", "drug B"], "F1 Score", "None", "None",
+     {"C": .5, "solver": "lbfgs"}, 4),
+    ("Random Forest", ["control_A", "drug B", "3"], "Balanced Accuracy", "Oversampling",
+     "None", {"n_estimators": 30, "max_depth": 3}, 3),
+], ids=["binary", "multiclass-tuned", "one-versus-rest-tuned", "gradient-boosting",
+        "grouped-leave-one-out-tuned", "grouped-k-fold-tuned"])
 def classification_case(request, tmp_path, monkeypatch, capsys):
-    method, selected_classes, threshold, sampling, weight, parameters = request.param
+    method, selected_classes, threshold, sampling, weight, parameters, n_folds = request.param
+    group_by = "patient" if n_folds else None
     rng = np.random.default_rng(512)
     counts = [100, 70, 40]
     source = pd.DataFrame({
@@ -43,12 +49,14 @@ def classification_case(request, tmp_path, monkeypatch, capsys):
         "x": rng.normal(size=sum(counts)) + np.repeat([0., .65, 1.4], counts),
         "y": rng.normal(size=sum(counts)),
         "z": rng.normal(size=sum(counts)) * 2,
+        # Four patients, each holding every class.
+        "patient": [f"P{i % 4}" for i in range(sum(counts))],
     })
     csv_path = tmp_path / "data.csv"
     source.to_csv(csv_path, index=False)
     # Both analyses start from the same saved bytes, including parsed floats.
     app_frame = pd.read_csv(csv_path, index_col=False, low_memory=False)
-    app_frame, _, error = check_and_fix_df(app_frame, ["target"], "id", None)
+    app_frame, _, error = check_and_fix_df(app_frame, ["target", "patient"], "id", None)
     assert not error
     app_frame["classes"] = app_frame["target"]
     if "the rest" in selected_classes:
@@ -57,18 +65,20 @@ def classification_case(request, tmp_path, monkeypatch, capsys):
     else:
         app_frame = app_frame[app_frame["classes"].isin(selected_classes)]
     error, expected = run_classification(
-        app_frame[["x", "y", "z", "classes"]], method, .7, sampling, weight,
-        threshold, classifier_params=parameters, random_state=42)
+        app_frame[["x", "y", "z", *([group_by] if group_by else []), "classes"]], method, .7, sampling,
+        weight, threshold, classifier_params=parameters, random_state=42, group_by=group_by,
+        n_folds=n_folds)
     assert not error, error
     state = {
         "method": "Classification", "csv_filename": "data.csv",
         "unique_row_id_col": "id", "fov_name_col": None,
-        "categorical_cols": ["target"], "axis_label_size": 16, "legend_size": 11,
+        "categorical_cols": ["target", "patient"], "axis_label_size": 16, "legend_size": 11,
         "method_params": {
             "selected_features": ["x", "y", "z"], "classification_method": method,
             "classify_by": ["target"], "classify_classes": selected_classes,
             "splits": .7, "sampling_method": sampling, "class_weight": weight,
             "threshold_method": threshold, "classifier_params": parameters,
+            "group_by": group_by, "n_folds": n_folds,
         },
     }
     script = generate_script(state)
@@ -108,14 +118,13 @@ def _pixels(fig):
 def test_export_reports_every_value_shown_in_the_app_metric_tables(classification_case):
     expected, _, output, _, _ = classification_case
     metrics = expected["metrics"]
-    overall = dict(_table_rows(create_overall_accuracy_table(metrics))[1:])
+    overall = overall_metric_rows(expected)
     table = per_class_metric_rows(metrics)
 
     assert "Youden's J" in output, "The export must report the app's per-class Youden's J"
-    assert _table_rows(output) == table
-    assert f"Total N: {overall['N']}" in output
-    assert f"Accuracy: {overall['Accuracy']}" in output
-    assert f"Balanced Accuracy: {metrics['balanced_accuracy']:.4f}" in output
+    # Overall, per-class and (grouped runs) per-group tables, cell for cell as in the app.
+    assert _table_rows(output) == overall + table + (expected["per_group"] or [])
+    assert [row[0] for row in overall[1:4]] == ["Balanced Accuracy", "Accuracy", "AUC"]
     assert "<span" not in output and "**" not in output
     assert len(table) == len(metrics["per_class"]) + 2  # Header, classes, full Average row.
 

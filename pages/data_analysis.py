@@ -54,7 +54,6 @@ from src.vis.plot_defaults import (
     DEFAULT_POINT_SIZE,
 )
 from src.widgets.analysis_widget_state import (
-    control_default,
     derived_fit_control_keys,
     preserve_analysis_controls,
 )
@@ -305,6 +304,8 @@ def _export_script_button(method, uploaded_file, categorical_cols, color_by, opa
             "classifier_params": extra_params.get("classifier_params", {}),
             "classify_by": classify_by,
             "classify_classes": extra_params.get("classify_classes", []),
+            "group_by": extra_params.get("group_by"),
+            "n_folds": extra_params.get("n_folds"),
         }
 
     state["method_params"] = mp
@@ -458,13 +459,21 @@ with col1:
                 else:
                     hyperParam_dict = {}
             elif method == "Classification":
-                cols = st.columns(2)
-                with cols[0]:
-                    classification_method = st.radio("Classifier", CLASSIFIER_OPTIONS, key="analysis_control_classifier")
-                with cols[1]:
-                    splits = st.slider("Train size (proportion of training data)", 0.5, 0.9, control_default(st.session_state, "analysis_control_train_size", 0.7), 0.1, key="analysis_control_train_size")
-                st.markdown("**Classifier Hyperparameters**")
-                classifier_params = classifier_hyperparams_widget(classification_method)
+                # Both halves stretch to the taller one, and the radio spreads its options
+                # over that height, so the tops and bottoms line up for every classifier.
+                st.html("<style>"
+                        ".st-key-analysis_control_classifier{flex:1 1 auto}"
+                        ".st-key-analysis_control_classifier .stRadio{height:100%;display:flex;flex-direction:column}"
+                        ".st-key-analysis_control_classifier [data-testid='stRadioGroup']"
+                        "{flex:1 1 auto;display:flex;flex-direction:column;justify-content:space-between}"
+                        "</style>")
+                with st.container(horizontal=True):
+                    with st.container(height="stretch"):
+                        classification_method = st.radio("Classifier", CLASSIFIER_OPTIONS, key="analysis_control_classifier")
+                    params = st.container(height="stretch", gap=None)
+                advanced_params = st.container()   # full width, below the classifier row
+                classifier_params = classifier_hyperparams_widget(
+                    classification_method, params, advanced_params)
 
 with col2:
     if upload_complete:
@@ -632,20 +641,20 @@ with col2:
                         else:
                             st.write(f"No data available after removing rows with missing values {sad_emoji}")
                 elif method == "Classification":
-                    error_msg, df_classify, sampling_method, apply_class_weight, threshold_method = classifier_options_widget(
+                    error_msg, df_classify, sampling_method, apply_class_weight, threshold_method, splits, split_by, n_folds = classifier_options_widget(
                         filtered_df,
                         categorical_cols,
                         fov_name_col=fov_name_col,
                         selected_features=selected_features,
                         classifier=classification_method,
-                        splits=splits,
                     )
                     if error_msg:
                         st.error(error_msg)
                     else:
                         error_msg, results = classification_result(
                             st.session_state, df_classify, classification_method, splits,
-                            sampling_method, apply_class_weight, threshold_method, classifier_params)
+                            sampling_method, apply_class_weight, threshold_method, classifier_params,
+                            group_by=split_by, n_folds=n_folds)
                         if error_msg:
                             st.error(f"{error_msg} {sad_emoji}")
                         else:
@@ -659,6 +668,7 @@ with col2:
                                                       classification_method=classification_method, splits=splits,
                                                       sampling_method=sampling_method, class_weight=apply_class_weight,
                                                       threshold_method=threshold_method, classifier_params=classifier_params,
+                                                      group_by=split_by, n_folds=n_folds,
                                                       selected_features=selected_features,
                                                       classify_classes=df_classify['classes'].unique().tolist())
 
