@@ -122,7 +122,7 @@ def plot_roc_curve(y_test, y_score, axis_label_size=12, legend_size=12, metrics=
     ax.legend(loc="lower right", fontsize=legend_size)
     ax.tick_params(axis='both', labelsize=legend_size)
     ax.set_aspect('equal', adjustable='box')
-    plt.tight_layout()
+    fig.tight_layout()
     return fig
 
 def plot_confusion_matrix(y_test, y_pred, axis_label_size=12, legend_size=12):
@@ -152,20 +152,24 @@ def plot_feature_importance(classifier, feature_names, axis_label_size=12, bar_l
     fig, ax = plt.subplots(figsize=(24,12))
     feature_importances = pd.Series(classifier.feature_importances_, index=feature_names)
     feature_importances = feature_importances.sort_values(ascending=False)
-    plt.barh(
+    # Draw on this figure's own axes: Streamlit renders visitors in parallel threads, and
+    # pyplot's "current axes" is shared between them.
+    ax.barh(
         feature_importances.index,
         feature_importances.values,
         color="skyblue",
         edgecolor="black",
         height=0.8
     )
-    plt.xlabel("Feature Importance", fontsize=axis_label_size)
-    plt.ylabel("Features", fontsize=axis_label_size)
-    plt.title('Feature Importances from Random Forest', fontsize=axis_label_size)
-    plt.xticks(rotation=45, ha='right', fontsize=bar_label_size)
-    plt.yticks(fontsize=bar_label_size)
-    plt.gca().invert_yaxis()
-    plt.tight_layout()
+    ax.set_xlabel("Feature Importance", fontsize=axis_label_size)
+    ax.set_ylabel("Features", fontsize=axis_label_size)
+    ax.set_title('Feature Importances from Random Forest', fontsize=axis_label_size)
+    for label in ax.get_xticklabels():
+        label.set(rotation=45, ha='right', fontsize=bar_label_size)
+    for label in ax.get_yticklabels():
+        label.set_fontsize(bar_label_size)
+    ax.invert_yaxis()
+    fig.tight_layout()
     return fig
 
 def calculate_metrics(y_test, y_pred):

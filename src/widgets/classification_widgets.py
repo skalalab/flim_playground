@@ -269,6 +269,8 @@ def classification_result(state, df_classify, method, splits, sampling_method, c
 
 def classification_plot_widget(results, classification_method, threshold_method):
     # The controls can render without initializing classifiers or Matplotlib.
+    import matplotlib.pyplot as plt
+
     from src.classify import (
         create_overall_accuracy_table,
         create_per_class_metrics_table,
@@ -276,6 +278,10 @@ def classification_plot_widget(results, classification_method, threshold_method)
         plot_feature_importance,
         plot_roc_curve,
     )
+
+    def show(fig):
+        st.pyplot(fig)
+        plt.close(fig)   # pyplot keeps every figure it made until closed, across reruns
 
     st.subheader("📈 Performance Metrics")
     
@@ -301,13 +307,13 @@ def classification_plot_widget(results, classification_method, threshold_method)
     cols = st.columns(2)
     with cols[0]:
         threshold_value = results.get('threshold_values')
-        fig1 = plot_roc_curve(results['y_test'], results['y_score'], axis_label_size=axis_label_size, legend_size=legend_size, metrics=metrics, threshold_value=threshold_value)
-        st.pyplot(fig1)
+        show(plot_roc_curve(results['y_test'], results['y_score'], axis_label_size=axis_label_size,
+                            legend_size=legend_size, metrics=metrics, threshold_value=threshold_value))
     with cols[1]:
-        fig2 = plot_confusion_matrix(results['y_test'], results['y_pred'], axis_label_size=axis_label_size, legend_size=legend_size)
-        st.pyplot(fig2)
+        show(plot_confusion_matrix(results['y_test'], results['y_pred'],
+                                   axis_label_size=axis_label_size, legend_size=legend_size))
     
     if classification_method in ["Random Forest", "Gradient Boosting"]:
-        fig3 = plot_feature_importance(results['classifier'], results['X_train'].columns, axis_label_size=axis_label_size, bar_label_size=legend_size)
-        st.pyplot(fig3)
+        show(plot_feature_importance(results['classifier'], results['X_train'].columns,
+                                     axis_label_size=axis_label_size, bar_label_size=legend_size))
     st.markdown("---")
