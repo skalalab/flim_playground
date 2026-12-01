@@ -230,3 +230,31 @@ def test_the_chevron_hides_only_the_metrics_tables(open_):
     assert len(tables) == (2 if open_ else 0)
     assert len(at.get("image")) == 3   # ROC, confusion matrix, feature importance
 
+
+@pytest.mark.parametrize("sampling", ["Oversampling", "Undersampling"])
+def test_threshold_tuning_never_scores_a_row_it_trained_on(sampling):
+    """Resampling runs inside each inner fold: an oversampled duplicate of a validation
+    row must not be in that fold's training rows."""
+    from src.classify import _fit_predict
+
+    calls = []
+
+    class Recorder(LogisticRegression):
+        def fit(self, X, y):
+            calls.append(("fit", set(np.asarray(X)[:, 0])))
+            return super().fit(X, y)
+
+        def predict_proba(self, X):
+            calls.append(("score", set(np.asarray(X)[:, 0])))
+            return super().predict_proba(X)
+
+    rng = np.random.default_rng(0)
+    X = np.column_stack([np.arange(120), rng.normal(size=120)])   # column 0 names the row
+    y = np.array(["A"] * 90 + ["B"] * 30)
+    X_test = np.column_stack([np.arange(1000, 1010), rng.normal(size=10)])
+    _fit_predict(Recorder(), "Balanced Accuracy", sampling, X, y, X_test, 0)
+    folds = [(trained, scored) for (kind, trained), (next_kind, scored) in zip(calls, calls[1:])
+             if kind == "fit" and next_kind == "score" and scored <= set(range(120))]
+    assert len(folds) == 5
+    for trained, scored in folds:
+        assert not trained & scored

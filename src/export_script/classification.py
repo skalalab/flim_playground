@@ -37,7 +37,7 @@ def _build_classification(state: dict) -> str:
         plot_roc_curve,
         _auc,
         _fit_predict,
-        _resample,
+        _sampler,
         overall_metric_rows,
         per_group_metric_rows,
         prepare_data,
@@ -47,7 +47,7 @@ def _build_classification(state: dict) -> str:
 
     # Inlined from the app so the script computes exactly what the page did.
     computation_src = _extract_source(
-        _resample, prepare_data, _build_classifier, calculate_metrics, _print_classification_statistics,
+        _sampler, prepare_data, _build_classifier, calculate_metrics, _print_classification_statistics,
         calculate_roc_curve, plot_roc_curve, plot_confusion_matrix, plot_feature_importance,
         TunedThresholdClassifierCV, _fit_predict, _auc, overall_metric_rows, per_group_metric_rows,
         run_classification,
@@ -161,9 +161,11 @@ def _imports(state: dict) -> list[str]:
     ]
     sampling = mp.get("sampling_method", "None")
     if sampling == "Oversampling":
-        extra.append("from imblearn.over_sampling import RandomOverSampler")
+        extra += ["from imblearn.over_sampling import RandomOverSampler",
+                  "from imblearn.pipeline import Pipeline as ImbPipeline"]
     elif sampling == "Undersampling":
-        extra.append("from imblearn.under_sampling import RandomUnderSampler")
+        extra += ["from imblearn.under_sampling import RandomUnderSampler",
+                  "from imblearn.pipeline import Pipeline as ImbPipeline"]
     return extra
 
 

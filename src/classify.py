@@ -13,30 +13,25 @@ from sklearn.model_selection import train_test_split, LeaveOneGroupOut, Stratifi
 from sklearn.base import clone
 from imblearn.over_sampling import RandomOverSampler
 from imblearn.under_sampling import RandomUnderSampler
+from imblearn.pipeline import Pipeline as ImbPipeline
 import matplotlib.pyplot as plt
 from copy import deepcopy
 from src.tuned_threshold_classifier import TunedThresholdClassifierCV
 
-def _resample(X, y, sampling_method, random_state, groups=None):
-    sampler = None
+def _sampler(sampling_method, random_state):
     if sampling_method == "Undersampling":
-        sampler = RandomUnderSampler(random_state=random_state)
-    elif sampling_method == "Oversampling":
-        sampler = RandomOverSampler(random_state=random_state)
-    if sampler is None:
-        return X, y, groups
-    X, y = sampler.fit_resample(X, y)
-    # Kept and duplicated rows stay in their group.
-    return X, y, None if groups is None else np.asarray(groups)[sampler.sample_indices_]
+        return RandomUnderSampler(random_state=random_state)
+    if sampling_method == "Oversampling":
+        return RandomOverSampler(random_state=random_state)
+    return None
 
-def prepare_data(df, splits, sampling_method, random_state):
+def prepare_data(df, splits, random_state):
     X = df.iloc[:, :-1]
     y = df.iloc[:, -1]
     try:
         X_train, X_test, y_train, y_test =  train_test_split(X, y, test_size=1-splits, random_state=random_state, stratify=y)   # keeps original class fractions
     except ValueError as e:
         return f"Error splitting data: {e}", None, None, None, None
-    X_train, y_train, _ = _resample(X_train, y_train, sampling_method, random_state)
     return "", X_train, X_test, y_train, y_test
 
 def calculate_roc_curve(num_classes, y_test, y_score, classes=None):
@@ -463,21 +458,31 @@ def _build_classifier(method, class_weight, classifier_params, random_state):
     raise ValueError(f"Unsupported classification method: {method}")
 
 
-def _fit_predict(classifier, threshold_method, X_train, y_train, X_test, random_state, groups=None):
-    """Fit, tune thresholds if asked (with folds that hold out whole groups when
-    groups are given), and predict X_test: (model, y_pred, y_score, thresholds)."""
+def _fit_predict(classifier, threshold_method, sampling_method, X_train, y_train, X_test, random_state,
+                 groups=None):
+    """Resample, fit, tune thresholds if asked (with folds that hold out whole groups when
+    groups are given), and predict X_test: (classifier, y_pred, y_score, thresholds).
+
+    The sampler is part of the estimator, so threshold tuning resamples each inner training
+    fold on its own and scores untouched validation rows: an oversampled duplicate never
+    sits on both sides. The final model is still fit on all resampled training rows.
+    """
+    sampler = _sampler(sampling_method, random_state)
+    estimator = classifier if sampler is None else ImbPipeline([("sampler", sampler), ("classifier", classifier)])
     if threshold_method in ["Balanced Accuracy", "F1 Score"]:
         scoring = {"Balanced Accuracy": "balanced_accuracy", "F1 Score": "f1_macro"}[threshold_method]
         tuned = TunedThresholdClassifierCV(
-            deepcopy(classifier), scoring=scoring, random_state=random_state,
+            deepcopy(estimator), scoring=scoring, random_state=random_state,
         ).fit(X_train, y_train, groups)
         # Binary: best_threshold_; multi-class: best_thresholds_.
         thresholds = tuned.best_threshold_ if tuned.n_classes_ == 2 else tuned.best_thresholds_
-        return tuned.estimator, tuned.predict(X_test), tuned.predict_proba(X_test), thresholds
-    classifier.fit(X_train, y_train)
-    # Default threshold (0.5) for binary classification.
-    thresholds = 0.5 if threshold_method == "None" and len(np.unique(y_train)) == 2 else None
-    return classifier, classifier.predict(X_test), classifier.predict_proba(X_test), thresholds
+        fitted, y_pred, y_score = tuned.estimator, tuned.predict(X_test), tuned.predict_proba(X_test)
+    else:
+        fitted = estimator.fit(X_train, y_train)
+        # Default threshold (0.5) for binary classification.
+        thresholds = 0.5 if threshold_method == "None" and len(np.unique(y_train)) == 2 else None
+        y_pred, y_score = fitted.predict(X_test), fitted.predict_proba(X_test)
+    return (fitted if sampler is None else fitted["classifier"]), y_pred, y_score, thresholds
 
 
 def per_group_metric_rows(group_by, groups, folds, y_test, y_pred, y_score):
@@ -532,7 +537,7 @@ def run_classification(df, method, splits, sampling_method, class_weight, thresh
             outer = StratifiedGroupKFold(n_splits=n_folds, shuffle=True, random_state=random_state)
         group_folds = list(outer.split(X, y, groups))
     else:
-        error_msg, X_train, X_test, y_train, y_test = prepare_data(df, splits, sampling_method, random_state)
+        error_msg, X_train, X_test, y_train, y_test = prepare_data(df, splits, random_state)
         if error_msg:
             return error_msg, None
     if class_weight == "Balanced":
@@ -548,19 +553,17 @@ def run_classification(df, method, splits, sampling_method, class_weight, thresh
     try:
         if not group_by:
             classifier, y_pred, y_score, threshold_values = _fit_predict(
-                classifier, threshold_method, X_train, y_train, X_test, random_state)
+                classifier, threshold_method, sampling_method, X_train, y_train, X_test, random_state)
         else:
             # shortcut: outer folds run one after another; parallelise them if many-group datasets get slow
             parts = []
             for fold, (train_idx, test_idx) in enumerate(group_folds):
-                X_fold, y_fold, groups_fold = _resample(
-                    X.iloc[train_idx], y.iloc[train_idx], sampling_method, random_state, groups[train_idx])
-                if threshold_method != "None" and len(np.unique(groups_fold)) < 2:
+                if threshold_method != "None" and len(np.unique(groups[train_idx])) < 2:
                     return (f"Threshold tuning needs at least 2 {group_by} groups to train on in every "
                             "fold: use more folds or no threshold tuning"), None
                 model, fold_pred, fold_score, _ = _fit_predict(
-                    clone(classifier), threshold_method, X_fold, y_fold, X.iloc[test_idx],
-                    random_state, groups_fold)
+                    clone(classifier), threshold_method, sampling_method, X.iloc[train_idx],
+                    y.iloc[train_idx], X.iloc[test_idx], random_state, groups[train_idx])
                 parts.append((test_idx, fold_pred, fold_score, getattr(model, "feature_importances_", None)))
             order = np.concatenate([test_idx for test_idx, *_ in parts])
             X_train, y_train = X, y
