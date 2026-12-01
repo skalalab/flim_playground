@@ -194,7 +194,7 @@ def filters_widget(df, categorical_cols):
             num_col1, num_col2, num_col3, num_col4 = st.columns([1, 0.5, 1, 0.5])
 
             with num_col1:
-                feature = st.selectbox(f"Select Feature {i+1}", ["None"] + numerical_cols, key=f"num_filter_feature_{i}")
+                feature = st.selectbox(f"Select Numerical Filter {i+1}", ["None"] + numerical_cols, key=f"num_filter_feature_{i}")
 
             if feature == "None":
                 break
