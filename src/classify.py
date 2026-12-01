@@ -511,6 +511,21 @@ def per_group_metric_rows(group_by, groups, folds, y_test, y_pred, y_score):
     return rows
 
 
+def fold_plot_inputs(result, fold=None):
+    """What the plots draw: (y_test, y_pred, y_score, metrics, threshold_values, classifier)
+    for every fold pooled (fold=None) or for one fold's held-out rows and its own model."""
+    if fold is None:
+        return (result["y_test"], result["y_pred"], result["y_score"], result["metrics"],
+                result["threshold_values"], result["classifier"])
+    rows = result["folds"] == fold
+    detail = result["fold_details"][fold]
+    y_test, y_pred = np.asarray(result["y_test"])[rows], np.asarray(result["y_pred"])[rows]
+    importances = detail["feature_importances"]
+    return (y_test, y_pred, np.asarray(result["y_score"])[rows], calculate_metrics(y_test, y_pred),
+            detail["threshold_values"],
+            None if importances is None else SimpleNamespace(feature_importances_=importances))
+
+
 def run_classification(df, method, splits, sampling_method, class_weight, threshold_method,
                        classifier_params=None, random_state=42, group_by=None, n_folds=None):
     """Fit and score a classifier on df (features..., [group_by], class label last).
@@ -549,7 +564,7 @@ def run_classification(df, method, splits, sampling_method, class_weight, thresh
     except Exception as e:
         return f"Error creating {method} model: {e}", None
 
-    per_group = folds = None
+    per_group = folds = fold_details = None
     try:
         if not group_by:
             classifier, y_pred, y_score, threshold_values = _fit_predict(
@@ -561,21 +576,24 @@ def run_classification(df, method, splits, sampling_method, class_weight, thresh
                 if threshold_method != "None" and len(np.unique(groups[train_idx])) < 2:
                     return (f"Threshold tuning needs at least 2 {group_by} groups to train on in every "
                             "fold: use more folds or no threshold tuning"), None
-                model, fold_pred, fold_score, _ = _fit_predict(
+                model, fold_pred, fold_score, fold_threshold = _fit_predict(
                     clone(classifier), threshold_method, sampling_method, X.iloc[train_idx],
                     y.iloc[train_idx], X.iloc[test_idx], random_state, groups[train_idx])
-                parts.append((test_idx, fold_pred, fold_score, getattr(model, "feature_importances_", None)))
-            order = np.concatenate([test_idx for test_idx, *_ in parts])
+                parts.append((test_idx, fold_pred, fold_score, getattr(model, "feature_importances_", None),
+                              fold_threshold))
+            test_idxs, preds, scores, importances, thresholds = zip(*parts)
+            order = np.concatenate(test_idxs)
             X_train, y_train = X, y
             X_test, y_test = X.iloc[order], y.iloc[order]
-            y_pred = np.concatenate([fold_pred for _, fold_pred, _, _ in parts])
-            y_score = np.vstack([fold_score for _, _, fold_score, _ in parts])
+            y_pred, y_score = np.concatenate(preds), np.vstack(scores)
             # Each fold tunes its own threshold, so no single value describes the pooled ROC.
             threshold_values = None
-            importances = [importance for *_, importance in parts]
             classifier = (None if importances[0] is None
                           else SimpleNamespace(feature_importances_=np.mean(importances, axis=0)))
-            folds = np.concatenate([np.full(len(test_idx), fold) for fold, (test_idx, *_) in enumerate(parts)])
+            folds = np.concatenate([np.full(len(test_idx), fold) for fold, test_idx in enumerate(test_idxs)])
+            fold_details = [{"held_out": ", ".join(map(str, np.unique(groups[test_idx]))),
+                             "threshold_values": threshold, "feature_importances": importance}
+                            for test_idx, threshold, importance in zip(test_idxs, thresholds, importances)]
             per_group = per_group_metric_rows(group_by, groups[order], folds, y_test, y_pred, y_score)
     except Exception as e:
         return f"Error training {method}: {e}", None
@@ -595,4 +613,5 @@ def run_classification(df, method, splits, sampling_method, class_weight, thresh
         'threshold_values': threshold_values,
         'per_group': per_group,
         'folds': folds,
+        'fold_details': fold_details,
     }

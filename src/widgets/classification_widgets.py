@@ -352,6 +352,7 @@ def classification_plot_widget(results, classification_method, threshold_method)
     from src.classify import (
         create_overall_metrics_table,
         create_per_class_metrics_table,
+        fold_plot_inputs,
         plot_confusion_matrix,
         plot_feature_importance,
         plot_roc_curve,
@@ -371,7 +372,6 @@ def classification_plot_widget(results, classification_method, threshold_method)
                   on_click=lambda: st.session_state.update(
                       performance_metrics_open=not st.session_state["performance_metrics_open"]))
 
-    metrics = results['metrics']   # the ROC plot below needs it even while the tables are hidden
     if shown:
         # Overall at the left edge, Per-Class at the right; never wraps below, and Per-Class
         # scrolls inside its box when the row is too narrow (Streamlit's content-width boxes
@@ -384,9 +384,9 @@ def classification_plot_widget(results, classification_method, threshold_method)
                 st.html(create_overall_metrics_table(results))
             with st.container(width="content"):
                 st.markdown("**Per-Class Metrics**")
-                st.html(create_per_class_metrics_table(metrics, threshold_method))
+                st.html(create_per_class_metrics_table(results['metrics'], threshold_method))
         if results.get("folds") is not None:
-            st.caption("Mean ± SD across folds; the plots below pool all folds.")
+            st.caption("Mean ± SD across folds.")
         if results.get("per_group"):
             header, *rows = results["per_group"]
             # Named after the split column, so it is not mistaken for the Per-Class table.
@@ -394,22 +394,37 @@ def classification_plot_widget(results, classification_method, threshold_method)
                 st.dataframe(pd.DataFrame(rows, columns=header), hide_index=True)
 
     st.markdown("---")  # Divider between tables and plot controls
-    
-    plot_config_widget(point_based=False)
+
+    fold = None
+    details = results.get("fold_details")
+    if details:
+        if (st.session_state.get("classification_plot_fold") or 0) >= len(details):
+            st.session_state["classification_plot_fold"] = None   # a fold of an earlier, larger split
+        # One row: the fold picker, then the two font sizes in equal thirds.
+        picker_col, fonts_col = st.columns([1, 2])
+        with picker_col:
+            fold = st.selectbox(
+                "Fold to plot", [None, *range(len(details))], key="classification_plot_fold",
+                format_func=lambda k: "All folds (pooled)" if k is None else f"Fold {k + 1}: {details[k]['held_out']}",
+                help="One fold shows its own model on the rows it held out, with that fold's threshold.")
+        with fonts_col:
+            plot_config_widget(point_based=False)
+    else:
+        plot_config_widget(point_based=False)
+    y_test, y_pred, y_score, plot_metrics, threshold_value, model = fold_plot_inputs(results, fold)
+
     axis_label_size = st.session_state.get("plot_axis_label_size", DEFAULT_AXIS_LABEL_FONT_SIZE)
     legend_size = st.session_state.get("plot_legend_size", DEFAULT_LEGEND_FONT_SIZE)
 
     # Now generate the plots with the selected styles
     cols = st.columns(2)
     with cols[0]:
-        threshold_value = results.get('threshold_values')
-        show(plot_roc_curve(results['y_test'], results['y_score'], axis_label_size=axis_label_size,
-                            legend_size=legend_size, metrics=metrics, threshold_value=threshold_value))
+        show(plot_roc_curve(y_test, y_score, axis_label_size=axis_label_size,
+                            legend_size=legend_size, metrics=plot_metrics, threshold_value=threshold_value))
     with cols[1]:
-        show(plot_confusion_matrix(results['y_test'], results['y_pred'],
-                                   axis_label_size=axis_label_size, legend_size=legend_size))
-    
+        show(plot_confusion_matrix(y_test, y_pred, axis_label_size=axis_label_size, legend_size=legend_size))
+
     if classification_method in ["Random Forest", "Gradient Boosting"]:
-        show(plot_feature_importance(results['classifier'], results['X_train'].columns,
+        show(plot_feature_importance(model, results['X_train'].columns,
                                      axis_label_size=axis_label_size, bar_label_size=legend_size))
     st.markdown("---")

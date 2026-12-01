@@ -258,3 +258,51 @@ def test_threshold_tuning_never_scores_a_row_it_trained_on(sampling):
     assert len(folds) == 5
     for trained, scored in folds:
         assert not trained & scored
+
+
+def test_each_fold_plots_its_own_rows_model_and_threshold():
+    from src.classify import fold_plot_inputs
+
+    df = _memorisable(n_patients=4)
+    error, result = run_classification(df, "Random Forest", .7, "None", "None", "Balanced Accuracy",
+                                       {"n_estimators": 20}, 42, group_by="patient")
+    assert not error, error
+    assert fold_plot_inputs(result)[0] is result["y_test"]   # None: every fold pooled, as before
+    header, *by_patient, _ = result["per_group"]
+    for fold, detail in enumerate(result["fold_details"]):
+        y_test, y_pred, y_score, metrics, threshold, model = fold_plot_inputs(result, fold)
+        patient_row = by_patient[fold]   # leave-one-out: fold k holds out the k-th patient
+        assert detail["held_out"] == patient_row[0]
+        assert len(y_test) == len(y_pred) == len(y_score) == int(patient_row[1])
+        assert f"{metrics['accuracy']:.4f}" == patient_row[2]
+        assert 0 < threshold < 1   # that fold's own tuned threshold
+        assert model.feature_importances_ is detail["feature_importances"]
+    assert np.allclose(np.mean([d["feature_importances"] for d in result["fold_details"]], axis=0),
+                       result["classifier"].feature_importances_)
+
+
+def _grouped_results_app():
+    import matplotlib
+    matplotlib.use("Agg")
+    import streamlit as st
+    from tests.test_classify_grouped import _memorisable
+    from src.classify import run_classification
+    from src.widgets.classification_widgets import classification_plot_widget
+
+    _, result = run_classification(_memorisable(n_patients=3), "Random Forest", .7, "None", "None", "None",
+                                   {"n_estimators": 10}, 42, group_by="patient")
+    classification_plot_widget(result, "Random Forest", "None")
+
+
+def test_the_fold_picker_redraws_the_plots_for_one_fold():
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_function(_grouped_results_app).run(timeout=60)
+    assert not at.exception
+    picker = at.selectbox(key="classification_plot_fold")
+    assert picker.options == ["All folds (pooled)", "Fold 1: P0", "Fold 2: P1", "Fold 3: P2"]
+    pooled = [img.proto.imgs[0].url for img in at.get("image")]
+    picker.set_value(1).run(timeout=60)
+    assert not at.exception
+    assert len(at.get("image")) == 3
+    assert [img.proto.imgs[0].url for img in at.get("image")] != pooled
