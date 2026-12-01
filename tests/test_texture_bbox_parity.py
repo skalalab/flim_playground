@@ -123,3 +123,15 @@ def test_texture_reads_any_numeric_image_as_its_float64_values(dtype):
     got = extract_texture_features_from_arrays(image, mask, "FOV1", "")
     expected = extract_texture_features_from_arrays(image.astype(np.float64), mask, "FOV1", "")
     pd.testing.assert_frame_equal(got, expected, check_exact=True)
+
+
+@pytest.mark.parametrize("n", [3, 5, 7])
+def test_crosses_decomposition_opens_exactly_like_the_disk(n):
+    """granularity opens with disk(n, decomposition="crosses") for speed; it must match the
+    plain disk bit for bit, image borders included, or every granularity column shifts."""
+    from skimage import morphology
+    image = np.random.default_rng(n).normal(size=(40, 50))
+    np.testing.assert_array_equal(
+        morphology.opening(image, morphology.disk(n, decomposition="crosses")),
+        morphology.opening(image, morphology.disk(n)),
+    )

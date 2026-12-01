@@ -150,11 +150,14 @@ def get_intensity_morphology_features(metadata, channel_name, fov_col_name, mask
         # regionprops centroids use (row, column), corresponding to (y, x).
         single_cell_morph_features_fov[cell_id][f'{channel_name}_centroid_x'] = region.centroid[1]
         single_cell_morph_features_fov[cell_id][f'{channel_name}_centroid_y'] = region.centroid[0]
+        perimeter = region.perimeter  # regionprops recomputes it on every access
         for feature in mask_morphology_features:
             # Indexing resolves axis-length aliases that RegionProperties iteration omits.
             if feature == "circularity":
                 # Not a regionprops property at all — derived from two that are.
-                value = 4 * np.pi * region.area / region.perimeter**2 if region.perimeter > 0 else 0
+                value = 4 * np.pi * region.area / perimeter**2 if perimeter > 0 else 0
+            elif feature == "perimeter":
+                value = perimeter
             else:
                 value = region[feature]
             single_cell_morph_features_fov[cell_id][f"{feature_prefix}{feature}"] = value
