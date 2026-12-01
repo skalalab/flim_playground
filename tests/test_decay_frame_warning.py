@@ -28,7 +28,7 @@ def _fresh_scan(monkeypatch):
         mw, "read_decay_with_frames",
         lambda path, channel=-1: ("", (np.ones((2, 4, 4, 8), dtype=np.uint32), FRAMES[path])),
     )
-    monkeypatch.setattr(mw, "load_mask", lambda path: np.ones((4, 4), dtype=np.uint16))  # one cell over the 4x4 grid
+    monkeypatch.setattr(mw, "read_mask_shape", lambda path: (4, 4))  # a mask over the 4x4 grid
     yield
     mw._scan_decay_files.clear()
     mw._scan_masks.clear()

@@ -1,15 +1,18 @@
 import codecs
-import numpy as np
+import math
+import os
 import pathlib
 from pathlib import Path
-import tifffile
-from typing import Union
-from src.decay_io import read_decay, read_ptu_reference, read_ptu_reference_timing
-from src.config import get_fov_name_col
-import pandas as pd
-import os
 
-def load_image(path: Union[str, pathlib.PurePath], channel: int = -1) -> np.ndarray:
+import numpy as np
+import pandas as pd
+import tifffile
+
+from src.config import get_fov_name_col
+from src.decay_io import read_decay, read_ptu_reference, read_ptu_reference_timing
+
+
+def load_image(path: str | pathlib.PurePath, channel: int = -1) -> np.ndarray:
     """
     Detects the extension and loads image into a numpy array 
     if it's a tif/tiff or an asc file.
@@ -30,7 +33,6 @@ def load_image(path: Union[str, pathlib.PurePath], channel: int = -1) -> np.ndar
     """
     if not isinstance(path, pathlib.PurePath):
         path = Path(path)
-    pass
     if channel != -1:
         data, axes = read_image_axes(path)
         extra = [i for i, axis in enumerate(axes) if axis not in "YX"]
@@ -50,10 +52,10 @@ class MaskError(ValueError):
 def load_mask(path):
     """Read a cell mask as integer labels: 0 for background, a positive number per cell.
 
-    The one mask rule: Step 1 checks every channel's masks with it and extraction reads them
-    with it, so a mask Step 1 accepts reads the same way everywhere. Whole-number floats are
-    cast, since float labels crash texture and name decay cells "fov_1.0"; 1-bit, fractional,
-    non-finite and negative labels raise ``MaskError``.
+    The one mask rule: Step 1 checks every channel's masks with it (through ``read_mask_shape``) and
+    extraction reads them with it, so a mask Step 1 accepts reads the same way everywhere.
+    Whole-number floats are cast, since float labels crash texture and name decay cells
+    "fov_1.0"; 1-bit, fractional, non-finite and negative labels raise ``MaskError``.
     """
     mask = load_image(path)
     if mask.ndim != 2:
@@ -69,6 +71,49 @@ def load_mask(path):
     if mask.min() < 0:
         raise MaskError(f"Mask image {path} has negative labels. Use 0 for background and a positive number per cell.")
     return mask
+
+
+def peek_image(path, rows=8):
+    """``(shape, axes, pixels)`` of an uncompressed TIFF of integers or floats, from its header
+    and the ``rows`` rows around the middle of every plane, without reading the rest; None for
+    any other file (compressed, 1-bit, complex, .asc).
+
+    Step 1's read for the files whose checks need no more: reading 123 two-channel FOVs whole
+    (3 GB) took minutes on the lab share. ``shape`` and ``axes`` are those ``read_image_axes``
+    gives, and ``pixels`` has that shape with Y cut to the rows read. A file that ends before
+    its pixels do raises, as a whole read of it would.
+    """
+    path = Path(path)
+    if path.suffix not in [".tiff", ".tif"]:
+        return None
+    with tifffile.TiffFile(path) as tif:
+        series = tif.series[0]
+        # dataoffset: the pixels are one uncompressed block.
+        if series.dataoffset is None or series.dtype.kind not in "uif" or "Y" not in series.axes:
+            return None
+        dtype = np.dtype(tif.byteorder + series.dtype.char)
+        if series.dataoffset + series.size * dtype.itemsize > tif.filehandle.size:
+            raise ValueError(f"the file ends before its {' x '.join(map(str, series.shape))} pixels do")
+        y = series.axes.index("Y")
+        height, row = series.shape[y], math.prod(series.shape[y + 1:]) * dtype.itemsize
+        rows = min(rows, height)
+        blocks = []
+        for plane in range(math.prod(series.shape[:y])):  # one seek per plane: a stack's planes lie one after another
+            tif.filehandle.seek(series.dataoffset + (plane * height + (height - rows) // 2) * row)
+            blocks.append(tif.filehandle.read(rows * row))
+        pixels = np.frombuffer(b"".join(blocks), dtype).reshape(*series.shape[:y], rows, *series.shape[y + 1:])
+        return series.shape, series.axes, pixels
+
+
+def read_mask_shape(path):
+    """A mask's (Y, X) under ``load_mask``'s rule, for Step 1, which uses no labels.
+
+    The header of an uncompressed 2D TIFF of an unsigned type settles the rule (2D, not 1-bit,
+    integers, and no negative fits the type), so its pixels are not read. Any other mask goes
+    through ``load_mask``: signed and float labels need every pixel checked.
+    """
+    peek = peek_image(path, rows=0)
+    return peek[0] if peek and peek[1] == "YX" and peek[2].dtype.kind == "u" else load_mask(path).shape
 
 
 def file_identity(path):

@@ -1,6 +1,7 @@
 import errno
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import NamedTuple
 
@@ -22,7 +23,8 @@ from src.decay_io import (
     read_decay_with_frames,
 )
 from src.emojis import sad_emoji
-from src.file_io import MaskError, load_mask, read_image_axes
+from src.file_io import MaskError, peek_image, read_image_axes, read_mask_shape
+from src.table_budget import memory_budget_bytes
 from src.widgets.analysis_widget_state import control_default, number_input_default
 from src.widgets.laser_rate_widget import laser_rate_input
 
@@ -170,7 +172,9 @@ def load_list_data_from_folder_widget(folder_path, file_suffix, num_cols=3, refe
         st.error(f"⛔ Could not read folder **{folder_path}**: {e} {sad_emoji}")
         return {}
 
-    all_files = [str(file) for file in path.rglob("*") if file.is_file() and not file.name.startswith("fov_metadata") and not file.name.startswith("single_cell_features")]
+    # os.walk learns what is a file from each folder's listing; asking per file (rglob + is_file) took 12 s for 377 files on the lab share.
+    all_files = [os.path.join(dirpath, name) for dirpath, _, names in os.walk(path) for name in names
+                 if not name.startswith(("fov_metadata", "single_cell_features"))]
     if len(all_files) == 0:
         st.warning(f"No files found in folder: **{folder_path}**.")
         return {}
@@ -348,6 +352,57 @@ class _DecayScan(NamedTuple):
     frames_to_files: dict  # n_frames -> decay paths whose repeated frames were summed (n > 1 only)
 
 
+# Files Step 1 reads at once. On the lab share the gain stopped at 8, and 16 or 32 had runs that
+# stalled for 5-20 s (scripts/step1_bench, 2026-11-30); locally the count made no difference.
+FILES_AT_ONCE = 8
+# One _check_decay peaks at 3.0-3.1x the decoded data: an .sdt is opened twice, plus the lit mask.
+DECAY_CHECK_PEAK = 3
+
+
+def _check_decay(decay_path, preview_path):
+    """One decay file for ``_scan_decay_files``: ``(error_msg, (shape, n_frames, laser_rep_time,
+    lit, preview, nbytes))``.
+
+    Reduced to what the scan keeps, because ``_each_file`` holds a finished result until the
+    files before it finish: ``lit`` says which detectors of a 4D decay have photons (None for
+    3D), ``preview`` is the (C, Y, X) float64 photon totals, kept only for ``preview_path``, and
+    ``nbytes`` is the decoded size.
+    """
+    error_msg, result = read_decay_with_frames(decay_path)
+    if error_msg != "":
+        return error_msg, None
+    decay_data, n_frames = result
+    error_msg, laser_rep_time = read_decay_metadata(decay_path)
+    if error_msg != "":
+        return error_msg, None
+    lit = preview = None
+    if decay_data.ndim == 4:
+        lit = decay_data.any(axis=(1, 2, 3))
+        if decay_path == preview_path:
+            preview = np.sum(decay_data, axis=-1, dtype=np.float64)
+    return "", (decay_data.shape, n_frames, laser_rep_time, lit, preview, decay_data.nbytes)
+
+
+def _decay_checks(decay_paths):
+    """``_check_decay`` for every path in path order: the first alone, because its decoded size
+    decides how many of the rest fit in memory at once."""
+    if not decay_paths:
+        return
+    first = _check_decay(decay_paths[0], decay_paths[0])
+    yield first
+    if first[0] != "":
+        return
+    if any(Path(path).suffix.lower() == ".ptu" for path in decay_paths):
+        # A .ptu is big and uncompressed: on the lab share the network is the limit (58 files,
+        # 1.3 GB: 74 s one at a time, 53-75 s eight at once), so more at once only adds memory.
+        at_once = 1
+    else:
+        # Step 1 runs only in the desktop app; the online demo has no Data Extraction.
+        per_read = max(1, DECAY_CHECK_PEAK * first[1][-1])
+        at_once = max(1, min(FILES_AT_ONCE, memory_budget_bytes(hosted=False) // per_read))
+    yield from _each_file(_check_decay, decay_paths[1:], None, at_once=at_once)
+
+
 @st.cache_data(show_spinner="Reading decay files...")
 def _scan_decay_files(decay_paths, fov_labels):
     """Read decay files and return ``(error_msg, _DecayScan | None)``.
@@ -364,19 +419,14 @@ def _scan_decay_files(decay_paths, fov_labels):
     channel_has_signal = None  # set on first 4D decay; used if all FOVs agree on 4D shape
     preview_images = None  # (C, Y, X) intensity of the first 4D FOV, for the channel preview
     frames_to_files = {}  # n_frames -> decay paths whose repeated frames were summed (n > 1 only)
-    for decay_path, fov_label in zip(decay_paths, fov_labels):
-        error_msg, result = read_decay_with_frames(decay_path)
+    for decay_path, fov_label, (error_msg, result) in zip(decay_paths, fov_labels, _decay_checks(decay_paths)):
         if error_msg != "":
             return error_msg, None
-        decay_data, n_frames = result
+        shape, n_frames, laser_rep_time, lit, preview, _ = result
         if n_frames > 1:
             frames_to_files.setdefault(n_frames, []).append(decay_path)
-        shape = decay_data.shape
         shape_list.append(shape)
         shape_to_files.setdefault(shape, []).append(decay_path)
-        error_msg, laser_rep_time = read_decay_metadata(decay_path)
-        if error_msg != "":
-            return error_msg, None
         laser_rep_time_list.append(laser_rep_time)
         laser_rep_time_to_files.setdefault(laser_rep_time, []).append(decay_path)
 
@@ -385,15 +435,11 @@ def _scan_decay_files(decay_paths, fov_labels):
         if len(shape) == 4 and shape == shape_list[0]:
             if channel_has_signal is None:
                 channel_has_signal = np.zeros(shape[0], dtype=bool)
-                # Sum the first 4D FOV while it is in memory to avoid a preview reread.
-                # Use float64 for photon totals.
-                preview_images = np.sum(decay_data, axis=-1, dtype=np.float64)
-            if not np.any(decay_data):
+                preview_images = preview  # this is the first FOV, the only one _check_decay sums
+            if not lit.any():
                 empty_fov_labels.append(fov_label)
             else:
-                for c in range(shape[0]):
-                    if np.any(decay_data[c]):
-                        channel_has_signal[c] = True
+                channel_has_signal |= lit
 
     return "", _DecayScan(
         shape_list=shape_list,
@@ -532,6 +578,82 @@ def check_raw_2D_decay_data(fov_df, channel_name):
     return "", time_bins
 
 
+def _each_file(check, paths, *args, at_once=FILES_AT_ONCE):
+    """``check(path, *args)`` for every path, in path order, ``at_once`` files at a time.
+
+    On a network drive a file costs round trips more than data, so they overlap: 369 header
+    reads took 19 s one at a time on the lab share and 3 s like this. A caller that stops at
+    an error leaves the files not yet started unread. Up to ``at_once`` whole reads are in
+    memory at once, and finished results wait for the files before them, so a check returns
+    only what its scan keeps, never the pixels.
+    """
+    with ThreadPoolExecutor(at_once) as pool:
+        yield from pool.map(lambda path: check(path, *args), paths)
+
+
+def _passes_from_peek(image_path, image_label, preview_path):
+    """``(dims, lit, None)`` when a TIFF's header and middle rows already pass every check of
+    ``_check_image``; None when its whole read must decide, refusals included.
+
+    Settled: the header rules out complex and 1-bit pixels and gives the axes; a value other than
+    0 and 1 in the rows rules out a thresholded mask; signal in every plane's rows gives ``lit``.
+    Left to the whole read: a negative Intensity value, which can sit in any row unless the type
+    is unsigned (QPI path differences are signed, so QPI takes any type); a plane dark in its
+    rows; and the preview stack, whose planes feed the thumbnails. A new check that needs every
+    pixel has to be added here as a reason to return None.
+    """
+    peek = peek_image(image_path)
+    if peek is None:
+        return None
+    shape, axes, pixels = peek
+    extra = [axis for axis in axes if axis not in "YX"]
+    if (image_label == "Intensity" and pixels.dtype.kind != "u" or len(axes) - len(extra) != 2 or len(extra) > 1
+            or extra and (extra[0] not in "CSIQ" or image_path == preview_path)):
+        return None
+    planes = np.moveaxis(pixels, axes.index(extra[0]), 0) if extra else pixels[np.newaxis]
+    lit = planes.reshape(len(planes), -1).any(axis=1)
+    if not lit.all() or not ((pixels != 0) & (pixels != 1)).any():
+        return None
+    return tuple(shape[axes.index(axis)] for axis in extra + [axis for axis in axes if axis not in extra]), lit, None
+
+
+def _check_image(image_path, image_label, preview_path):
+    """One image for ``_scan_intensity_images``: ``(error_msg, (dims, lit, planes))``.
+
+    ``dims`` is its (planes, Y, X), or (Y, X) for a 2D image; ``lit`` says which planes have
+    signal; ``planes`` are kept only for ``preview_path``, and only when it is a stack.
+    """
+    try:
+        passed = _passes_from_peek(image_path, image_label, preview_path)
+        if passed:
+            return "", passed
+        image_data, axes = read_image_axes(image_path)
+    except Exception as e:
+        return f"Error reading {image_label} image: {image_path}: {e}", None
+    if np.iscomplexobj(image_data):  # no single intensity or OPD to measure
+        return f"Error: {image_label} image {image_path} holds complex numbers. Save a real-valued image.", None
+    if image_data.dtype == bool:  # a thresholded mask; bool arithmetic also crashes the texture features
+        return (f"Error: {image_label} image {image_path} is 1-bit black and white, so it holds no measured values. "
+                "Select the original image, not a thresholded mask."), None
+    low, high = image_data.min(), image_data.max()
+    if low == 0 and high == 1 and ((image_data == 0) | (image_data == 1)).all():  # the same mask saved as 8/16-bit or float
+        return (f"Error: {image_label} image {image_path} holds no values other than 0 and 1, so it is a thresholded "
+                "mask, not measured values. Select the original image."), None
+    if image_label == "Intensity" and low < 0:  # texture takes fractions of a cell's intensity; QPI path differences are signed
+        return (f"Error: Intensity image {image_path} has negative values (lowest {float(low):g}). Intensity features "
+                "need values of 0 or more: use the raw image, or clip it at 0."), None
+    extra = [(axis, size) for axis, size in zip(axes, image_data.shape) if axis not in "YX"]
+    if len(extra) > 1 or any(axis not in "CSIQ" for axis, _ in extra):
+        listed = ", ".join(f"{tifffile.TIFF.AXES_NAMES.get(axis, axis)} ({axis}×{size})" for axis, size in extra)
+        return (f"Error: {image_label} image {image_path} has extra axes besides Y and X: {listed}. "
+                "Save a 2D image, or a stack whose only extra axis is channels."), None
+    planes = np.moveaxis(image_data, axes.index(extra[0][0]), 0) if extra else image_data[np.newaxis]
+    if planes.ndim != 3:
+        return f"Error: {image_label} image {image_path} is not a 2D array", None
+    return "", (planes.shape if extra else image_data.shape, planes.reshape(len(planes), -1).any(axis=1),
+                planes if extra and image_path == preview_path else None)
+
+
 @st.cache_data(show_spinner="Reading images...")
 def _scan_intensity_images(intensity_paths, image_label):
     """Check that each image is 2D or a stack of planes; ``_scan_masks`` checks the masks.
@@ -548,37 +670,15 @@ def _scan_intensity_images(intensity_paths, image_label):
     dimension_list = []
     empty_images = []
     plane_has_signal = preview_images = None
-    for image_path in intensity_paths:
-        try:
-            image_data, axes = read_image_axes(image_path)
-        except Exception as e:
-            return f"Error reading {image_label} image: {image_path}: {e}", None
-        if np.iscomplexobj(image_data):  # no single intensity or OPD to measure
-            return f"Error: {image_label} image {image_path} holds complex numbers. Save a real-valued image.", None
-        if image_data.dtype == bool:  # a thresholded mask; bool arithmetic also crashes the texture features
-            return (f"Error: {image_label} image {image_path} is 1-bit black and white, so it holds no measured values. "
-                    "Select the original image, not a thresholded mask."), None
-        low, high = image_data.min(), image_data.max()
-        if low == 0 and high == 1 and ((image_data == 0) | (image_data == 1)).all():  # the same mask saved as 8/16-bit or float
-            return (f"Error: {image_label} image {image_path} holds no values other than 0 and 1, so it is a thresholded "
-                    "mask, not measured values. Select the original image."), None
-        if image_label == "Intensity" and low < 0:  # texture takes fractions of a cell's intensity; QPI path differences are signed
-            return (f"Error: Intensity image {image_path} has negative values (lowest {float(low):g}). Intensity features "
-                    "need values of 0 or more: use the raw image, or clip it at 0."), None
-        extra = [(axis, size) for axis, size in zip(axes, image_data.shape) if axis not in "YX"]
-        if len(extra) > 1 or any(axis not in "CSIQ" for axis, _ in extra):
-            listed = ", ".join(f"{tifffile.TIFF.AXES_NAMES.get(axis, axis)} ({axis}×{size})" for axis, size in extra)
-            return (f"Error: {image_label} image {image_path} has extra axes besides Y and X: {listed}. "
-                    "Save a 2D image, or a stack whose only extra axis is channels."), None
-        planes = np.moveaxis(image_data, axes.index(extra[0][0]), 0) if extra else image_data[np.newaxis]
-        if planes.ndim != 3:
-            return f"Error: {image_label} image {image_path} is not a 2D array", None
-
-        dimension_list.append(planes.shape if extra else image_data.shape)
-        if extra and len(dimension_list) == 1:  # the first FOV's planes feed the thumbnails
+    checked = _each_file(_check_image, intensity_paths, image_label, intensity_paths[0] if intensity_paths else None)
+    for image_path, (error_msg, result) in zip(intensity_paths, checked):
+        if error_msg != "":
+            return error_msg, None
+        dims, lit, planes = result
+        dimension_list.append(dims)
+        if planes is not None and len(dimension_list) == 1:  # the first FOV's planes feed the thumbnails
             preview_images, plane_has_signal = planes, np.zeros(len(planes), dtype=bool)
-        if plane_has_signal is not None and planes.shape == dimension_list[0]:
-            lit = planes.reshape(len(planes), -1).any(axis=1)
+        if plane_has_signal is not None and (dims if len(dims) == 3 else (1, *dims)) == dimension_list[0]:
             if not lit.any():
                 empty_images.append(image_path)
             plane_has_signal |= lit
@@ -592,6 +692,16 @@ def _scan_intensity_images(intensity_paths, image_label):
     return "", (dimension_list, available_planes, preview_images)
 
 
+def _check_mask(mask_path):
+    """One mask for ``_scan_masks``: ``(error_msg, shape)``."""
+    try:
+        return "", read_mask_shape(mask_path)
+    except MaskError as e:
+        return f"Error: {e}", None
+    except Exception as e:
+        return f"Error reading mask image: {mask_path}: {e}", None
+
+
 @st.cache_data(show_spinner="Reading masks...")
 def _scan_masks(mask_paths):
     """Step 1's side of ``file_io.load_mask``, the mask rule extraction reads with, for every
@@ -601,14 +711,10 @@ def _scan_masks(mask_paths):
     know their data's size.
     """
     shapes = []
-    for mask_path in mask_paths:
-        try:
-            mask = load_mask(mask_path)
-        except MaskError as e:
-            return f"Error: {e}", None
-        except Exception as e:
-            return f"Error reading mask image: {mask_path}: {e}", None
-        shapes.append(mask.shape)
+    for error_msg, shape in _each_file(_check_mask, mask_paths):
+        if error_msg != "":
+            return error_msg, None
+        shapes.append(shape)
     return "", shapes
 
 

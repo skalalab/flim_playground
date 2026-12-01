@@ -1,7 +1,7 @@
 """Column roles, grouping rules, and review-table previews.
 
-Keep this module free of internal imports: both dataset_io and the profile
-widgets use it, and dataset_io already imports those widgets.
+Keep this module free of internal imports: both dataset_io and the review
+widget import it.
 """
 import re
 from collections import Counter
@@ -175,11 +175,7 @@ def detect_column_groups(columns, existing_groups=None, known_groups=None,
             continue
         if (kind, key) in siblings:
             group = siblings[kind, key]
-        elif kind in ("measurement", "derived"):
-            group = key
-        elif key in existing:
-            group = key
-        elif kind == "generic" and shared[key] >= 2:
+        elif kind in ("measurement", "derived") or key in existing or kind == "generic" and shared[key] >= 2:
             group = key
         else:
             group = None

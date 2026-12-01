@@ -1,0 +1,2 @@
+# SPCImage .asc exports are data; GitHub Linguist reads the extension as AGS Script.
+*.asc linguist-detectable=false

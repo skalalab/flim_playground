@@ -544,7 +544,7 @@ def render_numeric_step(col1, col2, ctx):
 
 
 def render_categorical_step(col1, col2, ctx):
-    """Step 2: scan a folder of CSVs (col1), then merge + assign categorical labels (col2)."""
+    """Categorical step: scan a folder of CSVs (col1), then merge + assign categorical labels (col2)."""
     df_folder_path = ""
     delimiter = "_"
     available_dfs = []
