@@ -2,6 +2,7 @@
 
 Imported by the table reader and the review widget alike, so it lives below both.
 """
+import copy
 import sys
 from pathlib import Path
 
@@ -25,6 +26,7 @@ from src.config import (
     save_config,
     unstorable_name_error,
 )
+from src.navigation import data_extraction_available
 
 # Bound the profile chooser's size and the cost of reading profiles on each rerun.
 MAX_PROFILES = 20
@@ -80,6 +82,26 @@ def _migrate_old_config_to_profiles(cfg: dict) -> dict:
 
     return cfg
 
+# Online, every visitor shares one server, so profiles live in the visitor's session
+# and end with it: nobody sees, matches against, or deletes another visitor's profile.
+_SESSION_PROFILES = "_session_analysis_config"
+
+def _load_profiles() -> dict:
+    """The stored analysis config, normalized: this session's copy online, the file otherwise."""
+    if data_extraction_available():
+        cfg = load_config(_ANALYSIS_CONFIG_PATH)
+    else:
+        # A copy, as a fresh file read would be, so edits stay unsaved until _save_profiles.
+        cfg = copy.deepcopy(st.session_state.get(_SESSION_PROFILES, {}))
+    return _migrate_old_config_to_profiles(cfg)
+
+def _save_profiles(cfg: dict):
+    """Store the analysis config where _load_profiles reads it."""
+    if data_extraction_available():
+        save_config(cfg, _ANALYSIS_CONFIG_PATH)
+    else:
+        st.session_state[_SESSION_PROFILES] = copy.deepcopy(cfg)
+
 def _get_current_profile() -> str:
     """Return the session's current profile name, or "" when none is selected.
 
@@ -87,7 +109,7 @@ def _get_current_profile() -> str:
     matching and analysis use the working copy, independently of this selection.
     """
     if "current_profile" not in st.session_state:
-        cfg = _migrate_old_config_to_profiles(load_config(_ANALYSIS_CONFIG_PATH))
+        cfg = _load_profiles()
         name = cfg.get("current_profile", "")
         st.session_state.current_profile = name if name in cfg.get("profiles", {}) else ""
     return st.session_state.current_profile
@@ -97,20 +119,19 @@ def _get_profile_config(profile_name: str | None = None) -> dict:
     if profile_name is None:
         profile_name = _get_current_profile()
 
-    cfg = _migrate_old_config_to_profiles(load_config(_ANALYSIS_CONFIG_PATH))
+    cfg = _load_profiles()
     return cfg.get("profiles", {}).get(profile_name, {})
 
 def _save_profile_config(profile_name: str, profile_data: dict):
     """Save config for a specific profile."""
-    cfg = load_config(_ANALYSIS_CONFIG_PATH)
-    cfg = _migrate_old_config_to_profiles(cfg)
+    cfg = _load_profiles()
 
     if "profiles" not in cfg:
         cfg["profiles"] = {}
 
     cfg["profiles"][profile_name] = profile_data
     cfg["current_profile"] = profile_name
-    save_config(cfg, _ANALYSIS_CONFIG_PATH)
+    _save_profiles(cfg)
 
 def get_unique_row_id_col(use_data_extraction=True):
     if use_data_extraction:
@@ -182,7 +203,7 @@ def get_analysis_hints() -> dict[str, list[str]]:
     Reading and legacy normalization do not persist any settings.
     """
     hints = get_extraction_hints()
-    cfg = _migrate_old_config_to_profiles(load_config(_ANALYSIS_CONFIG_PATH))
+    cfg = _load_profiles()
     for profile in cfg.get("profiles", {}).values():
         roles = profile_column_roles(profile)
         names = (profile.get("categorical_cols") or []) + [profile.get("fov_name_col") or ""]
@@ -250,7 +271,7 @@ def _reserved_name_error(name):
 
 def list_profiles():
     """Every saved profile name, in the order the config file holds them."""
-    cfg = _migrate_old_config_to_profiles(load_config(_ANALYSIS_CONFIG_PATH))
+    cfg = _load_profiles()
     return list(cfg.get("profiles", {}))
 
 
@@ -291,7 +312,7 @@ def rename_profile(old_name, new_name):
     reserved = _reserved_name_error(new_name)
     if reserved:
         return reserved
-    cfg = _migrate_old_config_to_profiles(load_config(_ANALYSIS_CONFIG_PATH))
+    cfg = _load_profiles()
     profiles = cfg.get("profiles", {})
     if old_name not in profiles:
         return f"There is no profile called {code_span(old_name)}."
@@ -304,7 +325,7 @@ def rename_profile(old_name, new_name):
     if cfg.get("current_profile") == old_name:
         cfg["current_profile"] = new_name
         st.session_state.current_profile = new_name
-    save_config(cfg, _ANALYSIS_CONFIG_PATH)
+    _save_profiles(cfg)
     return ""
 
 
@@ -313,7 +334,7 @@ def delete_profile(name):
 
     Deleting the last profile leaves no saved profiles and clears current_profile.
     """
-    cfg = _migrate_old_config_to_profiles(load_config(_ANALYSIS_CONFIG_PATH))
+    cfg = _load_profiles()
     profiles = cfg.get("profiles", {})
     if name not in profiles:
         return f"There is no profile called {code_span(name)}."
@@ -323,7 +344,7 @@ def delete_profile(name):
         survivor = next(iter(profiles), "")
         cfg["current_profile"] = survivor
         st.session_state.current_profile = survivor
-    save_config(cfg, _ANALYSIS_CONFIG_PATH)
+    _save_profiles(cfg)
     return ""
 
 
@@ -363,7 +384,7 @@ def apply_column_groups(profile_cfg, mapping, group_names=None):
 
 def all_profile_columns():
     """Return `{profile name: known columns}` for matching against all saved profiles."""
-    cfg = _migrate_old_config_to_profiles(load_config(_ANALYSIS_CONFIG_PATH))
+    cfg = _load_profiles()
     return {name: profile_known_columns(profile_cfg)
             for name, profile_cfg in cfg.get("profiles", {}).items()}
 

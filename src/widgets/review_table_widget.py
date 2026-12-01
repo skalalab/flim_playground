@@ -41,6 +41,7 @@ from src.dataset_io import (
 )
 from src.emojis import happy_emoji, sad_emoji
 from src.natural_sort import natural_key
+from src.navigation import data_extraction_available
 from src.profile_matching import (
     exact_match,
     rank_profiles,
@@ -1066,7 +1067,10 @@ def _save_as_new(button_slot, name_slot, roles, groups, names, blocked, saved_na
                      key=f"review_save_as_{'confirm' if armed else 'new'}_{_file_gen()}",
                      width="stretch", wrap=True, disabled=bool(blocked),
                      help=f"{len(saved_names)} of {MAX_PROFILES} profiles saved. "
-                          "An existing name overwrites that profile."):
+                          "An existing name overwrites that profile."
+                          + ("" if data_extraction_available() else
+                             " Online, profiles last until you close this tab; "
+                             "the desktop app keeps them.")):
             if not armed and typed in saved_names:
                 st.session_state[_OVERWRITE_ARMED] = typed
                 st.rerun()

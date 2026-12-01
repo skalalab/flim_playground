@@ -325,3 +325,17 @@ def test_a_table_with_no_row_id_hands_over_a_blank_name():
 
     args = working_copy_arguments({"Area": ROLE_NUMERICAL}, {})
     assert args["unique_row_id_col"] == ""
+
+
+def test_online_profiles_stay_in_the_visitors_session(acw, monkeypatch):
+    """Online, one server serves every visitor: a saved profile must not reach the shared file."""
+    monkeypatch.setattr(acw, "data_extraction_available", lambda: False)
+    acw.st.session_state.pop(acw._SESSION_PROFILES, None)
+    acw.save_working_copy("pdl1", ROLES, {"Area": "morphology"})
+    acw.rename_profile("pdl1", "mine")
+    assert acw.list_profiles() == ["mine"]
+    assert acw.column_groups(acw._get_profile_config("mine")) == {"Area": "morphology"}
+    assert not acw._ANALYSIS_CONFIG_PATH.exists(), "an online save wrote the shared file"
+
+    acw.st.session_state.pop(acw._SESSION_PROFILES)  # the next visitor's session
+    assert acw.list_profiles() == []
