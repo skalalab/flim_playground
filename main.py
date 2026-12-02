@@ -324,8 +324,8 @@ def main():
             # occupy for FLIM. Pixel size and unit are required with no default.
             if imaging_modality == "QPI":
                 qpi_cfg = cfg[channel_key][input_type]
-                const_cols = st.columns(3)
-                with const_cols[0]:
+                const_row = st.container(horizontal=True)   # wraps instead of clipping the values
+                with const_row:
                     saved_pixel = qpi_cfg.get("pixel_size_um")
                     pixel_size = st.number_input(
                         "Pixel size (µm)",
@@ -335,7 +335,7 @@ def main():
                         help="Specimen distance one pixel covers, in µm, after any binning. Required; no default.",
                     )
                     qpi_cfg["pixel_size_um"] = pixel_size if pixel_size else None
-                with const_cols[1]:
+                with const_row:
                     saved_unit = qpi_cfg.get("opd_unit")
                     qpi_cfg["opd_unit"] = st.selectbox(
                         "OPD unit in file", list(QPI_OPD_UNITS),
@@ -344,7 +344,7 @@ def main():
                         key=f"{channel_key}_{input_type}_opd_unit_{active}",
                         help="Unit of the optical path difference in the file. Required.",
                     )
-                with const_cols[2]:
+                with const_row:
                     qpi_cfg["alpha_um3_per_pg"] = st.number_input(
                         "α (µm³/pg)",
                         value=float(qpi_cfg.get("alpha_um3_per_pg", QPI_ALPHA_DEFAULT)),

@@ -152,16 +152,11 @@ def _plot_gmm_ellipse(fig, mean_x, mean_y, cov, color, name_prefix, i, scatter_c
 
 def distribution_controls(selected_x, selected_y, marginal_plot_type='None'):
     """Render analysis settings separately so changing a setting never refits twice."""
-    col_log_x, col_log_y, col1, col2, col3 = st.columns([0.8, 0.8, 2, 2, 2])
-    with col_log_x:
-        st.write("")
-        st.write("")
+    # One row that wraps rather than cutting labels short in a narrow window; bottom-aligned
+    # so the checkboxes sit beside the dropdown's box, not its label.
+    with st.container(horizontal=True, vertical_alignment="bottom"):
         log_x = st.checkbox("Log X", value=False, key=f"log_x_2d_{selected_x}_{selected_y}")
-    with col_log_y:
-        st.write("")
-        st.write("")
         log_y = st.checkbox("Log Y", value=False, key=f"log_y_2d_{selected_x}_{selected_y}")
-    with col1:
         marginal_key = f'marginal_plot_type_selector_{selected_x}_{selected_y}'
         # Prune before the keyed widget renders: a session value Streamlit cannot
         # offer raises instead of falling back.
@@ -169,15 +164,9 @@ def distribution_controls(selected_x, selected_y, marginal_plot_type='None'):
             st.session_state[marginal_key] = 'None'
         marginal = st.selectbox(
             'Marginal Plot Type', MARGINAL_OPTIONS,
-            index=MARGINAL_OPTIONS.index(marginal_plot_type), key=marginal_key)
-    with col2:
-        st.write("")
-        st.write("")
+            index=MARGINAL_OPTIONS.index(marginal_plot_type), key=marginal_key, width=220)
         fit_gmm = st.checkbox("2D Gaussian Mixture Model", value=False,
                               key=f"fit_gmm_2d_{selected_x}_{selected_y}")
-    with col3:
-        st.write("")
-        st.write("")
         regression = st.checkbox("Regression line", value=False,
                                  key=f"fit_regression_2d_{selected_x}_{selected_y}")
     max_components, min_weight = gmm_hyperParams_widget() if fit_gmm else (3, .1)

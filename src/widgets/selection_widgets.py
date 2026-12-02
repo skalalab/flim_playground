@@ -79,8 +79,9 @@ def single_feature_select_widget(feature_groups_dict, data_extraction=True, n_pe
         start_idx = row * n_per_row
         end_idx = min(start_idx + n_per_row, num_groups)
 
-        # Create columns for this row
-        cols = st.columns(end_idx - start_idx)
+        # Wraps to one picker per line when the column is narrow; bottom-aligned so the
+        # dropdowns line up when one label takes two lines.
+        row_container = st.container(horizontal=True, vertical_alignment="bottom")
 
         # Add menus to this row
         for i, col_idx in enumerate(range(start_idx, end_idx)):
@@ -91,7 +92,7 @@ def single_feature_select_widget(feature_groups_dict, data_extraction=True, n_pe
                 feature_groups_dict[feature_group], feature_group, data_extraction)
             display_list = [label for label, column in display_to_col.items()
                             if column != excluded_feature]
-            with cols[i]:
+            with row_container:
                 current_selection = st.selectbox(
                     f"{feature_group}",
                     ["Select"] + display_list,
@@ -159,8 +160,9 @@ def multi_feature_select_widget(feature_groups_dict, data_extraction=True, n_per
         start_idx = row * n_per_row
         end_idx = min(start_idx + n_per_row, num_groups)
 
-        # Create columns for this row
-        cols = st.columns(end_idx - start_idx)
+        # Wraps to one picker per line when the column is narrow; bottom-aligned so the
+        # dropdowns line up when one label takes two lines.
+        row_container = st.container(horizontal=True, vertical_alignment="bottom")
 
         # Add multiselect widgets to this row
         for i, col_idx in enumerate(range(start_idx, end_idx)):
@@ -171,7 +173,7 @@ def multi_feature_select_widget(feature_groups_dict, data_extraction=True, n_per
             feature_list = list(display_to_col.keys())
             key = f"ms_{feature_group}"
 
-            with cols[i]:
+            with row_container:
                 if len(feature_list) > 1:
                     options = [ALL_LABEL, EXCEPT_LABEL] + feature_list
                     default = [ALL_LABEL] if feature_group != "Uncategorized Features" else []

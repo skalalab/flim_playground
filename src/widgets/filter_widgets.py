@@ -117,8 +117,8 @@ def filters_widget(df, categorical_cols):
         per_row = min(len(categories_to_filter), 4)
         for i, category in enumerate(categories_to_filter):
             if i % per_row == 0:
-                cols = st.columns(per_row)
-            with cols[i % per_row]:
+                filter_row = st.container(horizontal=True, vertical_alignment="bottom")
+            with filter_row:
                 offered = reachable[category]
                 if category in exclude_mode:
                     # Keep excluded values offered even when unreachable, preserving

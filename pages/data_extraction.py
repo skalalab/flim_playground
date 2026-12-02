@@ -288,10 +288,12 @@ def render_source_controls(ctx):
     fit_free_calibration_method = ctx.fit_free_calibration_method
     fluorescence_lifetime_standard_lifetime = ctx.fluorescence_lifetime_standard_lifetime
 
-    checkbox_cols = st.columns(len(ctx.channel_names))
+    # A horizontal container wraps channels onto the next line when the column is narrow;
+    # st.columns would squeeze each to a few letters wide.
+    channel_row = st.container(horizontal=True)
 
     for index, (channel_key, channel_name) in enumerate(ctx.channel_names.items()):
-        with checkbox_cols[index]:
+        with channel_row.container():
             # A False default suppresses the duplication warning once the key is restored.
             # wrap: Streamlit 1.63+ truncates labels in columns, which would hide channel names.
             has_channel = st.checkbox(f"has {channel_name}", value=bool(control_default(st.session_state, f"has_channel_{channel_key}", True)), key=f"has_channel_{channel_key}", wrap=True)
@@ -448,10 +450,8 @@ def _render_shift_controls(prepared):
             help="Local is the recommended default after shift calibration. Hybrid adds a slower per-cell global search for difficult fits.",
         )
         prepared.change_mode(mode)
-    start_col, back_col = st.columns(2)
-    with start_col:
+    with st.container(horizontal=True):   # wraps rather than cutting the labels short
         start = st.button("Start extraction", width="stretch", disabled=not prepared.can_extract)
-    with back_col:
         if settings["channels_shift"] or settings.get("channels_background"):
             _, verb = _calibration_verb(settings["channels_shift"], settings.get("channels_background"))
             if st.button(f"Go back and {verb}", width="stretch"):

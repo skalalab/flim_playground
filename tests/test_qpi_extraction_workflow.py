@@ -628,7 +628,7 @@ def test_step2_qpi_only_corrects_background_and_extracts(tmp_path, monkeypatch):
     # "none" and inpainting report a hard-coded kept fraction, so a confident 100 % would
     # claim a check that never ran; only the negative-interior readout stays.
     assert not [m for m in app.get("metric") if m.proto.label == "Fit kept"]
-    assert [m for m in app.get("metric") if m.proto.label == "Negative pixels inside cells"]
+    assert [m for m in app.get("metric") if m.proto.label == "Negative pixels"]
     _button(app, "Confirm calibration for each channel").click().run(timeout=120)
     _refresh_after_rerun(app)
     saved = app.session_state["prepared_extraction"].metadata_df

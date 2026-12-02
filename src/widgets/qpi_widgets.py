@@ -17,6 +17,9 @@ from src.vis.plot_defaults import get_context_theme_color
 
 _METHOD_LABELS = {"none": "already corrected", "polynomial": "polynomial surface", "inpainting": "inpainting"}
 _DEGREES = [2, 4, 6]
+# Streamlit always shows Plotly's toolbar across the figure's top-right; a title sitting
+# on the plot area, with the top margin above it left free, never runs under it.
+_TITLE_BELOW_TOOLBAR = dict(x=0, xref="paper", y=1, yref="paper", yanchor="bottom", pad=dict(b=8))
 
 
 def _settings_controls(channel_name, defaults):
@@ -66,9 +69,9 @@ def _fov_box_plot(fov_names, stats, color):
     ))
     fig.add_hline(y=0, line_dash="dot", line_color=color)
     fig.update_layout(
-        title=dict(text="Corrected background per FOV (p5 · p25 · p50 · p75 · p95, nm). Click a FOV to inspect it.", font=dict(color=color, size=13)),
+        title=dict(text="Corrected background per FOV", font=dict(color=color, size=13), **_TITLE_BELOW_TOOLBAR),
         xaxis=dict(title="FOV", tickmode="array", tickvals=x, ticktext=[str(i) for i in x]),
-        yaxis=dict(title="OPD (nm)"), margin=dict(l=40, r=10, t=40, b=40), height=320,
+        yaxis=dict(title="OPD (nm)"), margin=dict(l=40, r=10, t=60, b=40), height=340,
         plot_bgcolor="rgba(0,0,0,0)", paper_bgcolor="rgba(0,0,0,0)",
     )
     _theme_axes(fig, color)
@@ -87,8 +90,8 @@ def _numbers(diag, method):
     if method == "polynomial":
         st.metric("Fit kept", f"{100 * diag['kept_fraction']:.0f} %", delta=f"{diag['rounds']} rounds", delta_color="off",
                   help=f"Background pixels inside the clip after the last round. Below {100 * KEPT_FRACTION_WARNING:.0f} % the surface may sit too low, inflating masses.")
-    st.metric("Negative pixels inside cells", f"{diag['neg_interior_pct']:.1f} %",
-              help="Below-zero pixels two rings in from every cell edge. More than a few percent means the surface sits above the cells.")
+    st.metric("Negative pixels", f"{diag['neg_interior_pct']:.1f} %",
+              help="Below-zero pixels inside cells, two rings in from every cell edge. More than a few percent means the surface sits above the cells.")
 
 
 def _line_scan_plot(scan, label, fov_title, color):
@@ -109,10 +112,11 @@ def _line_scan_plot(scan, label, fov_title, color):
         for edge in (x[inside[0]], x[inside[-1]]):
             fig.add_vline(x=edge, line_dash="dash", line_color=color, opacity=0.4)
     fig.add_hline(y=0, line_dash="dot", line_color=color)
-    fig.update_layout(title=dict(text=f"{fov_title}: line scan along the major axis of cell {label}", font=dict(color=color, size=13)),
+    fig.update_layout(title=dict(text=f"{fov_title}: line scan along the major axis of cell {label}",
+                                 font=dict(color=color, size=13), **_TITLE_BELOW_TOOLBAR),
                       xaxis=dict(title="Position (px)"), yaxis=dict(title="OPD (nm)"),
                       legend=dict(orientation="h", y=-0.25, font=dict(color=color)),
-                      margin=dict(l=40, r=10, t=40, b=40), height=300, plot_bgcolor="rgba(0,0,0,0)", paper_bgcolor="rgba(0,0,0,0)")
+                      margin=dict(l=40, r=10, t=60, b=40), height=320, plot_bgcolor="rgba(0,0,0,0)", paper_bgcolor="rgba(0,0,0,0)")
     _theme_axes(fig, color)
     return fig
 
@@ -142,9 +146,12 @@ def choose_background_widget(metadata_df, metadata_dict, fov_name_col, channel_n
     # Row 1: the per-FOV box plot with the picked FOV's readouts beside it, so the pick and
     # what it reads sit together. Row 2: the cell picker with that cell's dry mass beside it,
     # then the line scan full width, since it runs over the cell's whole major axis.
-    plot_col, stats_col = st.columns([3, 1])
+    # The readouts take their own width so their labels never cut short; the plot takes the rest.
+    row = st.container(horizontal=True)
+    plot_col, stats_col = row.container(), row.container(width="content")
     with plot_col:
         event = st.plotly_chart(_fov_box_plot(fov_names, stats, color), on_select="rerun", selection_mode="points", key=f"qpi_fov_plot_{channel_name}")
+        st.caption("Boxes: p5 · p25 · p50 · p75 · p95 in nm. Click a FOV to inspect it.")
     picked = 0
     if event and event.selection and event.selection.points:
         # Clamp: the chart key does not include the CSV, so a pick kept from a table with

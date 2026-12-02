@@ -339,8 +339,8 @@ if _show_phasor:
     bivar_methods.append("Phasor Plot")
 col1, col2 = st.columns([0.4, 1])
 with col1:
-    cols = st.columns([0.6, 1])
-    with cols[0]:
+    modules_row = st.container(horizontal=True)   # wraps instead of breaking words mid-way
+    with modules_row:
         # The nav bar names the page; this group is headed "Modules" once, on the left.
         analysis_type = st.radio(
             "**Modules**",
@@ -350,7 +350,7 @@ with col1:
             "**Multivariate**",
             ],
         )
-    with cols[1]:
+    with modules_row:
         available_methods = (
             univar_methods
             if "Univariate" in analysis_type
@@ -459,18 +459,21 @@ with col1:
                 else:
                     hyperParam_dict = {}
             elif method == "Classification":
-                # Both halves stretch to the taller one, and the radio spreads its options
-                # over that height, so the tops and bottoms line up for every classifier.
+                # Side by side, both halves stretch to the taller one and the radio spreads its
+                # options over that height, so tops and bottoms line up. Flex stretch, not
+                # height="stretch": when a narrow column wraps the settings below the radio,
+                # each keeps its own height instead of overlapping the expander.
                 st.html("<style>"
+                        ".st-key-classifier_row{align-items:stretch}"
                         ".st-key-analysis_control_classifier{flex:1 1 auto}"
                         ".st-key-analysis_control_classifier .stRadio{height:100%;display:flex;flex-direction:column}"
                         ".st-key-analysis_control_classifier [data-testid='stRadioGroup']"
                         "{flex:1 1 auto;display:flex;flex-direction:column;justify-content:space-between}"
                         "</style>")
-                with st.container(horizontal=True):
-                    with st.container(height="stretch"):
+                with st.container(horizontal=True, key="classifier_row"):
+                    with st.container():
                         classification_method = st.radio("Classifier", CLASSIFIER_OPTIONS, key="analysis_control_classifier")
-                    params = st.container(height="stretch", gap=None)
+                    params = st.container(gap=None)
                 advanced_params = st.container()   # full width, below the classifier row
                 classifier_params = classifier_hyperparams_widget(
                     classification_method, params, advanced_params)
@@ -788,7 +791,10 @@ with col2:
                         names_area = st.container()
                         column_name_area = None
                         if has_assignments:
-                            column_name_area, download_area = st.columns([3, 2], vertical_alignment="bottom")
+                            # The button keeps its full label; the name box takes the rest, or
+                            # sits above it when the column is narrow.
+                            name_row = st.container(horizontal=True, vertical_alignment="bottom")
+                            column_name_area, download_area = name_row.container(), name_row.container(width="content")
                         with names_area:
                             derived_export, export_names_valid = export_labels_widget(
                                 export_frame, label_column, method=method, context=export_context,

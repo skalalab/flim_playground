@@ -21,6 +21,13 @@ def _classifier_prefix(classifier):
     return f"clf_{classifier.lower().replace(' ', '_')}"
 
 
+def _pair():
+    """Two slots side by side that wrap one under the other when the expander is narrow;
+    st.columns would squeeze both and break their labels mid-word."""
+    row = st.container(horizontal=True)
+    return row.container(), row.container()
+
+
 def _random_forest_hyperparams_widget(prefix, main, advanced):
     params = {}
     with main:
@@ -29,13 +36,13 @@ def _random_forest_hyperparams_widget(prefix, main, advanced):
         params["max_depth"] = None if max_depth_raw == 0 else int(max_depth_raw)
 
     with advanced.expander("Advanced Classifier Hyperparameters", expanded=False):
-        adv1_col1, adv1_col2 = st.columns(2)
+        adv1_col1, adv1_col2 = _pair()
         with adv1_col1:
             params["min_samples_split"] = st.number_input("min_samples_split", min_value=2, value=number_input_default(st.session_state, f"{prefix}_min_samples_split", 2), step=1, key=f"{prefix}_min_samples_split")
         with adv1_col2:
             params["min_samples_leaf"] = st.number_input("min_samples_leaf", min_value=1, value=number_input_default(st.session_state, f"{prefix}_min_samples_leaf", 1), step=1, key=f"{prefix}_min_samples_leaf")
 
-        adv2_col1, _ = st.columns(2)
+        adv2_col1, _ = _pair()
         with adv2_col1:
             max_features_option = st.selectbox("max_features", ["sqrt", "log2", "None"], key=f"{prefix}_max_features")
             params["max_features"] = None if max_features_option == "None" else max_features_option
@@ -50,7 +57,7 @@ def _gradient_boosting_hyperparams_widget(prefix, main, advanced):
         params["learning_rate"] = st.number_input("learning_rate", min_value=0.01, max_value=2.0, value=number_input_default(st.session_state, f"{prefix}_learning_rate", 0.1), step=0.01, format="%.2f", key=f"{prefix}_learning_rate")
 
     with advanced.expander("Advanced Classifier Hyperparameters", expanded=False):
-        adv1_col1, adv1_col2 = st.columns(2)
+        adv1_col1, adv1_col2 = _pair()
         with adv1_col1:
             params["max_depth"] = st.number_input("max_depth", min_value=1, value=number_input_default(st.session_state, f"{prefix}_max_depth", 3), step=1, key=f"{prefix}_max_depth")
         with adv1_col2:
@@ -73,7 +80,7 @@ def _svm_hyperparams_widget(prefix, main, advanced):
         )
 
     with advanced.expander("Advanced Classifier Hyperparameters", expanded=False):
-        adv1_col1, adv1_col2 = st.columns(2)
+        adv1_col1, adv1_col2 = _pair()
         with adv1_col1:
             gamma_mode = st.selectbox("gamma", ["scale", "auto", "custom"], key=f"{prefix}_gamma_mode")
             if gamma_mode == "custom":
@@ -84,13 +91,13 @@ def _svm_hyperparams_widget(prefix, main, advanced):
             params["tol"] = st.number_input("tol", min_value=1e-05, max_value=0.1, value=number_input_default(st.session_state, f"{prefix}_tol", 0.001), step=1e-04, format="%.4f", key=f"{prefix}_tol")
 
         if params["kernel"] == "poly":
-            adv2_col1, adv2_col2 = st.columns(2)
+            adv2_col1, adv2_col2 = _pair()
             with adv2_col1:
                 params["degree"] = st.number_input("degree", min_value=2, max_value=8, value=number_input_default(st.session_state, f"{prefix}_degree", 3), step=1, key=f"{prefix}_degree")
             with adv2_col2:
                 params["coef0"] = st.number_input("coef0", min_value=-5.0, max_value=5.0, value=number_input_default(st.session_state, f"{prefix}_coef0", 0.0), step=0.1, key=f"{prefix}_coef0")
         elif params["kernel"] == "sigmoid":
-            adv2_col1, _ = st.columns(2)
+            adv2_col1, _ = _pair()
             with adv2_col1:
                 params["coef0"] = st.number_input("coef0", min_value=-5.0, max_value=5.0, value=number_input_default(st.session_state, f"{prefix}_coef0", 0.0), step=0.1, key=f"{prefix}_coef0")
 
@@ -120,13 +127,13 @@ def _logistic_hyperparams_widget(prefix, main, advanced):
         )
 
     with advanced.expander("Advanced Classifier Hyperparameters", expanded=False):
-        adv1_col1, adv1_col2 = st.columns(2)
+        adv1_col1, adv1_col2 = _pair()
         with adv1_col1:
             params["max_iter"] = st.number_input("max_iter", min_value=100, max_value=50000, value=number_input_default(st.session_state, f"{prefix}_max_iter", 10000), step=100, key=f"{prefix}_max_iter")
         with adv1_col2:
             params["tol"] = st.number_input("tol", min_value=1e-06, max_value=0.1, value=number_input_default(st.session_state, f"{prefix}_tol", 1e-04), step=1e-04, format="%.5f", key=f"{prefix}_tol")
 
-        adv3_col1, adv3_col2 = st.columns(2)
+        adv3_col1, adv3_col2 = _pair()
         with adv3_col1:
             regularization_options = regularization_options_by_solver[params["solver"]]
             default_regularization = "l2" if "l2" in regularization_options else regularization_options[0]
@@ -144,7 +151,7 @@ def _logistic_hyperparams_widget(prefix, main, advanced):
             params["fit_intercept"] = st.checkbox("fit_intercept", value=control_default(st.session_state, f"{prefix}_fit_intercept", True), key=f"{prefix}_fit_intercept")
 
         if params["solver"] == "saga" and params["regularization"] == "elasticnet":
-            adv4_col1, _ = st.columns(2)
+            adv4_col1, _ = _pair()
             with adv4_col1:
                 params["l1_ratio"] = st.slider("l1_ratio", min_value=0.0, max_value=1.0, value=control_default(st.session_state, f"{prefix}_l1_ratio", 0.5), step=0.05, key=f"{prefix}_l1_ratio")
 

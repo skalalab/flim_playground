@@ -46,11 +46,10 @@ def load_data_suffix_widget(input_types, selected_channels, selected_ch_num_comp
             actual_file_suffix[channel_name] = file_suffixes
 
         st.subheader(f"File suffixes: {channel_name}")
-        num_cols = 3
-        cols = st.columns(num_cols)
+        # Wraps to the next line when the column is too narrow to show a whole file name.
+        suffix_row = st.container(horizontal=True)
         for j, (file_type, default_suffix) in enumerate(actual_file_suffix[channel_name].items()):
-            col = cols[j % num_cols]
-            with col:
+            with suffix_row:
                 # only show the help message for the first file type of the first channel
                 if i == 0 and j == 0:
                     help_msg = "The filenames are expected to have *exactly* two parts: *image_name + suffix*. All files from the same image should share the **same** image_name, with the only difference being the suffix."
