@@ -33,7 +33,13 @@ def parse_workbook(source):
 
 
 def _peak_bytes():
-    """This process's peak resident memory."""
+    """This process's own peak resident memory."""
+    if sys.platform.startswith("linux"):
+        # ru_maxrss also counts the server's peak at exec, refusing every workbook once the server outgrew the cap.
+        with open("/proc/self/status") as status:
+            for line in status:
+                if line.startswith("VmHWM:"):
+                    return int(line.split()[1]) * 1024
     try:
         import resource
     except ImportError:  # Windows

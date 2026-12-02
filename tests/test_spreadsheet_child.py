@@ -8,6 +8,7 @@ import tempfile
 import time
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import psutil
 import pytest
@@ -31,6 +32,15 @@ def test_an_ordinary_workbook_comes_back_as_the_in_process_frame():
     assert status == "ok" and names == expected_names
     assert list(frame.columns) == ["id", "7", "x", "when", "note"]
     pd.testing.assert_frame_equal(frame, expected)
+
+
+def test_a_small_workbook_opens_after_the_server_has_used_more_than_the_cap():
+    """The cap applies to the child's own peak; Linux ru_maxrss also counts the server's."""
+    held = np.ones(400_000_000 // 8)   # the server has now used more than the 300 MB cap
+    status, _ = spreadsheet_child.read_workbook_capped(
+        mixed_workbook(50), memory_limit=300_000_000, time_limit=120)
+    del held
+    assert status == "ok"
 
 
 def test_a_far_away_cell_is_stopped_at_the_memory_cap():
