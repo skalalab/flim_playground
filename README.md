@@ -48,7 +48,7 @@ FLIM is the primary workflow today, with quantitative phase image (QPI) and gene
 4. Open a histogram, feature comparison, or dimensional-reduction module.
 5. Export the result or download the Python script that reproduces the analysis.
 
-The hosted demo is intended for analysis of example or non-sensitive data. Use the desktop app for local processing and for FLIM Data Extraction.
+The hosted demo runs on a Skala Lab server and does not store uploaded datasets. It is intended for example or non-sensitive data; use the desktop app for local processing and for FLIM Data Extraction.
 
 ## See it in action
 
@@ -67,7 +67,7 @@ The hosted demo is intended for analysis of example or non-sensitive data. Use t
 
 ### Browser demo
 
-Use the [live Data Analysis demo](https://flim-playground.skala-lab-vault.org/) without installing anything; if it is down, the same app runs on [Streamlit Community Cloud](https://flim-playground.streamlit.app/). It demonstrates table-based analysis; FLIM Data Extraction requires the desktop application.
+Use the [live Data Analysis demo](https://flim-playground.skala-lab-vault.org/) without installing anything. It runs on a Skala Lab server and does not store uploaded datasets: they stay in the server's memory only while you use them (and at most 30 minutes in its cache), and nothing is kept on disk. If it is down, the same app runs on [Streamlit Community Cloud](https://flim-playground.streamlit.app/), hosted by Streamlit. It demonstrates table-based analysis; FLIM Data Extraction requires the desktop application.
 
 ### Option 1: Download from Releases
 
