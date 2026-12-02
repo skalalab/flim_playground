@@ -98,7 +98,10 @@ print("=" * 60)
 _print_classification_statistics(overall_metric_rows(result), metrics)
 if result["per_group"]:
     print()
-    for row in result["per_group"]:
+    header, *body = result["per_group"]
+    print("| " + " | ".join(header) + " |")
+    print("|" + "|".join("---" for _ in header) + "|")
+    for row in body:
         print("| " + " | ".join(row) + " |")
 
 # --- Plots ---

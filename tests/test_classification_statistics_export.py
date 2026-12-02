@@ -124,6 +124,12 @@ def test_export_reports_every_value_shown_in_the_app_metric_tables(classificatio
     assert "Youden's J" in output, "The export must report the app's per-class Youden's J"
     # Overall, per-class and (grouped runs) per-group tables, cell for cell as in the app.
     assert _table_rows(output) == overall + table + (expected["per_group"] or [])
+    # Each table's header is followed by a |---| line, so pasted output renders as Markdown.
+    lines = [line.strip() for line in output.splitlines()]
+    headers = [i for i, line in enumerate(lines)
+               if line.startswith("|") and not (i and lines[i - 1].startswith("|"))]
+    assert len(headers) == 2 + bool(expected["per_group"])
+    assert all(set(lines[i + 1]) <= set("|-") for i in headers), [lines[i:i + 2] for i in headers]
     assert [row[0] for row in overall[1:4]] == ["Balanced Accuracy", "Accuracy", "AUC"]
     assert "<span" not in output and "**" not in output
     assert len(table) == len(metrics["per_class"]) + 2  # Header, classes, full Average row.
