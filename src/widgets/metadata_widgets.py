@@ -172,8 +172,9 @@ def load_list_data_from_folder_widget(folder_path, file_suffix, num_cols=3, refe
         return {}
 
     # os.walk learns what is a file from each folder's listing; asking per file (rglob + is_file) took 12 s for 377 files on the lab share.
-    all_files = [os.path.join(dirpath, name) for dirpath, _, names in os.walk(path) for name in names
-                 if not name.startswith(("fov_metadata", "single_cell_features"))]
+    # Sorted so FOV order does not depend on the filesystem's listing order (hashed on ext4, newest-first on tmpfs).
+    all_files = sorted(os.path.join(dirpath, name) for dirpath, _, names in os.walk(path) for name in names
+                       if not name.startswith(("fov_metadata", "single_cell_features")))
     if len(all_files) == 0:
         st.warning(f"No files found in folder: **{folder_path}**.")
         return {}
