@@ -173,6 +173,39 @@ def test_status_line_gives_the_same_fold_size_as_the_help(isolated_config_paths)
                in m.value for m in at.markdown)
 
 
+def _two_split_columns_app():
+    import pandas as pd
+    import streamlit as st
+    from src.widgets.classification_widgets import classifier_options_widget
+
+    frame = pd.DataFrame({
+        "treatment": ["ctrl", "drug"] * 12,
+        "patient": [f"P{i // 2}" for i in range(24)],   # 12 values, each with both treatments
+        "site": [f"S{i % 3}" for i in range(24)],       # 3 values, each with both treatments
+        "feature": [float(i) for i in range(24)],
+    })
+    *_, n_folds = classifier_options_widget(
+        frame, ["treatment", "patient", "site"], fov_name_col=None,
+        selected_features=["feature"], classifier="Random Forest")
+    st.session_state["_n_folds"] = n_folds
+
+
+def test_folds_default_to_the_number_of_values_in_the_chosen_column(isolated_config_paths):
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_function(_two_split_columns_app).run(timeout=30)
+    at.selectbox(key="analysis_control_split_by").set_value("patient").run(timeout=30)
+    assert at.number_input(key="analysis_control_n_folds").value == 12   # one per patient, no cap
+    assert at.session_state["_n_folds"] == 12
+    at.number_input(key="analysis_control_n_folds").set_value(4).run(timeout=30)
+    # Another column starts at its own count, and coming back does not keep the 4 set for patients.
+    at.selectbox(key="analysis_control_split_by").set_value("site").run(timeout=30)
+    assert at.number_input(key="analysis_control_n_folds").value == 3
+    at.selectbox(key="analysis_control_split_by").set_value("patient").run(timeout=30)
+    assert at.number_input(key="analysis_control_n_folds").value == 12
+    assert not at.exception
+
+
 def test_overall_metrics_lead_with_balanced_accuracy():
     from src.classify import overall_metric_rows
 

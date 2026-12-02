@@ -304,14 +304,18 @@ def classifier_options_widget(df, categorical_cols, fov_name_col, selected_featu
             # Each fold trains on all groups but the held-out ones, so train size has no say.
             splits = st.session_state.get("analysis_control_train_size", 0.7)
             n_groups = df.loc[df_classify.index, split_by].nunique()
+            # Folds default to one per value of the chosen column; a count set for another column starts over.
+            if st.session_state.get("_n_folds_split_by", split_by) != split_by:
+                st.session_state.pop("analysis_control_n_folds", None)
+            st.session_state["_n_folds_split_by"] = split_by
             if st.session_state.get("analysis_control_n_folds", 0) > n_groups:
                 st.session_state["analysis_control_n_folds"] = n_groups
             # The help names the folds in use, so it reads the value before the box renders.
-            chosen_folds = st.session_state.get("analysis_control_n_folds", min(n_groups, 10))
+            chosen_folds = st.session_state.get("analysis_control_n_folds", n_groups)
             with size_col:
                 n_folds = int(st.number_input(
                     "Folds", min_value=2, max_value=n_groups,
-                    value=number_input_default(st.session_state, "analysis_control_n_folds", min(n_groups, 10)),
+                    value=number_input_default(st.session_state, "analysis_control_n_folds", n_groups),
                     step=1, key="analysis_control_n_folds",
                     help=folds_help(n_groups, split_by, chosen_folds)))
             df_classify = df.loc[df_classify.index, selected_features + [split_by]].assign(
