@@ -5,6 +5,9 @@ import numpy as np
 from sklearn.preprocessing import StandardScaler
 
 warnings.filterwarnings(action='ignore', category=FutureWarning, module='sklearn.utils.deprecation')
+# umap hides this (ParametricUMAP needs TensorFlow; plain UMAP does not) inside catch_warnings, which another
+# visitor's thread can undo mid-import; a standing filter survives that.
+warnings.filterwarnings(action='ignore', message='The umap.parametric_umap package requires', module='umap.parametric_umap')
 import threading
 
 import pandas as pd
