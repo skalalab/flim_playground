@@ -133,13 +133,6 @@ def test_two_d_decays_cannot_mix_with_qpi(tmp_path, monkeypatch):
     assert _save_button(at) is not None
 
 
-def test_tracked_config_lists_qpi_extractors_for_every_profile():
-    """The online Data Analysis deployment reads the tracked config.toml without rendering main.py."""
-    tracked = toml.load(Path(__file__).resolve().parents[1] / "config.toml")
-    for name, profile in tracked["profiles"].items():
-        assert {"Dry-mass statistics", "Spatial texture"} <= set(profile.get("all_feature_extractors", [])), name
-
-
 def test_unit_lists_agree_between_config_and_module():
     assert tuple(config.QPI_OPD_UNITS) == qpi.OPD_UNITS
     assert set(config.QPI_OPD_UNITS) == set(qpi.OPD_TO_UM)

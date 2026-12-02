@@ -9,6 +9,7 @@ test.py
 logo/
 sdt_headers/
 analysis_config.toml
+/config.toml
 !.streamlit/config.toml
 .claude/
 scripts/
