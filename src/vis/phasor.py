@@ -300,7 +300,10 @@ def phasor_plot(df, unique_row_id_col, fov_name_col, selected_channel, color_by=
             zeroline=False,
             showline=False,
             showticklabels=False,
-            scaleanchor="y"
+            scaleanchor="y",
+            # "domain" shrinks the drawing area to keep g and s equal; Plotly's default
+            # widens the range instead, and keeps widening it on every window resize.
+            constrain="domain",
         ),
         yaxis=dict(
             range=[-0.05, 0.55],
@@ -308,7 +311,8 @@ def phasor_plot(df, unique_row_id_col, fov_name_col, selected_channel, color_by=
             showgrid=False,
             zeroline=False,
             showline=False,
-            showticklabels=False
+            showticklabels=False,
+            constrain="domain",
         ),
         font=dict(size=15),
         autosize=True,
