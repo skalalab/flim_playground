@@ -236,14 +236,13 @@ def test_full_workflow_flim_plus_qpi_on_the_fixture(input_dir, tmp_path, monkeyp
         app.text_input(key=f"ch1_{raw}_{file_type}_default").set_value(suffix)
     app.text_input(key="ch2_QPI (2D)_QPI (2D)_default").set_value("_WaveFront.tiff")
     app.text_input(key="ch2_QPI (2D)_Mask_default").set_value("_WaveFront_cellpose.tiff")
-    app.number_input(key="ch2_QPI (2D)_pixel_size_um_default").set_value(_PIXEL)
-    app.selectbox(key="ch2_QPI (2D)_opd_unit_default").set_value("m")
+    app.number_input(key="ch2_QPI (2D)_magnification_default").set_value(5.5 * 2048 / 680 / _PIXEL)   # the magnification (60.24) that gives the lab reference's _PIXEL; unit "m" is the default
     run(app)
     assert not app.error, [e.value for e in app.error]
     _button(app, "Update Configuration").click()
     run(app)
     saved = toml.load(config_path)["profiles"]["default"]
-    assert saved["ch2"]["QPI (2D)"]["pixel_size_um"] == _PIXEL
+    assert saved["ch2"]["QPI (2D)"]["pixel_size_um"] == pytest.approx(_PIXEL, rel=1e-12)
     assert saved["ch2"]["QPI (2D)"]["opd_unit"] == "m"
     assert saved["ch2"]["QPI (2D)"]["alpha_um3_per_pg"] == pytest.approx(_ALPHA)
 
@@ -262,7 +261,7 @@ def test_full_workflow_flim_plus_qpi_on_the_fixture(input_dir, tmp_path, monkeyp
     assert set(metadata["image_name"]) == set(_FOVS)
     assert metadata["fov_dimensions"].eq("(256, 256)").all()
     assert metadata["fov_dimensions_QPI"].eq("(552, 552)").all()
-    assert metadata["QPI_pixel_size_um"].eq(_PIXEL).all() and metadata["QPI_opd_unit"].eq("m").all()
+    assert np.allclose(metadata["QPI_pixel_size_um"], _PIXEL, rtol=1e-12) and metadata["QPI_opd_unit"].eq("m").all()
     assert metadata["laser_rate"].eq(0.08).all() and metadata["time_bins"].eq(256).all()
 
     _button(app, "Calibrate channels").click()
