@@ -6,8 +6,10 @@ reach the saved profile only through ``save_working_copy``.
 """
 import html
 from copy import deepcopy
+from uuid import uuid4
 
 import streamlit as st
+from streamlit.runtime.uploaded_file_manager import UploadedFile, UploadedFileRec
 
 from src.analysis_config import (
     AUTO_DETECT,
@@ -155,6 +157,19 @@ def reset_upload_review():
         st.session_state.pop(key, None)
     st.session_state[_FILE_GEN] = _file_gen() + 1
     _bump_editor()
+
+
+HANDOFF_KEY = "_analysis_handoff"
+
+
+def hand_over_table(name, data):
+    """Give Data Analysis a table as its upload, for a page about to switch to it.
+
+    A real UploadedFile, so the reader, its cache key (name and contents; a named
+    BytesIO is keyed by a file's mtime instead) and the review treat it as any upload.
+    """
+    st.session_state[HANDOFF_KEY] = UploadedFile(UploadedFileRec(uuid4().hex, name, "text/csv", data), None)
+    reset_upload_review()
 
 
 def _assignments():

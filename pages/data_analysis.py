@@ -10,6 +10,7 @@ from src.analysis_config import (
     working_copy_arguments,
 )
 from src.collapse import collapse_rows
+from src.column_roles import code_span
 from src.dataset_io import (
     SUPPORTED_SUFFIXES,
     _render_reject,
@@ -78,6 +79,7 @@ from src.widgets.plot_layout import (
     square_2d_plot,
 )
 from src.widgets.review_table_widget import (
+    HANDOFF_KEY,
     applied_summary,
     configured_row_id,
     file_generation,
@@ -380,6 +382,12 @@ with col1:
         key="analysis_file_upload",
         on_change=reset_upload_review,
     )
+    if uploaded_file is not None:
+        # An upload replaces the table Data Extraction sent.
+        st.session_state.pop(HANDOFF_KEY, None)
+    elif (uploaded_file := st.session_state.get(HANDOFF_KEY)) is not None:
+        # The dropzone stays empty, so name the table that is loaded.
+        st.caption(f"Using {code_span(uploaded_file.name)} from Data Extraction. Upload a table to replace it.")
     decision = None
     df, feature_groups_dict, upload_complete, delimiter = None, None, False, ","
     try:

@@ -9,6 +9,7 @@ from src.column_roles import code_span
 from src.config import get_categorical_cols, get_fov_name_col, get_unique_cell_id_col
 from src.emojis import happy_emoji, sad_emoji
 from src.widgets.metadata_widgets import _permission_denied_message
+from src.widgets.review_table_widget import hand_over_table
 
 
 def map_categories_to_labels_widget(available_categories, combined_df, delimiter, df_folder_path):
@@ -88,6 +89,7 @@ def map_categories_to_labels_widget(available_categories, combined_df, delimiter
     st.write(preview_df)
 
     # let user confirm the mapping
+    on_screen = (df_folder_path, delimiter, cat_label_map)
     if st.button("Confirm category mapping & export the combined dataset"):
         # use the cat_label_map to map the categories to the combined df
         for cat in chosen_categories:
@@ -104,7 +106,20 @@ def map_categories_to_labels_widget(available_categories, combined_df, delimiter
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         combined_df_path = f"{df_folder_path}/{timestamp}_combined.csv"
         combined_df.to_csv(combined_df_path, index=False)
-        st.success(f"Combined dataset exported to {combined_df_path}. {happy_emoji}")
+        st.session_state["combined_export"] = (on_screen, combined_df_path)
+    # From session state: the Continue click is a run in which the export button is not pressed.
+    # Only for the mapping on screen, so Continue never carries an export made with another one.
+    exported_for, exported = st.session_state.get("combined_export", (None, ""))
+    if exported_for == on_screen:
+        st.success(f"Combined dataset exported to {exported}. {happy_emoji}")
+        if st.button("Continue to Data Analysis", type="primary"):
+            try:
+                data = Path(exported).read_bytes()
+            except OSError as e:
+                st.error(f"Could not read {code_span(exported)}: {e} {sad_emoji}")
+            else:
+                hand_over_table(Path(exported).name, data)
+                st.switch_page("pages/data_analysis.py")
 
     return cat_label_map
 
