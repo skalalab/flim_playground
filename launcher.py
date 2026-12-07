@@ -306,4 +306,8 @@ if __name__ == '__main__':
         # Release check: read one workbook and refuse another through that helper.
         from src.spreadsheet_child import self_test
         sys.exit(self_test(*sys.argv[2:5]))
+    if len(sys.argv) == 3 and sys.argv[1] == "--self-test-fit":
+        # Release check: the lifetime solver compiles and fits inside the built app.
+        from src.fit_numba import self_test as fit_self_test
+        sys.exit(fit_self_test(sys.argv[2]))
     main()

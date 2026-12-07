@@ -82,6 +82,27 @@ jobs:
           fi
           exit "$status"
 
+      # The lifetime solver is compiled by numba when the app first fits. If numba cannot
+      # compile inside the built app on a platform, no curve is fitted there, so fit known
+      # curves in the build itself: cell fits, a shift scan and two fits at once.
+      - name: Self-test the lifetime solver inside the built app
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          status=0
+          case "$RUNNER_OS" in
+            Windows) powershell -NoProfile -Command "\$p = Start-Process -FilePath (Resolve-Path 'dist/Flim-Playground/Flim-Playground.exe').Path -WorkingDirectory (Get-Location).Path -ArgumentList '--self-test-fit','selftest_fit_report.txt' -Wait -PassThru; exit \$p.ExitCode" || status=$? ;;
+            macOS)   dist/Flim-Playground.app/Contents/MacOS/Flim-Playground --self-test-fit selftest_fit_report.txt || status=$? ;;
+            Linux)   dist/Flim-Playground/Flim-Playground --self-test-fit selftest_fit_report.txt || status=$? ;;
+          esac
+          if [ -f selftest_fit_report.txt ]; then
+            tr -d '\r' < selftest_fit_report.txt | while read -r line; do echo "::notice title=Fit self-test ${{ matrix.name }}::$line"; done
+          else
+            echo "::error title=Fit self-test ${{ matrix.name }}::the built app wrote no report (exit code $status)"
+            status=1
+          fi
+          exit "$status"
+
       # Not on release builds: the upload-guard tests start real helper processes, so
       # a manual build also exercises the Linux memory limit and the Windows process
       # handling outside the bundle (the way the online demo and a run from source do).
