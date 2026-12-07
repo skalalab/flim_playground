@@ -69,6 +69,11 @@ def test_no_profile_opens_the_editor_on_the_guess(acw):
     assert not acw._ANALYSIS_CONFIG_PATH.exists()
 
 
+def test_a_missing_upload_is_not_taken_for_the_table_from_extraction(acw):
+    """No handed-over table and no upload are both None; that must not skip review."""
+    assert gate.review_gate(None, _frame()) is None
+
+
 def test_an_exact_match_skips_the_gate_entirely(acw):
     acw.save_working_copy("pdl1", ROLES, {"Area": "morphology"})
     decision = gate.review_gate(_Upload("pdl1_rep2.csv"), _frame())

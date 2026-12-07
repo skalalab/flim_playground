@@ -418,9 +418,15 @@ def review_gate(uploaded_file, df):
         profiles = all_profile_columns()
         matched = exact_match(set(df.columns), profiles)
         _load_working_copy(df, matched or AUTO_DETECT)
-        # Only a saved profile's exact match skips review; a guess is shown first.
-        st.session_state._review_confirmed = bool(matched) and not _blocking_reason(
-            df, st.session_state._review_roles)
+        roles = st.session_state._review_roles
+        # A guess is shown first, unless Data Extraction handed the table over and it leaves
+        # nothing to check: the app named its columns, none is flagged and none is left out.
+        unquestioned = (uploaded_file is not None
+                        and uploaded_file is st.session_state.get(HANDOFF_KEY)
+                        and ROLE_IGNORE not in roles.values()
+                        and not any(roles.get(col) in doubt[0]
+                                    for col, doubt in st.session_state._review_doubts.items()))
+        st.session_state._review_confirmed = (bool(matched) or unquestioned) and not _blocking_reason(df, roles)
 
     control_keys = st.session_state.get("_review_preserve_controls")
     if control_keys:
