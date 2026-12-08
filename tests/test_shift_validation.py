@@ -1,4 +1,5 @@
 from contextlib import nullcontext
+import math
 import sys
 from pathlib import Path
 
@@ -374,3 +375,40 @@ def test_prefitted_fit_with_standard_calibration_does_not_require_shift(monkeypa
     assert error_msg == ""
     assert result.loc["fov1_1", "fit_feature"] == pytest.approx(2.0)
     assert result.loc["fov1_1", "fit_free_feature"] == pytest.approx(1.0)
+
+
+def _shift_axis_ticks(monkeypatch, shifts, method):
+    """The ticks on the y axis of the shift plot that display_shift_data_widget hands to Streamlit."""
+    shown = []
+    monkeypatch.setattr(lifetime_widgets.st, "plotly_chart", lambda fig, **kwargs: shown.append(fig))
+    n = len(shifts)
+    results = {
+        "shift": np.array(shifts, dtype=float), "decay_id": [f"fov{i}" for i in range(n)], "decay_curves": [np.ones(4)] * n,
+        "amp1": np.ones(n), "t1": np.ones(n), "offset": np.zeros(n), "irf": np.ones(4),
+    }
+    lifetime_widgets.display_shift_data_widget(results, "ch1", method, num_components=1)
+    axis = shown[0].layout.yaxis
+    assert axis.tickmode in (None, "linear") and axis.dtick is not None, "the tick spacing is left to Plotly"
+    low, high = axis.range
+    first = math.ceil((low - axis.tick0) / axis.dtick - 1e-9)
+    last = math.floor((high - axis.tick0) / axis.dtick + 1e-9)
+    return [round(axis.tick0 + k * axis.dtick, 6) for k in range(first, last + 1)]
+
+
+@pytest.mark.parametrize("shifts, method, ticks", [
+    ([6.3, 6.4, 6.4, 6.5], "fit", [6.3, 6.4, 6.5]),      # a fitted shift moves in 0.1-bin steps: no 6.35 or 6.45
+    ([6.4, 6.4, 6.4], "fit", [6.4]),                      # one level is one tick, not a padded axis full of them
+    ([-2.7, -2.6], "fit", [-2.7, -2.6]),
+    ([6, 7, 7], "fit free", [6, 7]),                      # cross-correlation gives whole bins
+    ([6, 6], "fit free", [6]),
+])
+def test_the_shift_axis_has_ticks_only_where_a_shift_can_be(monkeypatch, shifts, method, ticks):
+    assert _shift_axis_ticks(monkeypatch, shifts, method) == ticks
+
+
+@pytest.mark.parametrize("shifts, method, step", [([-3.0, 8.0], "fit", 0.1), ([0.3, 1.2], "fit", 0.1), ([0, 40], "fit free", 1), ([-200, 300], "fit free", 1)])
+def test_a_wide_spread_of_shifts_gets_few_ticks_that_are_still_steps(monkeypatch, shifts, method, step):
+    ticks = _shift_axis_ticks(monkeypatch, shifts, method)
+    assert 3 <= len(ticks) <= 10
+    assert all(abs(tick / step - round(tick / step)) < 1e-6 for tick in ticks)
+    assert ticks[0] <= min(shifts) and ticks[-1] >= max(shifts)   # every point lies between two labelled ticks

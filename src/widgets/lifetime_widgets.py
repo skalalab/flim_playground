@@ -7,6 +7,20 @@ from src.vis.plot_defaults import get_context_theme_color
 from src.choose_shift import choose_shift_fit_free, choose_shift_fit
 from src.fit_helper import forward_pass, irf_shift, nll_poisson, reduced_chi_square
 
+def _shift_axis(shifts, step):
+    """Ticks and range for the shift axis, so that it labels only values a shift can take.
+
+    step is what a shift moves in: 0.1 bin when fitted, a whole bin from cross-correlation. The
+    spacing widens through 1-2-5 multiples of it when the shifts spread too far for that many ticks.
+    The range is set here because Plotly pads an axis of equal values by a whole bin.
+    """
+    low, high = float(np.min(shifts)), float(np.max(shifts))
+    dtick = next(step * f * 10 ** k for k in range(9) for f in (1, 2, 5) if high - low <= 6 * step * f * 10 ** k + 1e-9)
+    # Rounded first: 6.3 / 0.1 is 62.99999999999999 in floating point.
+    first, last = math.floor(round(low / dtick, 6)), math.ceil(round(high / dtick, 6))
+    return dict(tick0=0, dtick=dtick, range=[(first - 0.5) * dtick, (last + 0.5) * dtick])
+
+
 def display_shift_data_widget(results, channel_name, choose_shift_method, time_axis=None, period=None, num_components=None, log_y=True, start=None, end=None, fixed_lifetimes=None):
 
     # decay_id names a cell for kflow inputs and an image for other inputs.
@@ -57,7 +71,8 @@ def display_shift_data_widget(results, channel_name, choose_shift_method, time_a
             ),
             yaxis=dict(
                 tickfont=dict(color=color),
-                title=dict(font=dict(color=color))
+                title=dict(font=dict(color=color)),
+                **_shift_axis(plot_df["shift"], 1 if choose_shift_method == "fit free" else 0.1),
             ),
         )
         if choose_shift_method == "fit free":
