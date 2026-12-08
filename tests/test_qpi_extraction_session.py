@@ -76,7 +76,7 @@ def test_qpi_recipe_is_saved_with_constants_and_recalibrated_in_same_record(tmp_
 
 
 @pytest.mark.parametrize("recipe", [
-    {}, {**DEFAULT_BACKGROUND, "degree": None},
+    {}, {**DEFAULT_BACKGROUND, "degree": None}, {**DEFAULT_BACKGROUND, "degree": 2},
     {**DEFAULT_BACKGROUND, "method": "wavelet"},
     {**DEFAULT_BACKGROUND, "expand_pct": float("nan")},
     {**DEFAULT_BACKGROUND, "expand_pct": 150.0},

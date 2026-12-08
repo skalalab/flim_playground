@@ -28,6 +28,7 @@ def main():
     # Use the same active profile for the controls and configuration fields.
     from src.config import (
         BUILTIN_FEATURE_EXTRACTORS,
+        FOREGROUND_MASK_HELP,
         QPI_ADVANCED_DEFAULTS,
         QPI_OPD_UNITS,
         _migrate_extraction_config_to_profiles,
@@ -250,7 +251,9 @@ def main():
             elif input_type == "Intensity (2D)":
                 cfg[input_type]["file_types"] = ["Intensity (2D)", "Mask"]
             elif input_type == "QPI (2D)":
-                cfg[input_type]["file_types"] = ["QPI (2D)", "Mask"]
+                cfg[input_type]["file_types"] = ["QPI (2D)", "Mask", "Foreground mask"]
+    if "Foreground mask" not in cfg["QPI (2D)"]["file_types"]:  # a profile saved before the foreground mask existed
+        cfg["QPI (2D)"]["file_types"].append("Foreground mask")
 
     st.subheader("Extraction settings")
     channel_cols = channel_columns(n_channels)
@@ -406,7 +409,11 @@ def main():
                 if file_type == "IRF" and ("Lifetime fit" not in selected_feature_extractors or "prefitted" in input_type) and "Lifetime fit free" in selected_feature_extractors and fit_free_calibration == "Fluorescence Lifetime Standard":
                     continue
 
-                cfg[channel_key][input_type]["input_suffixes"][file_type] = st.text_input(f"{file_type}", value=cfg[channel_key][input_type]["input_suffixes"].get(file_type, ""), key=f"{channel_key}_{input_type}_{file_type}_{active}")
+                optional = file_type == "Foreground mask"
+                # The foreground mask only feeds the background fit, which morphology alone never runs.
+                if optional and not {"Dry-mass statistics", "Spatial texture"} & set(selected_feature_extractors):
+                    continue
+                cfg[channel_key][input_type]["input_suffixes"][file_type] = st.text_input(f"{file_type} (optional)" if optional else f"{file_type}", help=FOREGROUND_MASK_HELP if optional else None, value=cfg[channel_key][input_type]["input_suffixes"].get(file_type, ""), key=f"{channel_key}_{input_type}_{file_type}_{active}")
 
             # The standard's file suffix is specific to each channel.
             if "Lifetime fit free" in selected_feature_extractors and fit_free_calibration == "Fluorescence Lifetime Standard":

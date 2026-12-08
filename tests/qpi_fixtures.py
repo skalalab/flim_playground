@@ -62,10 +62,13 @@ def write_irf(folder, name="quenched.ptu"):
 
 
 def qpi_channel(name="QPI", *, image_suffix="_WaveFront.tiff", mask_suffix="_WaveFront_cellpose.tiff",
-                extractors=QPI_EXTRACTORS, constants=CONSTANTS):
+                foreground_suffix=None, extractors=QPI_EXTRACTORS, constants=CONSTANTS):
+    """``foreground_suffix=None`` is a profile saved before the foreground mask existed: no entry for it."""
+    suffixes = {QPI_INPUT: image_suffix, "Mask": mask_suffix}
+    if foreground_suffix is not None:
+        suffixes["Foreground mask"] = foreground_suffix
     return {"channel_name": name, "imaging_modality": "QPI", "input_type": QPI_INPUT,
-            QPI_INPUT: {"selected_feature_extractors": list(extractors), **constants,
-                        "input_suffixes": {QPI_INPUT: image_suffix, "Mask": mask_suffix}}}
+            QPI_INPUT: {"selected_feature_extractors": list(extractors), **constants, "input_suffixes": suffixes}}
 
 
 def flim_channel(name="ch1", *, decay_suffix=".ptu", mask_suffix="_mask.tif", irf="quenched.ptu"):
@@ -90,7 +93,7 @@ def write_config(tmp_path, monkeypatch, channels):
                         "file_types": ["Decay", "IRF", "Mask"], "laser_rate": 0.04, "fit_free_calibration": "IRF"},
            "Intensity (2D)": {"available_feature_extractors": ["Intensity morphology", "Intensity texture"],
                               "file_types": ["Intensity (2D)", "Mask"]},
-           QPI_INPUT: {"available_feature_extractors": list(QPI_EXTRACTORS), "file_types": [QPI_INPUT, "Mask"]}}
+           QPI_INPUT: {"available_feature_extractors": list(QPI_EXTRACTORS), "file_types": [QPI_INPUT, "Mask", "Foreground mask"]}}
     for i, channel in enumerate(channels, 1):
         cfg[f"ch{i}"] = channel
     path = tmp_path / "config.toml"

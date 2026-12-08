@@ -17,7 +17,6 @@ import pytest
 import tifffile
 import toml
 from scipy.ndimage import binary_dilation
-from skimage.measure import profile_line
 from streamlit.testing.v1 import AppTest
 from test_data_extraction_real_dataset import (
     _button,
@@ -163,29 +162,6 @@ def test_lab_oracle_exclusion_and_inpainting(fovs, lab):
     np.testing.assert_allclose(ours_corr * 1e-6, theirs_corr, rtol=1e-6, atol=1e-15)
 
 
-def test_real_cell_line_scan_follows_its_principal_axis(fovs):
-    """Derive the axis from coordinate covariance; the lab scan mirrors rotated cells."""
-    raw_um, mask, corrected_um = fovs[_SPOT]
-    coords = np.column_stack(np.nonzero(mask == 5))
-    centre = coords.mean(axis=0)
-    eigenvalues, eigenvectors = np.linalg.eigh(np.cov(coords, rowvar=False, bias=True))
-    direction = eigenvectors[:, -1]
-    if direction[0] < 0:
-        direction = -direction
-    half_axis = 2 * np.sqrt(eigenvalues[-1]) * direction
-    start, end = centre - half_axis, centre + half_axis
-    raw_profile = profile_line(raw_um, start, end, order=1, mode="constant", cval=0)
-    corrected_profile = profile_line(corrected_um, start, end, order=1, mode="constant", cval=0)
-    inside = profile_line((mask == 5).astype(float), start, end, order=0, mode="constant", cval=0) > 0.5
-
-    scan = qpi.line_scan(raw_um, corrected_um, raw_um - corrected_um, mask, 5, _PIXEL, _ALPHA)
-    np.testing.assert_allclose(scan["raw_nm"], raw_profile * 1e3, rtol=1e-10, atol=1e-10)
-    np.testing.assert_allclose(scan["corrected_nm"], corrected_profile * 1e3, rtol=1e-10, atol=1e-10)
-    np.testing.assert_allclose(scan["surface_nm"], (raw_profile - corrected_profile) * 1e3, rtol=1e-10, atol=1e-10)
-    np.testing.assert_allclose(scan["mass_pg"], corrected_profile * _PIXEL**2 / _ALPHA, rtol=1e-10, atol=1e-10)
-    np.testing.assert_array_equal(scan["inside"], inside)
-
-
 def test_lab_oracle_cell_stats_agree_on_cells_without_negative_pixels(fovs, lab):
     """On cells with no negative pixel, signed and abs() math coincide, so every statistic must match."""
     measurements = lab["qpi_single_cell_measurements"]
@@ -268,9 +244,6 @@ def test_full_workflow_flim_plus_qpi_on_the_fixture(input_dir, tmp_path, monkeyp
     run(app)
     assert not app.error, [e.value for e in app.error]
     assert not [w for w in app.warning if "kept only" in w.value]
-    first_mask = tifffile.imread(data_dir / f"{metadata['image_name'].iloc[0]}_WaveFront_cellpose.tiff")
-    labels, counts = np.unique(first_mask[first_mask > 0], return_counts=True)
-    assert app.selectbox(key="qpi_cell_QPI_0").value == int(labels[np.argmax(counts)])
     _button(app, "Confirm calibration for each channel").click()
     run(app)
     _refresh_after_rerun(app)

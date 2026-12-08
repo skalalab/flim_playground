@@ -11,6 +11,7 @@ import streamlit as st
 import tifffile
 
 from src.config import (
+    FOREGROUND_MASK_HELP,
     get_default_2D_decay_config,
     get_default_file_suffixes,
     get_default_laser_rate,
@@ -48,19 +49,24 @@ def load_data_suffix_widget(input_types, selected_channels, selected_ch_num_comp
         st.subheader(f"File suffixes: {channel_name}")
         # Wraps to the next line when the column is too narrow to show a whole file name.
         suffix_row = st.container(horizontal=True)
-        for j, (file_type, default_suffix) in enumerate(actual_file_suffix[channel_name].items()):
+        for j, (file_type, default_suffix) in enumerate(list(actual_file_suffix[channel_name].items())):
+            optional = file_type == "Foreground mask"
             with suffix_row:
                 # only show the help message for the first file type of the first channel
                 if i == 0 and j == 0:
                     help_msg = "The filenames are expected to have *exactly* two parts: *image_name + suffix*. All files from the same image should share the **same** image_name, with the only difference being the suffix."
                 elif i == 0 and "prefitted" in input_type and file_type == "SPCImage t1":
                     help_msg = f"For other SPCImage output files (e.g. a1, t2), the suffixes are automatically generated based on the provided t1 suffix by replacing {spc_output_suffix['t1']} to get the others."
+                elif optional:
+                    help_msg = FOREGROUND_MASK_HELP
                 else:
                     help_msg = None
                 suffix_key = f"{channel_name}_{input_type}_{file_type}_suffix"
                 # Restored keys carry the value; a default too would warn about duplication.
-                suffix = st.text_input(f"{file_type}", control_default(st.session_state, suffix_key, default_suffix), key=suffix_key, help=help_msg)
-                if suffix == "":
+                suffix = st.text_input(f"{file_type} (optional)" if optional else f"{file_type}", control_default(st.session_state, suffix_key, default_suffix), key=suffix_key, help=help_msg)
+                if suffix == "" and optional:
+                    del actual_file_suffix[channel_name][file_type]  # the folder scan then asks for no such file
+                elif suffix == "":
                     error_lines.append(f"Please provide a suffix for {file_type} in {channel_name}")
                 else:
                     actual_file_suffix[channel_name][file_type] = suffix

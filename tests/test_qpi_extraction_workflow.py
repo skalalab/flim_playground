@@ -3,7 +3,6 @@
 Synthetic data only: PTU decays on a 2x3 grid stand in for FLIM, 64x64 wavefront TIFFs for
 QPI. The real fixture is exercised by test_qpi_fixture_acceptance.py.
 """
-import base64
 import json
 from pathlib import Path
 
@@ -32,7 +31,7 @@ from test_data_extraction_real_dataset import (
 from test_ptu_references import write_reference
 
 from src.file_io import load_image
-from src.fov_extraction import extract_intensity_features, fov_extraction
+from src.fov_extraction import corrected_qpi_image, extract_intensity_features, fov_extraction
 from src.metadata import background_columns, pending_calibration, prepare_extraction
 from src.qpi import DEFAULT_BACKGROUND
 from src.widgets import metadata_widgets as mw
@@ -269,9 +268,10 @@ def test_step1_picks_one_qpi_plane_for_calibration_and_extraction(tmp_path, monk
     assert [image.proto.imgs[0].caption for image in app.get("image")] == ["ch 1 \u2705", "ch 2", "ch 3", "ch 4"]   # no photon totals
     picker.set_value(2).run(timeout=60)
     assert _export_metadata(app)["QPI_channel"].eq(1).all()
-    # Step 2 corrects plane 2, the 2D fixture itself, so its largest cell (400 pixels) weighs what the fixture's does.
-    mass = [m for m in app.get("metric") if m.proto.label == "Cell dry mass"]
-    assert float(mass[0].proto.body.removesuffix(" pg")) == pytest.approx(CELL1_MASS_PG * 400 / 256, rel=0.05)
+    # Step 2 previews plane 2, the 2D fixture itself: its cells, 200 nm above a background near -40 nm,
+    # set the pictures' default range (plane 1 holds twice the values).
+    low, high = app.slider(key="qpi_range_QPI_0").value
+    assert low == -high and 150 < high < 200
     _button(app, "Confirm calibration for each channel").click().run(timeout=120)
     _refresh_after_rerun(app)
     _button(app, "Start extraction").click().run(timeout=300)
@@ -552,6 +552,7 @@ def test_step2_morphology_only_skips_background_calibration(tmp_path, monkeypatc
     app = _open_calibration(folder)
     assert not app.error, [e.value for e in app.error]
     assert not [r for r in app.radio if r.key == "qpi_method_QPI"]
+    assert not [t for t in app.text_input if "Foreground" in t.label]             # nothing fits a background, so no foreground mask is asked for
     assert not app.get("plotly_chart")
     assert not app.exception, [e.value for e in app.exception]
     assert not app.error, [e.value for e in app.error]
@@ -561,13 +562,6 @@ def test_step2_morphology_only_skips_background_calibration(tmp_path, monkeypatc
     assert features.loc["fov1_1", "Intensity morphology_QPI: area"] == 256
     assert features.loc["fov1_2", "Intensity morphology_QPI: area"] == 400
     assert not any(c.startswith(("Dry-mass statistics_", "Spatial texture_")) for c in features)
-
-
-def _trace_values(values):
-    """Plotly writes numpy arrays into the chart spec as ``{"dtype", "bdata"}`` typed arrays."""
-    if isinstance(values, dict):
-        return np.frombuffer(base64.b64decode(values["bdata"]), dtype=np.dtype(values["dtype"]))
-    return np.asarray(values, dtype=float)
 
 
 def test_step2_invalid_background_pixels_preserve_preview_and_cell_masses(tmp_path, monkeypatch):
@@ -581,9 +575,7 @@ def test_step2_invalid_background_pixels_preserve_preview_and_cell_masses(tmp_pa
     assert not app.error, [e.value for e in app.error]
     charts = [json.loads(chart.proto.spec) for chart in app.get("plotly_chart")]
     assert np.isfinite(np.asarray(charts[0]["data"][0]["median"], dtype=float)).all()
-    assert [t["name"] for t in charts[1]["data"]] == ["raw", "surface", "corrected"]  # one axis, no mass rescale
-    for trace in charts[1]["data"]:                                            # the line scan stays finite
-        assert np.isfinite(_trace_values(trace["y"])).all(), trace["name"]
+    assert len(app.get("image")) == 4                                          # the colour bar and the pictures still draw
     _button(app, "Confirm calibration for each channel").click().run(timeout=120)
     _refresh_after_rerun(app)
     _button(app, "Start extraction").click().run(timeout=60)
@@ -607,12 +599,13 @@ def test_step2_qpi_only_corrects_background_and_extracts(tmp_path, monkeypatch):
     assert app.radio(key="qpi_method_QPI").value == "polynomial"
     assert app.selectbox(key="qpi_degree_QPI").value == 4
     assert app.number_input(key="qpi_expand_QPI").value == 15.0
-    assert app.selectbox(key="qpi_cell_QPI_0").value == 2                       # largest cell preselected
     assert not [w for w in app.warning if "kept" in w.value]                    # kept fraction is fine on synthetic data
     assert [m for m in app.get("metric") if m.proto.label == "Fit kept"]        # the polynomial method fits something
-    mass = [m for m in app.get("metric") if m.proto.label == "Cell dry mass"]   # what the QPI constants add up to
-    assert len(mass) == 1
-    assert float(mass[0].proto.body.removesuffix(" pg")) == pytest.approx(CELL1_MASS_PG * 400 / 256, rel=0.05)
+    # The picked FOV as pictures: what came in, what is subtracted, what is left.
+    # The colour bar, which has no caption, then the pictures.
+    assert [image.proto.imgs[0].caption for image in app.get("image")] == ["", "Original", "Background surface", "Corrected"]
+    low, high = app.slider(key="qpi_range_QPI_0").value                          # one colour range for all three
+    assert low == -high and 150 < high < 200                                    # white at zero by default
     _button(app, "Confirm calibration for each channel").click().run(timeout=120)
     _refresh_after_rerun(app)
     saved = app.session_state["prepared_extraction"].metadata_df
@@ -629,6 +622,8 @@ def test_step2_qpi_only_corrects_background_and_extracts(tmp_path, monkeypatch):
     # claim a check that never ran; only the negative-interior readout stays.
     assert not [m for m in app.get("metric") if m.proto.label == "Fit kept"]
     assert [m for m in app.get("metric") if m.proto.label == "Negative pixels"]
+    # Nothing was subtracted, so there is no surface to show and the original is the corrected image.
+    assert [image.proto.imgs[0].caption for image in app.get("image")] == ["", "Corrected"]
     _button(app, "Confirm calibration for each channel").click().run(timeout=120)
     _refresh_after_rerun(app)
     saved = app.session_state["prepared_extraction"].metadata_df
@@ -711,8 +706,8 @@ def test_step2_renders_only_the_pending_channels(tmp_path, monkeypatch):
     assert not [b for b in app.button if b.label in ("Optimize for Shifts", "Calibrate channels", "Correct background")]
     assert app.session_state["prepared_extraction"].choosing_shift is True                          # opened without a gate button
     assert [r for r in app.radio if r.key == "qpi_method_QPI"]
-    assert len(app.get("plotly_chart")) == 2                  # box plot, line scan; no shift plot
-    # Axis titles and ticks follow the theme on every axis of both charts. AppTest reports
+    assert len(app.get("plotly_chart")) == 1                  # the box plot; no shift plot
+    # Axis titles and ticks follow the theme on every axis of the chart. AppTest reports
     # no browser theme, so the helper returns the dark colour.
     for chart in app.get("plotly_chart"):
         layout = json.loads(chart.proto.spec)["layout"]
@@ -750,7 +745,7 @@ def test_step2_labels_when_both_are_pending(tmp_path, monkeypatch):
     assert not app.error, [e.value for e in app.error]                          # the fit-free shift on this PTU is known to succeed (test_ptu_reference_workflow)
     assert [r for r in app.radio if r.key == "qpi_method_QPI"]
     assert [b for b in app.button if b.label == "Confirm calibration for each channel"]
-    assert len(app.get("plotly_chart")) >= 3                  # the two QPI charts plus the ch1 shift plot
+    assert len(app.get("plotly_chart")) >= 2                  # the QPI box plot plus the ch1 shift plot
     # Each channel's block sits in its own open expander so a finished channel can be
     # collapsed to make room for the others; the single Confirm stays outside them.
     settings = next(e for e in app.expander if e.label == "Metadata settings")
@@ -778,3 +773,81 @@ def test_step2_keeps_a_channel_pending_when_its_image_cannot_be_read(tmp_path, m
     assert app.session_state["prepared_extraction"].choosing_shift is True                          # still pending, block reopened
     assert not [b for b in app.button if b.label == "Start extraction"]
     assert any("fov2_WaveFront.tiff" in e.value for e in app.error)
+
+
+def test_opd_picture_keeps_zero_white_and_survives_invalid_pixels():
+    from src.widgets.qpi_widgets import _opd_norm, _opd_picture
+
+    image = np.array([[-10.0, 0.0, 40.0], [np.nan, np.inf, 5.0]])
+    rgba = _opd_picture(image, _opd_norm(-10.0, 40.0))                          # an uneven range still centres on zero
+    assert rgba.dtype == np.uint8 and rgba.shape == (2, 3, 4)
+    assert rgba[0, 1, :3].min() > 240 and rgba[1, 0, 3] == 0                    # zero is white, NaN transparent
+    assert rgba[0, 0, 2] > rgba[0, 0, 0] and rgba[0, 2, 0] > rgba[0, 2, 2]      # negative blue, positive red
+    assert (rgba[1, 1] == rgba[0, 2]).all()                                     # above the range takes the end colour
+    stretched = _opd_picture(image, _opd_norm(5.0, 40.0))                       # zero outside the range: a plain stretch
+    assert stretched[1, 2, 2] > stretched[1, 2, 0] and (stretched[0, 0] == stretched[1, 2]).all()
+
+
+# ---- foreground mask: the background is what lies outside it -----------------
+
+_FOREGROUND_KEY = "QPI_QPI (2D)_Foreground mask_suffix"
+_FALLBACK_NOTE = "No foreground mask was given"
+
+
+def _dataset_with_foreground(tmp_path, monkeypatch, foreground_shape=None):
+    """One FOV with a third, unsegmented cell; its 1-bit foreground mask covers all three."""
+    folder = tmp_path / "data"
+    folder.mkdir()
+    wavefront, _, mask = write_qpi_fov(folder, "fov1")
+    unmasked = np.zeros(mask.shape, dtype=bool)
+    unmasked[44:60, 4:20] = True
+    image = tifffile.imread(wavefront)
+    image[unmasked] += 150e-9
+    tifffile.imwrite(wavefront, image)
+    foreground = unmasked | (mask > 0)
+    tifffile.imwrite(folder / "fov1_foreground.tiff", foreground if foreground_shape is None else np.ones(foreground_shape, dtype=bool))
+    write_config(tmp_path, monkeypatch, [qpi_channel("QPI", foreground_suffix="_foreground.tiff")])
+    return folder, foreground
+
+
+def test_step2_foreground_mask_sets_the_background(tmp_path, monkeypatch):
+    folder, foreground = _dataset_with_foreground(tmp_path, monkeypatch)
+    app = _open_calibration(folder)
+    assert not app.error, [e.value for e in app.error]
+    assert app.text_input(key=_FOREGROUND_KEY).label == "Foreground mask (optional)"
+    metadata = app.session_state["prepared_extraction"].metadata_df
+    assert metadata["QPI_Foreground mask"].tolist() == [str(folder / "fov1_foreground.tiff")]
+    assert not [c for c in app.caption if _FALLBACK_NOTE in c.value]
+    row = metadata.iloc[0]
+    recipe = ("m", "polynomial", 4, 0.0, -1)
+    _, (_, _, exclusion, _, _) = corrected_qpi_image(row["QPI_QPI (2D)"], row["QPI_Mask"], *recipe, row["QPI_Foreground mask"])
+    assert np.array_equal(exclusion, foreground)                                # the 1-bit file is read, and its outside is the background
+    _, (_, _, from_cells, _, _) = corrected_qpi_image(row["QPI_QPI (2D)"], row["QPI_Mask"], *recipe)
+    assert from_cells.sum() < foreground.sum()                                  # the cell mask alone leaves the third cell in it
+    _button(app, "Confirm calibration for each channel").click().run(timeout=120)
+    _refresh_after_rerun(app)
+    _button(app, "Start extraction").click().run(timeout=60)
+    _refresh_after_rerun(app)
+    assert not app.exception, [e.value for e in app.exception]
+    assert not app.error, [e.value for e in app.error]
+    features = pd.read_csv(next(folder.glob("single_cell_features_*.csv")), index_col=0)
+    assert features.loc["fov1_1", "Dry-mass statistics_QPI: dry_mass_pg"] == pytest.approx(CELL1_MASS_PG, rel=0.02)
+
+
+def test_step2_empty_foreground_suffix_falls_back_to_the_cell_mask(tmp_path, monkeypatch):
+    folder = tmp_path / "data"
+    folder.mkdir()
+    write_qpi_fov(folder, "fov1")
+    write_config(tmp_path, monkeypatch, [qpi_channel("QPI", foreground_suffix="")])
+    app = _open_calibration(folder)
+    assert not app.error, [e.value for e in app.error]
+    assert app.text_input(key=_FOREGROUND_KEY).value == ""                      # offered, and allowed to stay empty
+    assert "QPI_Foreground mask" not in app.session_state["prepared_extraction"].metadata_df.columns
+    assert [c for c in app.caption if _FALLBACK_NOTE in c.value]                # the block says where the background came from
+
+
+def test_step2_foreground_mask_of_another_size_is_refused(tmp_path, monkeypatch):
+    folder, _ = _dataset_with_foreground(tmp_path, monkeypatch, foreground_shape=(32, 32))
+    app = _open_calibration(folder)
+    assert any("foreground mask has shape (32, 32)" in e.value for e in app.error), [e.value for e in app.error]
+    assert not [b for b in app.button if b.label == "Start extraction"]

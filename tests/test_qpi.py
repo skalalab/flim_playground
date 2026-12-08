@@ -64,6 +64,15 @@ def test_mass_factor_is_pixel_area_over_alpha():
         qpi.mass_factor(0.0, 0.181818)
 
 
+def test_foreground_alone_defines_the_background():
+    mask = _two_cell_mask()
+    image, _ = _two_cell_image(mask)
+    foreground = np.zeros(mask.shape, dtype=bool)
+    foreground[4:28, 4:28] = True                     # covers cell 1 and a margin; cell 2 left out
+    *_, exclusion, _ = qpi.correct_background(image, mask, {"method": "none", "degree": None, "expand_pct": 0}, foreground)
+    assert np.array_equal(exclusion, foreground)
+
+
 def test_exclusion_region_tight_and_expanded():
     mask = _two_cell_mask()
     assert np.array_equal(qpi.exclusion_region(mask, 0), mask > 0)
@@ -204,6 +213,22 @@ def test_correct_background_inpainting_recovers_a_plane_under_cells():
     assert np.mean(corrected[mask == 1]) == pytest.approx(0.200, rel=0.05)
 
 
+def test_correct_background_takes_the_background_from_outside_the_foreground_mask():
+    mask = _two_cell_mask()
+    image, plane = _two_cell_image(mask)
+    unmasked = np.zeros(mask.shape, dtype=bool)                  # a third cell the segmentation skipped
+    unmasked[44:60, 4:20] = True
+    assert not (unmasked & (mask > 0)).any()
+    image[unmasked] += 0.150
+    settings = dict(qpi.DEFAULT_BACKGROUND, expand_pct=0)
+    _, _, without, _ = qpi.correct_background(image, mask, settings)
+    foreground = unmasked | (mask > 0)                           # a foreground mask covers every cell, segmented or not
+    _, surface, exclusion, _ = qpi.correct_background(image, mask, settings, foreground=foreground)
+    assert not without[unmasked].any()                           # the cell mask alone leaves it in the background
+    assert np.array_equal(exclusion, foreground)
+    np.testing.assert_allclose(surface, plane, atol=0.002)
+
+
 def test_correct_background_rejects_unknown_method():
     mask = _two_cell_mask()
     image, _ = _two_cell_image(mask)
@@ -288,40 +313,6 @@ def test_cell_features_radial_and_polar_indices_guard_nonpositive_totals():
     feats = qpi.cell_features(ring, mask, 0.275, 0.181818)[1]
     assert feats["radial_mass_index"] > 1
     assert feats["polar_gradient_index"] == pytest.approx(0.0, abs=1e-9)
-
-
-def test_line_scan_follows_the_major_axis_and_marks_the_mask():
-    mask = np.zeros((30, 40), dtype=np.uint16)
-    mask[13:17, 5:35] = 1
-    raw = np.full((30, 40), -0.040)
-    raw[mask == 1] += 0.200
-    surface = np.full((30, 40), -0.040)
-    corrected = raw - surface
-    scan = qpi.line_scan(raw, corrected, surface, mask, 1, 0.275, 0.181818)
-    n = scan["position_px"].size
-    assert 30 <= n <= 36
-    assert scan["inside"].sum() >= 28
-    np.testing.assert_allclose(scan["raw_nm"] - scan["surface_nm"], scan["corrected_nm"], atol=1e-6)
-    np.testing.assert_allclose(scan["mass_pg"], scan["corrected_nm"] * 1e-3 * qpi.mass_factor(0.275, 0.181818))
-    assert scan["corrected_nm"][n // 2] == pytest.approx(200.0)
-    with pytest.raises(ValueError):
-        qpi.line_scan(raw, corrected, surface, mask, 7, 0.275, 0.181818)
-
-
-@pytest.mark.parametrize("angle_degrees", [-60, -45, -30, 30, 45, 60])
-def test_line_scan_follows_rotated_cells(angle_degrees):
-    yy, xx = np.mgrid[:100, :100]
-    angle = np.deg2rad(angle_degrees)
-    along = (yy - 50) * np.cos(angle) + (xx - 50) * np.sin(angle)
-    across = -(yy - 50) * np.sin(angle) + (xx - 50) * np.cos(angle)
-    mask = ((along / 30)**2 + (across / 4)**2 <= 1).astype(np.uint16)
-    corrected = mask * 0.200
-    surface = np.full(mask.shape, -0.040)
-    scan = qpi.line_scan(corrected + surface, corrected, surface, mask, 1, 0.275, 0.181818)
-    assert 58 <= scan["position_px"].size <= 64
-    assert scan["inside"].mean() > 0.9
-    # The middle of a lengthwise scan stays within the cell, away from its tips.
-    np.testing.assert_allclose(scan["corrected_nm"][5:-5], 200.0, atol=1e-6)
 
 
 # ---- emitter <-> schema, labels, grouping (spec section 9) ------------------

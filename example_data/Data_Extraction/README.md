@@ -23,7 +23,7 @@ These settings are the same for every example:
 | [`2d_decay`](#2d_decay)                                  | Decays already summed per cell, no images        | `Decay (2D)`                     | 1 FLIM               | 3    | 796   |
 | [`3d_decay_1channel`](#3d_decay_1channel)                | One `.sdt` per FOV; SPCImage pre-fitted variant  | `Decay (3/4D)` or pixel-prefitted | 1 FLIM              | 25   | 584   |
 | [`4d_decay_1channel`](#4d_decay_1channel)                | One `.sdt` holding three detectors               | `Decay (3/4D)`                   | 1 FLIM               | 1    | 176   |
-| [`flim_qpi`](#flim_qpi)                                  | Two FLIM channels plus quantitative phase (QPI)  | `Decay (3/4D)`                   | 2 FLIM + 1 QPI       | 4    | 282   |
+| [`flim_qpi`](#flim_qpi)                                  | Two FLIM channels plus quantitative phase (QPI)  | `Decay (3/4D)`                   | 2 FLIM + 1 QPI       | 4    | 251   |
 | [`intensity_3channel_stack`](#intensity_3channel_stack)  | Intensity images only, one two-plane TIFF        | none                             | 3 Intensity-only     | 20   | 1,623 |
 | [`categorical_extraction`](#categorical_extraction)      | Finished feature tables for the Categorical step | none                             | not used             | 27   | 1,281 |
 
@@ -118,7 +118,7 @@ only one FOV there is nothing to group, so the Categorical step is optional.
 
 Multimodal imaging of the same cells: FAD and NADH lifetimes plus quantitative phase (dry mass).
 There are four FOVs: `day_treatment1_1`, `day_treatment1_2`, `day_treatment2_1` and
-`day_treatment2_2`. Each FOV has five files:
+`day_treatment2_2`. Each FOV has six files:
 
 | File                        | Contents                                                                 |
 | --------------------------- | ------------------------------------------------------------------------ |
@@ -127,6 +127,10 @@ There are four FOVs: `day_treatment1_1`, `day_treatment1_2`, `day_treatment2_1` 
 | `<FOV>n_cellpose.tiff`      | Cell mask for both FLIM channels (256 × 256)                             |
 | `<FOV>_WaveFront.tiff`      | QPI optical path difference, in metres (552 × 552)                       |
 | `<FOV>_WaveFront_cellpose.tiff` | Cell mask for QPI; same labels as the FLIM mask, so cells match across modalities |
+| `<FOV>_WaveFront_foreground.tiff` | Foreground mask for QPI: 255 on every cell, cut-off cell and speck of debris, 0 on background |
+
+The cell masks hold whole cells only: a cell cut by the edge of the QPI image is in neither cell
+mask, because its dry mass would be a part of the cell. It is still in the foreground mask.
 
 The IRFs are `Ch2_IRF_890__2024.txt` for FAD and `Ch3_IRF_750__2024.txt` for NADH.
 `Ch1_IRF_890__2024.txt` is not used by this setup.
@@ -152,6 +156,11 @@ calibration `IRF`, `2` components for both FAD and NADH.
 | QPI     | `_WaveFront.tiff` | `_WaveFront_cellpose.tiff` |                         |
 | FAD     | `f.sdt`           | `n_cellpose.tiff`          | `Ch2_IRF_890__2024.txt` |
 | NADH    | `n.sdt`           | `n_cellpose.tiff`          | `Ch3_IRF_750__2024.txt` |
+
+For QPI, also set **Foreground mask (optional)** to `_WaveFront_foreground.tiff`. Every non-zero
+pixel of that image is not background (all cells, including ones the cell mask leaves out), and
+the background fit uses the pixels outside it. With the field left empty the background is taken
+from outside the cell mask, which here leaves about a third of the cell area in the background.
 
 Add `treatment` to **Categorical columns**.
 

@@ -8,7 +8,7 @@ from pathlib import Path
 from src.column_roles import code_span
 from src.config import FIT_FREE_BACKGROUND_METHODS
 from src.file_io import validate_ptu_reference_timing
-from src.qpi import BACKGROUND_METHODS, OPD_UNITS
+from src.qpi import BACKGROUND_DEGREES, BACKGROUND_METHODS, OPD_UNITS
 
 
 _STANDARD = "Fluorescence Lifetime Standard"
@@ -39,7 +39,7 @@ def validate_background_settings(channel_name, recipe):
         return f"Background method for {channel_name} must be one of {', '.join(BACKGROUND_METHODS)}.", None
     degree = _number(recipe["degree"], integer=True) if method == "polynomial" else None
     expand = _number(recipe["expand_pct"])
-    if (method == "polynomial" and degree not in (2, 4, 6)) or expand is None or expand > 100:
+    if (method == "polynomial" and degree not in BACKGROUND_DEGREES) or expand is None or expand > 100:
         return f"Background settings for {channel_name} are invalid.", None
     return "", {"method": method, "degree": degree, "expand_pct": expand}
 
@@ -191,6 +191,8 @@ def prepare_extraction(
 
         if input_type in ("Intensity (2D)", "QPI (2D)"):
             file_types = [input_type, "Mask"]
+            if f"{channel_name}_Foreground mask" in fov_df.columns:  # optional for QPI
+                file_types.append("Foreground mask")
         else:
             file_types = [] if input_type == "Decay (2D)" else ["Mask"]
             if not prefitted_only:

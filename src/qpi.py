@@ -9,8 +9,7 @@ they occur: the polynomial estimator (design D14, a
 two-sided 2.5 x MAD clip iterated to convergence instead of plain least squares on every
 tenth pixel), the unit convention (OPD in micrometres; mass per pixel = OPD_um x pixel
 area / alpha, in pg) and signed sums with NaN for undefined small-sample statistics
-(design D13, spec section 8) instead of ``np.abs`` and 0 / 1 fallbacks, and the corrected
-major-axis direction for line scans in image coordinates.
+(design D13, spec section 8) instead of ``np.abs`` and 0 / 1 fallbacks.
 """
 import math
 
@@ -23,12 +22,13 @@ from scipy.ndimage import (
 )
 from scipy.stats import entropy, kurtosis, skew
 from skimage.filters import scharr
-from skimage.measure import profile_line, regionprops
+from skimage.measure import regionprops
 from skimage.restoration import inpaint_biharmonic
 
 OPD_UNITS = ("m", "um", "nm")
 OPD_TO_UM = {"m": 1_000_000.0, "um": 1.0, "nm": 0.001}
 BACKGROUND_METHODS = ("none", "polynomial", "inpainting")
+BACKGROUND_DEGREES = (4, 6, 8)
 DEFAULT_BACKGROUND = {"method": "polynomial", "degree": 4, "expand_pct": 15.0}
 # Below this share of kept background pixels the clipped fit may sit too low (masses inflated).
 KEPT_FRACTION_WARNING = 0.85
@@ -100,7 +100,7 @@ def _clipped_polynomial_surface(image, fit_region, degree, k=2.5, max_rounds=10)
     if finite_count < 10 * n_coefficients:
         raise ValueError(
             f"only {finite_count} finite background pixels for a degree-{degree} surface; "
-            "reduce the cell exclusion expansion or the degree"
+            "grow the mask less or lower the degree"
         )
     y, x = np.mgrid[-1:1:complex(0, h), -1:1:complex(0, w)]          # normalized coordinates
     scale = float(np.max(np.abs(image[fit_region]))) or 1.0             # value scaling for conditioning
@@ -123,8 +123,12 @@ def _clipped_polynomial_surface(image, fit_region, degree, k=2.5, max_rounds=10)
     return surface, {"kept_fraction": float(fitted.sum() / background_count), "rounds": int(rounds)}
 
 
-def correct_background(image_um, mask, settings):
+def correct_background(image_um, mask, settings, foreground=None):
     """Return ``(corrected_um, surface_um, exclusion, info)`` for one FOV.
+
+    The background is what lies outside ``foreground`` (non-zero = not background) grown by
+    ``expand_pct``; the cell mask plays no part in it. Without a foreground mask the cell mask
+    takes its place, which leaves cells the segmentation skipped in the background.
 
     ``settings`` = ``{"method", "degree", "expand_pct"}``. ``method`` "none" subtracts a
     zero surface, "polynomial" the D14 surface fitted outside the exclusion region,
@@ -136,7 +140,8 @@ def correct_background(image_um, mask, settings):
     if method not in BACKGROUND_METHODS:
         raise ValueError(f"Unknown background method {method!r}; expected one of {', '.join(BACKGROUND_METHODS)}")
     image = np.asarray(image_um, dtype=np.float64)
-    exclusion = exclusion_region(mask, float(settings.get("expand_pct") or 0.0))
+    not_background = mask > 0 if foreground is None else np.asarray(foreground) > 0
+    exclusion = exclusion_region(not_background, float(settings.get("expand_pct") or 0.0))
     if method == "none":
         surface = np.zeros_like(image)
         info = {"kept_fraction": 1.0, "rounds": 0}
@@ -174,41 +179,6 @@ def diagnostics(corrected_um, mask, exclusion, info):
         "kept_fraction": float(info.get("kept_fraction", 1.0)),
         "rounds": int(info.get("rounds", 0)),
         "neg_interior_pct": neg_interior_pct,
-    }
-
-
-def line_scan(raw_um, corrected_um, surface_um, mask, label, pixel_size_um, alpha_um3_per_pg):
-    """Profiles along the cell's major axis in image (row, column) coordinates.
-
-    DIFFERS FROM LAB: use a positive sine for the column displacement; the lab's
-    negative sign reflects the scan away from the major axis of rotated cells.
-
-    Positions are pixel indices along the line; OPD profiles in nm; ``mass_pg`` is the
-    corrected profile times ``mass_factor`` (DIFFERS FROM LAB: signed, micrometre based);
-    ``inside`` marks samples that fall on the cell's own label.
-    """
-    region = next((r for r in regionprops(mask) if r.label == label), None)
-    if region is None:
-        raise ValueError(f"Label {label} is not in the mask")
-    y0, x0 = region.centroid
-    orientation = region.orientation
-    length = region.major_axis_length / 2
-    dy = math.cos(orientation) * length
-    dx = math.sin(orientation) * length
-    src = (y0 - dy, x0 - dx)
-    dst = (y0 + dy, x0 + dx)
-
-    def sample(image, order=1):
-        return profile_line(image, src, dst, order=order, mode="constant", cval=0)
-
-    corrected = sample(corrected_um)
-    return {
-        "position_px": np.arange(corrected.size),
-        "raw_nm": sample(raw_um) * 1e3,
-        "surface_nm": sample(surface_um) * 1e3,
-        "corrected_nm": corrected * 1e3,
-        "mass_pg": corrected * mass_factor(pixel_size_um, alpha_um3_per_pg),
-        "inside": sample((mask == label).astype(np.float64), order=0) > 0.5,
     }
 
 

@@ -77,6 +77,7 @@ def test_qpi_channel_offers_its_extractors_and_constants(tmp_path, monkeypatch):
     assert not [h for h in at.subheader if h.value == "Shared FLIM settings"]   # QPI alone needs no FLIM block
     assert [t for t in at.text_input if t.key == f"ch1_{_QPI}_{_QPI}_default"]   # wavefront suffix
     assert [t for t in at.text_input if t.key == f"ch1_{_QPI}_Mask_default"]
+    assert at.text_input(key=f"ch1_{_QPI}_Foreground mask_default").label == "Foreground mask (optional)"
 
 
 def test_update_configuration_needs_the_magnification(tmp_path, monkeypatch):
@@ -95,7 +96,7 @@ def test_update_configuration_needs_the_magnification(tmp_path, monkeypatch):
     assert saved["ch1"][_QPI]["pixel_size_um"] == pytest.approx(0.2761, abs=5e-5)
     assert {k: saved["ch1"][_QPI][k] for k in config.QPI_ADVANCED_DEFAULTS} == config.QPI_ADVANCED_DEFAULTS
     assert saved[_QPI]["available_feature_extractors"] == _QPI_EXTRACTORS
-    assert saved[_QPI]["file_types"] == [_QPI, "Mask"]
+    assert saved[_QPI]["file_types"] == [_QPI, "Mask", "Foreground mask"]
     assert saved["qpi_input_type"] == _QPI
     assert get_qpi_constants("ch1", _QPI) == {
         "pixel_size_um": pytest.approx(_PIXEL_AT_60), "opd_unit": "m", "alpha_um3_per_pg": pytest.approx(0.181818)}

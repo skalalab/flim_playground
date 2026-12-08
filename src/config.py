@@ -243,12 +243,22 @@ def get_input_types(channel_keys: list) -> dict:
         input_types[channel_key] = cfg.get(channel_key, {}).get("input_type", None)
     return input_types
 
+FOREGROUND_MASK_HELP = ("An image the size of the QPI image in which every non-zero pixel is not background: all cells, "
+                        "including ones the cell mask leaves out, and debris. The background fit uses the pixels outside it. "
+                        "Leave empty to take the background from outside the cell mask.")
+
+
 def get_default_file_suffixes(channel_key: str, input_type: str, selected_feature_extractors: list) -> dict:
     cfg = _load_active_profile_cfg()
     filtered_file_suffixes = {}
     file_suffixes = cfg.get(channel_key, {}).get(input_type, {}).get("input_suffixes", {})
+    if input_type == "QPI (2D)":  # a profile saved before the foreground mask existed has no entry for it
+        file_suffixes = {**file_suffixes, "Foreground mask": file_suffixes.get("Foreground mask", "")}
     fit_free_calibration = cfg.get(input_type, {}).get("fit_free_calibration", "")
     for file_type in file_suffixes:
+        # The foreground mask only feeds the background fit, which morphology alone never runs.
+        if file_type == "Foreground mask" and not {"Dry-mass statistics", "Spatial texture"} & set(selected_feature_extractors):
+            continue
         # Prefitted lifetime-only extraction does not need the raw decay.
         if file_type == "Decay" and "prefitted" in input_type and len(selected_feature_extractors) == 1 and "Lifetime fit" in selected_feature_extractors:
             continue

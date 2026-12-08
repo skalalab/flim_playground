@@ -179,8 +179,8 @@ def _without_failures(cached, *args):
 # max_entries bounds the memory: each entry holds four full-resolution arrays (~6 MB at 552²,
 # ~80 MB at 2048²). The diagnostics cache below stays unbounded; it holds small dicts.
 @st.cache_data(show_spinner="Correcting QPI background...", max_entries=4)
-def _corrected_qpi_image_cached(wavefront_path, mask_path, opd_unit, method, degree, expand_pct, channel, input_files):
-    """Body of ``corrected_qpi_image``; ``input_files`` is both files' identity on disk."""
+def _corrected_qpi_image_cached(wavefront_path, mask_path, opd_unit, method, degree, expand_pct, channel, input_files, foreground_path=None):
+    """Body of ``corrected_qpi_image``; ``input_files`` is every input file's identity on disk."""
     try:
         image = load_image(wavefront_path, channel)
     except Exception as e:  # noqa: BLE001
@@ -191,46 +191,60 @@ def _corrected_qpi_image_cached(wavefront_path, mask_path, opd_unit, method, deg
         return f"Error reading the mask file {mask_path}: {e}", None
     if image.ndim != 2 or image.shape != mask.shape:
         return f"Error: QPI image {wavefront_path} has shape {image.shape} but its mask has shape {mask.shape}", None
+    foreground = None
+    if foreground_path is not None:
+        # Not load_mask: a foreground mask marks one region, so 1-bit black and white is its usual form.
+        try:
+            foreground = load_image(foreground_path) > 0
+        except Exception as e:  # noqa: BLE001
+            return f"Error reading the foreground mask {foreground_path}: {e}", None
+        if foreground.shape != image.shape:
+            return f"Error: QPI image {wavefront_path} has shape {image.shape} but its foreground mask has shape {foreground.shape}", None
     settings = {"method": method, "degree": degree, "expand_pct": expand_pct}
     try:
-        corrected, surface, exclusion, info = correct_background(to_um(image, opd_unit), mask, settings)
+        corrected, surface, exclusion, info = correct_background(to_um(image, opd_unit), mask, settings, foreground)
     except (TypeError, ValueError) as e:
         return f"Error: Background correction failed for {wavefront_path}: {e}", None
     return "", (corrected, surface, exclusion, mask, info)
 
 
-def corrected_qpi_image(wavefront_path, mask_path, opd_unit, method, degree, expand_pct, channel=-1):
+def _qpi_input_files(wavefront_path, mask_path, foreground_path):
+    return tuple(file_identity(path) for path in (wavefront_path, mask_path, foreground_path) if path is not None)
+
+
+def corrected_qpi_image(wavefront_path, mask_path, opd_unit, method, degree, expand_pct, channel=-1, foreground_path=None):
     """Load one QPI FOV and correct its background.
 
-    ``(error_msg, (corrected_um, surface_um, exclusion, mask, info))``. Cached on the two
-    paths and their size and mtime, the unit, the four settings and the plane: everything it
+    ``foreground_path`` is the optional foreground mask whose outside is the background;
+    without it the cell mask's outside is. ``(error_msg, (corrected_um, surface_um, exclusion,
+    mask, info))``. Cached on the paths and their size and mtime, the unit, the four settings and the plane: everything it
     reads, so the calibration preview and the extraction share one computation per FOV and
     an overwritten file is read again without a rescan. Failures are not kept.
     """
-    files = (file_identity(wavefront_path), file_identity(mask_path))
-    return _without_failures(_corrected_qpi_image_cached, wavefront_path, mask_path, opd_unit, method, degree, expand_pct, channel, files)
+    files = _qpi_input_files(wavefront_path, mask_path, foreground_path)
+    return _without_failures(_corrected_qpi_image_cached, wavefront_path, mask_path, opd_unit, method, degree, expand_pct, channel, files, foreground_path)
 
 
 corrected_qpi_image.clear = _corrected_qpi_image_cached.clear   # Rescan and tests clear through the public name
 
 
 @st.cache_data(show_spinner=False)
-def _qpi_fov_diagnostics_cached(wavefront_path, mask_path, opd_unit, method, degree, expand_pct, channel, input_files):
+def _qpi_fov_diagnostics_cached(wavefront_path, mask_path, opd_unit, method, degree, expand_pct, channel, input_files, foreground_path=None):
     """Body of ``qpi_fov_diagnostics``; same key as ``_corrected_qpi_image_cached``."""
-    error_msg, result = corrected_qpi_image(wavefront_path, mask_path, opd_unit, method, degree, expand_pct, channel)
+    error_msg, result = corrected_qpi_image(wavefront_path, mask_path, opd_unit, method, degree, expand_pct, channel, foreground_path)
     if error_msg:
         return error_msg, None
     corrected, _, exclusion, mask, info = result
     return "", diagnostics(corrected, mask, exclusion, info)
 
 
-def qpi_fov_diagnostics(wavefront_path, mask_path, opd_unit, method, degree, expand_pct, channel=-1):
+def qpi_fov_diagnostics(wavefront_path, mask_path, opd_unit, method, degree, expand_pct, channel=-1, foreground_path=None):
     """Calibration readouts for one FOV (``qpi.diagnostics``); ``(error_msg, dict)``.
 
     Same key as ``corrected_qpi_image``, which it calls, so the arrays are computed once.
     """
-    files = (file_identity(wavefront_path), file_identity(mask_path))
-    return _without_failures(_qpi_fov_diagnostics_cached, wavefront_path, mask_path, opd_unit, method, degree, expand_pct, channel, files)
+    files = _qpi_input_files(wavefront_path, mask_path, foreground_path)
+    return _without_failures(_qpi_fov_diagnostics_cached, wavefront_path, mask_path, opd_unit, method, degree, expand_pct, channel, files, foreground_path)
 
 
 qpi_fov_diagnostics.clear = _qpi_fov_diagnostics_cached.clear
@@ -815,7 +829,8 @@ def _fov_extraction_cached(metadata, metadata_dict, input_files):
                 constants = metadata_dict[channel_name]["qpi"]
                 error_msg, corrected = corrected_qpi_image(
                     metadata[f"{channel_name}_QPI (2D)"], metadata[f"{channel_name}_Mask"], constants["opd_unit"],
-                    recipe["method"], recipe["degree"], recipe["expand_pct"], int(metadata.get(f"{channel_name}_channel", -1)))
+                    recipe["method"], recipe["degree"], recipe["expand_pct"], int(metadata.get(f"{channel_name}_channel", -1)),
+                    metadata.get(f"{channel_name}_Foreground mask"))
                 if error_msg != "":
                     return error_msg, pd.DataFrame()
                 corrected_um, _, _, mask, _ = corrected
