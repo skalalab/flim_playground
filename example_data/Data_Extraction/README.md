@@ -142,7 +142,7 @@ The IRFs are `Ch2_IRF_890__2024.txt` for FAD and `Ch3_IRF_750__2024.txt` for NAD
 **Shared FLIM settings:** FLIM input format `Decay (3/4D)`, laser rate `80` MHz, fit free
 calibration `IRF`, `2` components for both FAD and NADH.
 
-**QPI constants:** pixel size `0.275` µm, OPD unit in file `m`, α `0.181818` µm³/pg (the default).
+**QPI constants:** effective magnification `60` (pixel size 0.276 µm). Leave *Advanced: QPI constants* at its defaults (OPD unit in file `m`, α `0.181818` µm³/pg, camera sensor pixel `5.5` µm, camera frame `2048` pixels, wavefront `680` pixels).
 
 **Suffixes.** These start without `_` because the FOV name ends right before them
 (`day_treatment1_1` + `f.sdt`).

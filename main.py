@@ -28,7 +28,7 @@ def main():
     # Use the same active profile for the controls and configuration fields.
     from src.config import (
         BUILTIN_FEATURE_EXTRACTORS,
-        QPI_ALPHA_DEFAULT,
+        QPI_ADVANCED_DEFAULTS,
         QPI_OPD_UNITS,
         _migrate_extraction_config_to_profiles,
         create_profile,
@@ -320,41 +320,74 @@ def main():
                 else:
                     # Clear constraints for single-component or prefitted inputs.
                     cfg[channel_key][input_type]["fixed_lifetimes"] = {}
-            # QPI constants live beside the extractor picker, in the slot fixed lifetimes
-            # occupy for FLIM. Pixel size and unit are required with no default.
+            # QPI constants sit where fixed lifetimes do for FLIM: the magnification up front
+            # (required, no default), the rest in an Advanced expander. Extraction reads the
+            # derived pixel_size_um.
             if imaging_modality == "QPI":
                 qpi_cfg = cfg[channel_key][input_type]
-                const_row = st.container(horizontal=True)   # wraps instead of clipping the values
-                with const_row:
-                    saved_pixel = qpi_cfg.get("pixel_size_um")
-                    pixel_size = st.number_input(
-                        "Pixel size (µm)",
-                        value=float(saved_pixel) if saved_pixel else None,
-                        min_value=0.0, step=0.001, format="%.4f", placeholder="e.g. 0.275",
-                        key=f"{channel_key}_{input_type}_pixel_size_um_{active}",
-                        help="Specimen distance one pixel covers, in µm, after any binning. Required; no default.",
-                    )
-                    qpi_cfg["pixel_size_um"] = pixel_size if pixel_size else None
-                with const_row:
-                    saved_unit = qpi_cfg.get("opd_unit")
-                    qpi_cfg["opd_unit"] = st.selectbox(
-                        "OPD unit in file", list(QPI_OPD_UNITS),
-                        index=QPI_OPD_UNITS.index(saved_unit) if saved_unit in QPI_OPD_UNITS else None,
-                        placeholder="Select a unit",
-                        key=f"{channel_key}_{input_type}_opd_unit_{active}",
-                        help="Unit of the optical path difference in the file. Required.",
-                    )
-                with const_row:
-                    qpi_cfg["alpha_um3_per_pg"] = st.number_input(
-                        "α (µm³/pg)",
-                        value=float(qpi_cfg.get("alpha_um3_per_pg", QPI_ALPHA_DEFAULT)),
-                        min_value=0.001, step=0.001, format="%.6f",
-                        key=f"{channel_key}_{input_type}_alpha_um3_per_pg_{active}",
-                        help="Specific refractive increment; 0.181818 µm³/pg = 1/5.5, the lab's constant.",
-                    )
-                if qpi_cfg["pixel_size_um"] is None or qpi_cfg["opd_unit"] is None:
-                    error_msg = f"Enter a positive pixel size and choose the OPD unit for {custom_channel_name}."
+                advanced = {name: qpi_cfg.get(name, default) for name, default in QPI_ADVANCED_DEFAULTS.items()}
+                if advanced["opd_unit"] not in QPI_OPD_UNITS:
+                    advanced["opd_unit"] = QPI_ADVANCED_DEFAULTS["opd_unit"]
+                saved_mag = qpi_cfg.get("magnification")
+                if not saved_mag and qpi_cfg.get("pixel_size_um"):   # profile saved when the pixel size was typed in
+                    saved_mag = advanced["camera_pixel_um"] * advanced["camera_frame_px"] / advanced["wavefront_px"] / qpi_cfg["pixel_size_um"]
+                magnification = st.number_input(
+                    "Effective magnification (×)",
+                    value=float(saved_mag) if saved_mag else None,
+                    min_value=0.0, step=1.0, format="%g", placeholder="e.g. 60",
+                    key=f"{channel_key}_{input_type}_magnification_{active}",
+                    help="Objective × any extra tube-lens magnification (a 40× objective with a 1.5× tube lens is 60). Sets the pixel size. Required; no default.",
+                )
+                if not magnification:
+                    error_msg = f"Enter the effective magnification for {custom_channel_name}."
                     st.error(f"{error_msg} {sad_emoji}")
+                with st.expander("Advanced: QPI constants", expanded=advanced != QPI_ADVANCED_DEFAULTS):
+                    formula = st.empty()   # filled below, once the sensor pixel size is read
+                    const_row = st.container(horizontal=True)   # wraps instead of clipping the values
+                    with const_row:
+                        qpi_cfg["opd_unit"] = st.selectbox(
+                            "OPD unit in file", list(QPI_OPD_UNITS),
+                            index=QPI_OPD_UNITS.index(advanced["opd_unit"]),
+                            format_func=lambda unit: unit.replace("u", "µ"),   # shown as µm; saved as "um"
+                            key=f"{channel_key}_{input_type}_opd_unit_{active}",
+                            help="The unit of the pixel values in the wavefront image. A cell adds about a hundred nanometres of path, so open one image: values around 1e-7 are m, around 0.1 are µm, around 100 are nm.",
+                        )
+                    with const_row:
+                        qpi_cfg["alpha_um3_per_pg"] = st.number_input(
+                            "α (µm³/pg)",
+                            value=float(advanced["alpha_um3_per_pg"]),
+                            min_value=0.001, step=0.001, format="%.6f",
+                            key=f"{channel_key}_{input_type}_alpha_um3_per_pg_{active}",
+                            help="Turns path difference into dry mass (the specific refractive increment). About 0.18 to 0.2 is usual for cells; the default is 1/5.5. Change it only to match the value another study used.",
+                        )
+                    with const_row:
+                        qpi_cfg["camera_pixel_um"] = st.number_input(
+                            "Sensor pixel (µm)",
+                            value=float(advanced["camera_pixel_um"]),
+                            min_value=0.01, step=0.1, format="%g",
+                            key=f"{channel_key}_{input_type}_camera_pixel_um_{active}",
+                            help="Width of one pixel on the camera's sensor; its specification sheet calls it pixel size or pixel pitch. It is not the size of a pixel in your image, which is worked out from this and the magnification.",
+                        )
+                    with const_row:
+                        qpi_cfg["camera_frame_px"] = st.number_input(
+                            "Camera frame width (pixels)",
+                            value=int(advanced["camera_frame_px"]), min_value=1, step=1,
+                            key=f"{channel_key}_{input_type}_camera_frame_px_{active}",
+                            help="Width, in pixels, of the raw frame the camera records.",
+                        )
+                    with const_row:
+                        qpi_cfg["wavefront_px"] = st.number_input(
+                            "Wavefront width (pixels)",
+                            value=int(advanced["wavefront_px"]), min_value=1, step=1,
+                            key=f"{channel_key}_{input_type}_wavefront_px_{active}",
+                            help="Width, in pixels, of the wavefront image made from one full camera frame. If your images were cropped afterwards, enter the width before cropping.",
+                        )
+                qpi_cfg["magnification"] = magnification or None
+                at_camera_um = qpi_cfg["camera_pixel_um"] * qpi_cfg["camera_frame_px"] / qpi_cfg["wavefront_px"]
+                qpi_cfg["pixel_size_um"] = at_camera_um / magnification if magnification else None
+                formula.caption(
+                    f"Pixel size = {qpi_cfg['camera_pixel_um']:g} µm × ({qpi_cfg['camera_frame_px']} ÷ {qpi_cfg['wavefront_px']}) ÷ "
+                    + (f"{magnification:g} = {qpi_cfg['pixel_size_um']:.4f} µm" if magnification else "effective magnification"))
             if "input_suffixes" not in cfg[channel_key][input_type]:
                 cfg[channel_key][input_type]["input_suffixes"] = {}
 

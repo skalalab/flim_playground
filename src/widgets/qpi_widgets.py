@@ -180,7 +180,7 @@ def choose_background_widget(metadata_df, metadata_dict, fov_name_col, channel_n
             # Three significant digits so a unit off by a millionfold reads as 3.33e-05, not 0.0.
             mass_pg = float(corrected[mask == label].sum()) * mass_factor(constants["pixel_size_um"], constants["alpha_um3_per_pg"])
             st.metric("Cell dry mass", f"{mass_pg:.3g} pg",
-                      help="Signed sum of the corrected OPD over this cell, the dry_mass_pg feature extraction will emit. Tens of picograms is typical for a mammalian cell; orders of magnitude away points at the pixel size, OPD unit or alpha rather than the background recipe.")
+                      help="Signed sum of the corrected OPD over this cell, the dry_mass_pg feature extraction will emit. Tens of picograms is typical for a mammalian cell; orders of magnitude away points at the magnification, OPD unit or alpha rather than the background recipe.")
         scan = line_scan(corrected + surface, corrected, surface, mask, label, constants["pixel_size_um"], constants["alpha_um3_per_pg"])
         fov_title = f"FOV {picked + 1} ({fov_names[picked]})"
         st.plotly_chart(_line_scan_plot(scan, label, fov_title, color), key=f"qpi_scan_{channel_name}_{picked}_{label}")

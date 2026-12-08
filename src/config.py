@@ -424,14 +424,19 @@ def get_fixed_lifetimes(channel_key: str, input_type: str) -> dict:
 # src/qpi.py keeps its own OPD_TO_UM table (it imports no project modules) and a test pins them equal.
 QPI_OPD_UNITS = ("m", "um", "nm")
 QPI_ALPHA_DEFAULT = 0.181818
+# The Configuration page's "Advanced: QPI constants", with the lab's camera as defaults.
+# Pixel size (µm) = camera_pixel_um * camera_frame_px / wavefront_px / magnification.
+QPI_ADVANCED_DEFAULTS = {"opd_unit": "m", "alpha_um3_per_pg": QPI_ALPHA_DEFAULT, "camera_pixel_um": 5.5,
+                         "camera_frame_px": 2048, "wavefront_px": 680}
 
 
 def get_qpi_constants(channel_key: str, input_type: str) -> dict:
     """Return the dry-mass constants stored for a QPI channel.
 
     ``{"pixel_size_um": float | None, "opd_unit": str | None, "alpha_um3_per_pg": float}``.
-    Pixel size and unit have no defaults: None means "not configured", and the
-    Configuration page refuses to save it. Alpha defaults to 0.181818 µm³/pg.
+    The Configuration page derives the pixel size from the effective magnification and
+    stores it; None means "not configured", which that page refuses to save. A unit outside
+    QPI_OPD_UNITS also comes back None. Alpha defaults to 0.181818 µm³/pg.
     """
     raw = _load_active_profile_cfg().get(channel_key, {}).get(input_type, {})
     try:
