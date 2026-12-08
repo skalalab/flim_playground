@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 from scipy.ndimage import binary_dilation
 from scipy.stats import entropy, kurtosis, skew
+from skimage.morphology import disk
 from test_derived_features import CH, _assert_schema_matches
 
 from src import dataset_io, qpi
@@ -310,6 +311,17 @@ def test_cell_features_use_signed_sums_and_the_lab_conventions():
     assert np.isfinite([feats[s] for s in qpi.SPATIAL_TEXTURE_SUFFIXES]).all()
 
 
+def test_interior_gradient_leaves_out_the_cell_edge():
+    mask = np.zeros((16, 16), dtype=np.uint16)
+    mask[1:14, 1:14] = disk(6)                           # flat round cell: its only gradient is the edge step
+    mask[1:15, 15] = 2                                   # 1 px wide: nothing survives erosion
+    image = np.where(mask > 0, 0.2, 0.0)
+    feats = qpi.cell_features(image, mask, 0.275, 0.181818)
+    # Exactly flat only if the kernel never touches background: diagonals included, bounding-box sides included.
+    assert feats[1]["avg_dm_gradient_interior"] == pytest.approx(0.0, abs=1e-12)
+    assert np.isnan(feats[2]["avg_dm_gradient_interior"])
+
+
 def test_cell_features_small_samples_are_nan_not_zero():
     mask = np.zeros((10, 10), dtype=np.uint16)
     mask[1, 1] = 1
@@ -405,6 +417,7 @@ def test_qpi_emitter_reports_shape_mismatch_and_empty_mask():
     ("Dry-mass statistics_QPI: dry_mass_entropy", "QPI Mass entropy"),
     ("Dry-mass statistics_QPI: dry_mass_evenness", "QPI Mass evenness"),
     ("Spatial texture_QPI: avg_dm_gradient_mag", "QPI Mass gradient (pg/px)"),
+    ("Spatial texture_QPI: avg_dm_gradient_interior", "QPI Interior mass gradient (pg/px)"),
     ("Spatial texture_QPI: radial_mass_index", "QPI Radial mass index"),
     ("Spatial texture_QPI: polar_gradient_index", "QPI Polar gradient index"),
 ])

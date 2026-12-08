@@ -42,7 +42,7 @@ DRY_MASS_SUFFIXES = (
     "dry_mass_pg", "mass_density_pg_per_um2", "dry_mass_variance", "dry_mass_skewness",
     "dry_mass_kurtosis", "dry_mass_entropy", "dry_mass_evenness",
 )
-SPATIAL_TEXTURE_SUFFIXES = ("avg_dm_gradient_mag", "radial_mass_index", "polar_gradient_index")
+SPATIAL_TEXTURE_SUFFIXES = ("avg_dm_gradient_interior", "radial_mass_index", "polar_gradient_index")
 
 
 def to_um(image, opd_unit):
@@ -235,11 +235,14 @@ def cell_features(corrected_um, mask, pixel_size_um, alpha_um3_per_pg):
             f["dry_mass_evenness"] = raw_entropy / math.log(n)
         else:
             f["dry_mass_entropy"] = f["dry_mass_evenness"] = np.nan
-        # Spatial texture: gradient over the bounding-box crop, radial core/periphery ratio, polar offset.
+        # Spatial texture: mass gradient inside the cell, radial core/periphery ratio, polar offset.
         minr, minc, maxr, maxc = region.bbox
         crop = corrected_um[minr:maxr, minc:maxc] * factor
         in_cell = mask[minr:maxr, minc:maxc] == region.label
-        f["avg_dm_gradient_mag"] = float(np.mean(scharr(crop)[in_cell]))
+        # DIFFERS FROM LAB: the cell's 1 px rim is left out (3x3 erosion, the crop's outside counting as
+        # background), so the 3x3 Scharr kernel never reaches past the cell edge.
+        interior = binary_erosion(in_cell, np.ones((3, 3), dtype=bool))
+        f["avg_dm_gradient_interior"] = float(np.mean(scharr(crop)[interior])) if interior.any() else np.nan
         cy, cx = region.centroid
         distances = np.hypot(coords[:, 0] - cy, coords[:, 1] - cx)
         max_distance = distances.max()

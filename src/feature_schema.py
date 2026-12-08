@@ -33,7 +33,7 @@ EXTRACTOR_FEATURE_SUFFIXES = {
         "dry_mass_pg", "mass_density_pg_per_um2", "dry_mass_variance", "dry_mass_skewness",
         "dry_mass_kurtosis", "dry_mass_entropy", "dry_mass_evenness",
     ],
-    "Spatial texture": ["avg_dm_gradient_mag", "radial_mass_index", "polar_gradient_index"],
+    "Spatial texture": ["avg_dm_gradient_interior", "radial_mass_index", "polar_gradient_index"],
 }
 
 # Fixed per-extractor *uncategorized* suffixes. "Lifetime fit" depends on the

@@ -54,7 +54,8 @@ def format_feature_label(column_name, engine="plotly"):
         "dry_mass_kurtosis": ("Mass kurtosis", ""), "dry_mass_entropy": ("Mass entropy", ""),
         "dry_mass_evenness": ("Mass evenness", ""),
         # QPI spatial texture
-        "avg_dm_gradient_mag": ("Mass gradient", "pg/px"), "radial_mass_index": ("Radial mass index", ""),
+        "avg_dm_gradient_mag": ("Mass gradient", "pg/px"),  # whole-mask version in older exports
+        "avg_dm_gradient_interior": ("Interior mass gradient", "pg/px"), "radial_mass_index": ("Radial mass index", ""),
         "polar_gradient_index": ("Polar gradient index", ""),
     }
     # uncategorized suffix (text after "{channel}_") -> (symbol, unit)

@@ -34,8 +34,7 @@ _FOVS = ("2026-08-13_Neut_Control_spor_105m_1", "2026-08-13_Neut_Control_spor_10
 _CELL_COUNTS = {"2026-08-13_Neut_Control_spor_105m_1": 71, "2026-08-13_Neut_Control_spor_105m_2": 73,
                 "2026-08-13_Neut_Crypto_spor_105m_1": 79, "2026-08-13_Neut_Crypto_spor_105m_2": 59}
 _SPOT = "2026-08-13_Neut_Crypto_spor_105m_1"
-# Our suffix -> the lab CSV column. The gradient is compared separately (the lab took abs()
-# of the bounding-box crop, so neighbouring negative pixels change it slightly).
+# Our suffix -> the lab CSV column. The gradient is not compared: ours leaves out the cell's 1 px rim.
 _LAB_COLUMNS = {"dry_mass_pg": "dry_mass_pg", "dry_mass_variance": "dry_mass_variance",
                 "dry_mass_skewness": "dry_mass_skewness", "dry_mass_kurtosis": "dry_mass_kurtosis",
                 "dry_mass_entropy": "dry_mass_entropy", "dry_mass_evenness": "dry_mass_entropy_normalizedperpixel",
@@ -141,7 +140,6 @@ def test_label_5_matches_the_lab_csv_on_the_reference_image(fovs, lab_csv):
     assert ours["dry_mass_pg"] == pytest.approx(row["dry_mass_pg"], rel=1e-6)
     for suffix, column in _LAB_COLUMNS.items():
         assert ours[suffix] == pytest.approx(row[column], rel=1e-5), suffix
-    assert ours["avg_dm_gradient_mag"] == pytest.approx(row["avg_dm_gradient_mag"], rel=1e-2)
     # Lab density is pg per pixel; ours is pg per um^2.
     assert ours["mass_density_pg_per_um2"] == pytest.approx(row["size_norm_dry_mass"] / _PIXEL**2, rel=1e-5)
     # The default alpha moves the same cell by one part per million, hence 1/5.5 above.
