@@ -268,10 +268,10 @@ def test_step1_picks_one_qpi_plane_for_calibration_and_extraction(tmp_path, monk
     assert [image.proto.imgs[0].caption for image in app.get("image")] == ["ch 1 \u2705", "ch 2", "ch 3", "ch 4"]   # no photon totals
     picker.set_value(2).run(timeout=60)
     assert _export_metadata(app)["QPI_channel"].eq(1).all()
-    # Step 2 previews plane 2, the 2D fixture itself: its cells, 200 nm above a background near -40 nm,
-    # set the pictures' default range (plane 1 holds twice the values).
-    low, high = app.slider(key="qpi_range_QPI_0").value
-    assert low == -high and 150 < high < 200
+    # Step 2 previews plane 2, the 2D fixture itself: its background near -40 nm and its cells 200 nm
+    # above it set the pictures' default range (plane 1 holds twice the values).
+    half = next(s for s in app.slider if s.label == "Colour range (± nm)").value
+    assert 50 < half < 90                                                       # the background's reach; plane 1 doubles it
     _button(app, "Confirm calibration for each channel").click().run(timeout=120)
     _refresh_after_rerun(app)
     _button(app, "Start extraction").click().run(timeout=300)
@@ -365,7 +365,7 @@ def test_extraction_emits_all_three_qpi_groups(tmp_path, monkeypatch):
     err, diag = qpi_fov_diagnostics(rows.iloc[0]["QPI_QPI (2D)"], rows.iloc[0]["QPI_Mask"], "m",
                                     "polynomial", 4, 15.0)
     assert err == "", err
-    assert abs(diag["bg_percentiles_after_nm"][2]) < 1.0
+    assert abs(diag["strip_percentiles_nm"][2]) < 1.0
 
 
 def test_extraction_without_a_recipe_fails_the_fov(tmp_path, monkeypatch):
@@ -575,7 +575,7 @@ def test_step2_invalid_background_pixels_preserve_preview_and_cell_masses(tmp_pa
     assert not app.error, [e.value for e in app.error]
     charts = [json.loads(chart.proto.spec) for chart in app.get("plotly_chart")]
     assert np.isfinite(np.asarray(charts[0]["data"][0]["median"], dtype=float)).all()
-    assert len(app.get("image")) == 4                                          # the colour bar and the pictures still draw
+    assert len(app.get("image")) == 3                                          # the pictures still draw
     _button(app, "Confirm calibration for each channel").click().run(timeout=120)
     _refresh_after_rerun(app)
     _button(app, "Start extraction").click().run(timeout=60)
@@ -600,12 +600,14 @@ def test_step2_qpi_only_corrects_background_and_extracts(tmp_path, monkeypatch):
     assert app.selectbox(key="qpi_degree_QPI").value == 4
     assert app.number_input(key="qpi_expand_QPI").value == 15.0
     assert not [w for w in app.warning if "kept" in w.value]                    # kept fraction is fine on synthetic data
-    assert [m for m in app.get("metric") if m.proto.label == "Fit kept"]        # the polynomial method fits something
+    titles = [json.loads(chart.proto.spec)["layout"]["title"] for chart in app.get("plotly_chart")[:2]]   # the third is the colour bar
+    assert "unseen background" in titles[0]["text"] and "Click a dot" in titles[0]["subtitle"]["text"]
+    assert "FOV 1" in titles[1]["text"] and titles[1]["subtitle"]["text"].startswith("Mean ")   # the picked FOV's cell masses
+    assert not app.get("metric")                                                # fit kept and negative pixels only warn
     # The picked FOV as pictures: what came in, what is subtracted, what is left.
-    # The colour bar, which has no caption, then the pictures.
-    assert [image.proto.imgs[0].caption for image in app.get("image")] == ["", "Original", "Background surface", "Corrected"]
-    low, high = app.slider(key="qpi_range_QPI_0").value                          # one colour range for all three
-    assert low == -high and 150 < high < 200                                    # white at zero by default
+    assert [image.proto.imgs[0].caption for image in app.get("image")] == ["Original", "Background surface", "Corrected"]
+    half = next(s for s in app.slider if s.label == "Colour range (± nm)").value   # one range for all three, ± around zero
+    assert 50 < half < 90                                                       # 99 % of the background near -40 nm fits inside
     _button(app, "Confirm calibration for each channel").click().run(timeout=120)
     _refresh_after_rerun(app)
     saved = app.session_state["prepared_extraction"].metadata_df
@@ -618,12 +620,9 @@ def test_step2_qpi_only_corrects_background_and_extracts(tmp_path, monkeypatch):
     assert app.radio(key="qpi_method_QPI").value == "polynomial"                  # the block is open again
     app.radio(key="qpi_method_QPI").set_value("none").run(timeout=120)
     assert not [s for s in app.selectbox if s.key == "qpi_degree_QPI"]           # degree only for polynomial
-    # "none" and inpainting report a hard-coded kept fraction, so a confident 100 % would
-    # claim a check that never ran; only the negative-interior readout stays.
-    assert not [m for m in app.get("metric") if m.proto.label == "Fit kept"]
-    assert [m for m in app.get("metric") if m.proto.label == "Negative pixels"]
+    assert not app.warning                                                      # "none" reports a kept fraction of 1.0
     # Nothing was subtracted, so there is no surface to show and the original is the corrected image.
-    assert [image.proto.imgs[0].caption for image in app.get("image")] == ["", "Corrected"]
+    assert [image.proto.imgs[0].caption for image in app.get("image")] == ["Corrected"]
     _button(app, "Confirm calibration for each channel").click().run(timeout=120)
     _refresh_after_rerun(app)
     saved = app.session_state["prepared_extraction"].metadata_df
@@ -706,8 +705,8 @@ def test_step2_renders_only_the_pending_channels(tmp_path, monkeypatch):
     assert not [b for b in app.button if b.label in ("Optimize for Shifts", "Calibrate channels", "Correct background")]
     assert app.session_state["prepared_extraction"].choosing_shift is True                          # opened without a gate button
     assert [r for r in app.radio if r.key == "qpi_method_QPI"]
-    assert len(app.get("plotly_chart")) == 1                  # the box plot; no shift plot
-    # Axis titles and ticks follow the theme on every axis of the chart. AppTest reports
+    assert len(app.get("plotly_chart")) == 3                  # the box plot, the cell masses and the colour bar; no shift plot
+    # Titles, axis titles and ticks follow the theme on every chart. AppTest reports
     # no browser theme, so the helper returns the dark colour.
     for chart in app.get("plotly_chart"):
         layout = json.loads(chart.proto.spec)["layout"]
@@ -716,6 +715,8 @@ def test_step2_renders_only_the_pending_channels(tmp_path, monkeypatch):
         for key in axes:
             assert layout[key]["title"]["font"]["color"] == "white", (key, layout[key])
             assert layout[key]["tickfont"]["color"] == "white", (key, layout[key])
+        if "title" in layout:
+            assert layout["title"]["font"]["color"] == layout["title"]["subtitle"]["font"]["color"] == "white", layout["title"]
     _button(app, "Confirm calibration for each channel").click().run(timeout=120)
     _refresh_after_rerun(app)
     saved = app.session_state["prepared_extraction"].metadata_df
@@ -776,16 +777,16 @@ def test_step2_keeps_a_channel_pending_when_its_image_cannot_be_read(tmp_path, m
 
 
 def test_opd_picture_keeps_zero_white_and_survives_invalid_pixels():
-    from src.widgets.qpi_widgets import _opd_norm, _opd_picture
+    from matplotlib.colors import Normalize
+
+    from src.widgets.qpi_widgets import _opd_picture
 
     image = np.array([[-10.0, 0.0, 40.0], [np.nan, np.inf, 5.0]])
-    rgba = _opd_picture(image, _opd_norm(-10.0, 40.0))                          # an uneven range still centres on zero
+    rgba = _opd_picture(image, Normalize(-20.0, 20.0))                          # the page's range is balanced around zero
     assert rgba.dtype == np.uint8 and rgba.shape == (2, 3, 4)
     assert rgba[0, 1, :3].min() > 240 and rgba[1, 0, 3] == 0                    # zero is white, NaN transparent
     assert rgba[0, 0, 2] > rgba[0, 0, 0] and rgba[0, 2, 0] > rgba[0, 2, 2]      # negative blue, positive red
     assert (rgba[1, 1] == rgba[0, 2]).all()                                     # above the range takes the end colour
-    stretched = _opd_picture(image, _opd_norm(5.0, 40.0))                       # zero outside the range: a plain stretch
-    assert stretched[1, 2, 2] > stretched[1, 2, 0] and (stretched[0, 0] == stretched[1, 2]).all()
 
 
 # ---- foreground mask: the background is what lies outside it -----------------

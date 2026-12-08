@@ -199,9 +199,7 @@ def test_polynomial_correction_ignores_invalid_background_pixels(invalid_value):
     assert not np.isfinite(corrected[0, 0])  # retain the invalid measurement at its original pixel
     np.testing.assert_allclose(surface, plane, atol=0.002)
     assert np.mean(corrected[mask == 1]) == pytest.approx(0.200, abs=0.002)
-    diag = qpi.diagnostics(corrected, mask, exclusion, info)
-    valid_background = corrected[~exclusion & np.isfinite(corrected)] * 1e3
-    np.testing.assert_allclose(diag["bg_percentiles_after_nm"], np.percentile(valid_background, [5, 25, 50, 75, 95]))
+    assert np.isfinite(qpi.strip_check(image, exclusion, qpi.DEFAULT_BACKGROUND)).all()   # its refit skips the pixel too
 
 
 def test_correct_background_inpainting_recovers_a_plane_under_cells():
@@ -236,7 +234,7 @@ def test_correct_background_rejects_unknown_method():
         qpi.correct_background(image, mask, {"method": "wavelet", "degree": None, "expand_pct": 0})
 
 
-def test_diagnostics_reports_background_and_interior_negatives():
+def test_diagnostics_reports_interior_negatives():
     mask = np.zeros((20, 20), dtype=np.uint16)
     mask[6:14, 6:14] = 1
     corrected = np.zeros((20, 20))
@@ -247,13 +245,48 @@ def test_diagnostics_reports_background_and_interior_negatives():
         corrected[r, c] = -0.001
     for r, c in [(8, 8), (8, 9), (9, 8), (9, 9)]:
         corrected[r, c] = -0.001
-    diag = qpi.diagnostics(corrected, mask, mask > 0, {"kept_fraction": 0.9, "rounds": 4})
+    diag = qpi.diagnostics(corrected, mask, {"kept_fraction": 0.9, "rounds": 4})
     assert diag["neg_interior_pct"] == pytest.approx(25.0)
     assert diag["kept_fraction"] == 0.9 and diag["rounds"] == 4
-    p5, p25, p50, p75, p95 = diag["bg_percentiles_after_nm"]
-    assert p5 < p25 < p50 < p75 < p95
-    assert p50 == pytest.approx(0.0, abs=0.05)
-    assert p5 == pytest.approx(-9.0, abs=0.2) and p95 == pytest.approx(9.0, abs=0.2)
+
+
+def _strip(exclusion):
+    return binary_dilation(exclusion, iterations=qpi.CHECK_STRIP_PX) & ~exclusion
+
+
+@pytest.mark.parametrize("method", ["polynomial", "inpainting"])
+def test_strip_check_scores_background_the_surface_never_saw(method):
+    mask = _two_cell_mask()
+    image, _ = _two_cell_image(mask)
+    settings = {"method": method, "degree": 4, "expand_pct": 15}
+    corrected, _, exclusion, _ = qpi.correct_background(image, mask, settings)
+    assert abs(qpi.strip_check(image, exclusion, settings)[2]) < 1.0      # clean plane: the strip reads ~0 nm
+    image[_strip(exclusion)] += 0.020                                    # 20 nm of extra background next to the cells only
+    corrected, _, exclusion, _ = qpi.correct_background(image, mask, settings)
+    p50 = qpi.strip_check(image, exclusion, settings)[2]
+    assert p50 == pytest.approx(20.0, abs=4.0)                           # the rebuilt surface never saw the step
+    assert abs(np.median(corrected[_strip(exclusion)])) * 1e3 < p50 / 2   # the surface built from it hides most of it
+
+
+def test_strip_check_reads_the_raw_strip_without_correction():
+    mask = _two_cell_mask()
+    image, _ = _two_cell_image(mask)
+    exclusion = mask > 0
+    r, c = np.argwhere(_strip(exclusion))[0]
+    image[r, c] = np.nan                                                 # an invalid strip pixel is skipped
+    values = image[_strip(exclusion) & np.isfinite(image)] * 1e3
+    np.testing.assert_allclose(qpi.strip_check(image, exclusion, {"method": "none", "degree": None, "expand_pct": 0}),
+                               np.percentile(values, [5, 25, 50, 75, 95]))
+
+
+@pytest.mark.parametrize("cells", ["none", "everywhere_but_a_corner"])
+def test_strip_check_is_nan_when_it_cannot_run(cells):
+    image, _ = _two_cell_image(_two_cell_mask())
+    exclusion = np.zeros(image.shape, dtype=bool)
+    if cells != "none":
+        exclusion[:] = True
+        exclusion[:5, :5] = False                                        # the strip swallows what background is left
+    assert np.isnan(qpi.strip_check(image, exclusion, qpi.DEFAULT_BACKGROUND)).all()
 
 
 def test_cell_features_use_signed_sums_and_the_lab_conventions():

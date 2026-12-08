@@ -30,6 +30,7 @@ from src.qpi import (
     cell_features,
     correct_background,
     diagnostics,
+    strip_check,
     to_um,
 )
 
@@ -228,20 +229,22 @@ def corrected_qpi_image(wavefront_path, mask_path, opd_unit, method, degree, exp
 corrected_qpi_image.clear = _corrected_qpi_image_cached.clear   # Rescan and tests clear through the public name
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner="Checking the background next to the cells...")
 def _qpi_fov_diagnostics_cached(wavefront_path, mask_path, opd_unit, method, degree, expand_pct, channel, input_files, foreground_path=None):
     """Body of ``qpi_fov_diagnostics``; same key as ``_corrected_qpi_image_cached``."""
     error_msg, result = corrected_qpi_image(wavefront_path, mask_path, opd_unit, method, degree, expand_pct, channel, foreground_path)
     if error_msg:
         return error_msg, None
-    corrected, _, exclusion, mask, info = result
-    return "", diagnostics(corrected, mask, exclusion, info)
+    corrected, surface, exclusion, mask, info = result
+    settings = {"method": method, "degree": degree, "expand_pct": expand_pct}
+    return "", {**diagnostics(corrected, mask, info), "strip_percentiles_nm": strip_check(corrected + surface, exclusion, settings)}
 
 
 def qpi_fov_diagnostics(wavefront_path, mask_path, opd_unit, method, degree, expand_pct, channel=-1, foreground_path=None):
-    """Calibration readouts for one FOV (``qpi.diagnostics``); ``(error_msg, dict)``.
+    """Calibration readouts for one FOV (``qpi.diagnostics`` plus ``qpi.strip_check``); ``(error_msg, dict)``.
 
-    Same key as ``corrected_qpi_image``, which it calls, so the arrays are computed once.
+    Same key as ``corrected_qpi_image``, which it calls, so the arrays are computed once; the
+    strip check builds one more surface.
     """
     files = _qpi_input_files(wavefront_path, mask_path, foreground_path)
     return _without_failures(_qpi_fov_diagnostics_cached, wavefront_path, mask_path, opd_unit, method, degree, expand_pct, channel, files, foreground_path)

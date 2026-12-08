@@ -32,6 +32,10 @@ BACKGROUND_DEGREES = (4, 6, 8)
 DEFAULT_BACKGROUND = {"method": "polynomial", "degree": 4, "expand_pct": 15.0}
 # Below this share of kept background pixels the clipped fit may sit too low (masses inflated).
 KEPT_FRACTION_WARNING = 0.85
+# Above this share of below-zero cell-interior pixels the surface sits above the cells (masses lowered).
+NEGATIVE_INTERIOR_WARNING_PCT = 5.0
+# shortcut: the check strip is a fixed width in pixels, not micrometres; scale it with pixel size if fields differ a lot.
+CHECK_STRIP_PX = 10
 
 # Feature suffixes in emission order. src/feature_schema.py lists the same names; tests/test_qpi.py checks.
 DRY_MASS_SUFFIXES = (
@@ -142,30 +146,45 @@ def correct_background(image_um, mask, settings, foreground=None):
     image = np.asarray(image_um, dtype=np.float64)
     not_background = mask > 0 if foreground is None else np.asarray(foreground) > 0
     exclusion = exclusion_region(not_background, float(settings.get("expand_pct") or 0.0))
-    if method == "none":
-        surface = np.zeros_like(image)
-        info = {"kept_fraction": 1.0, "rounds": 0}
-    elif method == "polynomial":
-        surface, info = _clipped_polynomial_surface(image, ~exclusion, int(settings["degree"]))
-    else:
-        inpainted_bg = inpaint_biharmonic(image, exclusion)               # lab's fit_inpainted_background
-        surface = gaussian_filter(inpainted_bg, sigma=5)
-        info = {"kept_fraction": 1.0, "rounds": 0}
+    surface, info = _surface(image, exclusion, settings)
     return image - surface, surface, exclusion, info
 
 
-def diagnostics(corrected_um, mask, exclusion, info):
-    """Background-fit and interior-negative readouts for one FOV.
+def _surface(image, exclusion, settings):
+    """``(surface_um, info)`` built from the pixels outside ``exclusion`` by ``settings["method"]``."""
+    method = settings["method"]
+    if method == "polynomial":
+        return _clipped_polynomial_surface(image, ~exclusion, int(settings["degree"]))
+    if method == "inpainting":
+        inpainted_bg = inpaint_biharmonic(image, exclusion)               # lab's fit_inpainted_background
+        return gaussian_filter(inpainted_bg, sigma=5), {"kept_fraction": 1.0, "rounds": 0}
+    return np.zeros_like(image), {"kept_fraction": 1.0, "rounds": 0}
 
-    Background = finite pixels outside the exclusion region. ``bg_percentiles_after_nm`` feeds the
-    per-FOV box plot in nm (p5, p25, p50, p75, p95) so no pixel data reaches the browser.
+
+def strip_check(image_um, exclusion, settings):
+    """(p5, p25, p50, p75, p95) in nm of a background strip just outside ``exclusion``, corrected
+    by a surface rebuilt without that strip.
+
+    The rest of the background is what the surface was built from, so it reads near zero whatever
+    the recipe; the strip is background the method never saw, the nearest stand-in for the
+    background under the cells. NaN when there is no strip or no surface can be built without it.
     """
-    after = corrected_um[~exclusion] * 1e3
-    after = after[np.isfinite(after)]
-    if after.size:
-        p5, p25, p50, p75, p95 = (float(v) for v in np.percentile(after, [5, 25, 50, 75, 95]))
-    else:
-        p5 = p25 = p50 = p75 = p95 = float("nan")
+    image = np.asarray(image_um, dtype=np.float64)
+    strip = binary_dilation(exclusion, iterations=CHECK_STRIP_PX) & ~exclusion
+    nan = (float("nan"),) * 5
+    if not strip.any() or (exclusion | strip).all():
+        return nan
+    try:
+        surface, _ = _surface(image, exclusion | strip, settings)
+    except ValueError:                                                  # too little background left for the polynomial
+        return nan
+    values = (image[strip] - surface[strip]) * 1e3
+    values = values[np.isfinite(values)]
+    return tuple(float(v) for v in np.percentile(values, [5, 25, 50, 75, 95])) if values.size else nan
+
+
+def diagnostics(corrected_um, mask, info):
+    """Fit and interior-negative readouts for one FOV; ``strip_check`` gives the background one."""
     # Erode each label separately so touching cells retain their own boundaries.
     interior = np.zeros(mask.shape, dtype=bool)
     for label, bbox in enumerate(find_objects(mask.astype(np.intp)), start=1):
@@ -175,11 +194,16 @@ def diagnostics(corrected_um, mask, exclusion, info):
     neg_interior_pct = float(100.0 * np.count_nonzero(corrected_um[interior] < 0) / count) if count else float("nan")
 
     return {
-        "bg_percentiles_after_nm": (p5, p25, p50, p75, p95),
         "kept_fraction": float(info.get("kept_fraction", 1.0)),
         "rounds": int(info.get("rounds", 0)),
         "neg_interior_pct": neg_interior_pct,
     }
+
+
+def cell_dry_masses(corrected_um, mask, pixel_size_um, alpha_um3_per_pg):
+    """Each labelled cell's dry mass in pg, in label order: the ``dry_mass_pg`` ``cell_features`` reports."""
+    sums = np.bincount(np.asarray(mask).ravel(), weights=np.asarray(corrected_um, dtype=np.float64).ravel())
+    return sums[np.unique(mask[mask > 0])] * mass_factor(pixel_size_um, alpha_um3_per_pg)
 
 
 def cell_features(corrected_um, mask, pixel_size_um, alpha_um3_per_pg):
