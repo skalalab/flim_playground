@@ -60,7 +60,24 @@ def draw_phasor_background(ax, f, harmonic, annotation_size):
                    ha='left', va='center')
 
 
+# Each replicate's mean g and s over its cells, as the app draws Collapse by.
+_REPLICATE_MEANS = """
+if COLLAPSE_BY:
+    mean_rows = df if active_positions is None else df.iloc[active_positions]
+    replicate_means, _label_col, _ = collapse_rows(
+        mean_rows[[g_col, s_col, PHASOR_GROUP_COLUMN, COLLAPSE_BY]],
+        COLLAPSE_BY, [PHASOR_GROUP_COLUMN], None)
+    ax.scatter(
+        replicate_means[g_col], replicate_means[s_col],
+        color=[color_map[group][:3] for group in replicate_means[PHASOR_GROUP_COLUMN]],
+        s=(POINT_SIZE * SUPERPLOT_REPLICATE_SIZE_SCALE) ** 2, edgecolors='white',
+        linewidths=SUPERPLOT_REPLICATE_LINE_WIDTH, label='_nolegend_', zorder=3,
+    )
+"""
+
+
 def _build_phasor_plot(state: dict) -> str:
+    from src.collapse import collapse_rows
     from src.export_labels import available_label_column
     from src.vis.dimension_facets import category_panel_rows
     from src.vis.phasor import (
@@ -86,10 +103,12 @@ if df.empty:
 PHASOR_GROUP_COLUMN = available_label_column(df.columns, "_color_group")
 """)
     helper_src = "\n# Shared Phasor panel helpers\n" + _extract_source(category_panel_rows, _phasor_panel_rows)
+    collapse = bool(state.get("method_params", {}).get("collapse_by"))
+    if collapse:
+        helper_src += ("\n# Replicate means (extracted from FLIM Playground source)\n"
+                       + _extract_source(collapse_rows))
 
-    return preparation + helper_src + _build_visual_encoding(
-        group_column_expr="PHASOR_GROUP_COLUMN", interleave=True
-    ) + """
+    plot_src = """
 # ============================================================
 # Phasor Plot
 # ============================================================
@@ -127,7 +146,7 @@ point_legend_handles = scatter_interleaved_points(
     base_alpha=BASE_ALPHA, show_counts=SHOW_GROUP_COUNTS,
     active_positions=active_positions,
 )
-
+""" + (_REPLICATE_MEANS if collapse else "") + """
 encoding_legend_handles = add_encoding_legend_entries(
     ax, shape_map, opacity_map, POINT_SIZE ** 2, borderless=True)
 
@@ -187,6 +206,8 @@ if SEPARATE_BY is not None:
         # bbox_inches='tight' calculation so long category names are not clipped.
         category_label.set_in_layout(True)
 """
+    return preparation + helper_src + _build_visual_encoding(
+        group_column_expr="PHASOR_GROUP_COLUMN", interleave=True) + plot_src
 
 
 # The app's Phasor figure sets its own title font (Arial 20, src/vis/phasor.py).
@@ -194,10 +215,19 @@ _PHASOR_TITLE_FONT_SIZE = 20
 
 
 def _config_lines(state: dict) -> list[str]:
-    from src.vis.plot_defaults import PANEL_CONTEXT_COLOR
+    from src.vis.plot_defaults import (
+        PANEL_CONTEXT_COLOR,
+        SUPERPLOT_REPLICATE_LINE_WIDTH,
+        SUPERPLOT_REPLICATE_SIZE_SCALE,
+    )
 
     mp = state.get("method_params", {})
-    return [
+    collapse = [
+        f"COLLAPSE_BY = {mp['collapse_by']!r}  # one larger point per value and color group at its cells' MEAN g and s; None hides them",
+        f"SUPERPLOT_REPLICATE_SIZE_SCALE = {SUPERPLOT_REPLICATE_SIZE_SCALE!r}",
+        f"SUPERPLOT_REPLICATE_LINE_WIDTH = {SUPERPLOT_REPLICATE_LINE_WIDTH!r}",
+    ] if mp.get("collapse_by") else []
+    return collapse + [
         f"PANEL_CONTEXT_COLOR = {PANEL_CONTEXT_COLOR!r}",
         f"SEPARATE_BY = {state.get('separate_by')!r}",
         f"PHASOR_CHANNEL = {mp.get('selected_channel')!r}",

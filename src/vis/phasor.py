@@ -9,6 +9,8 @@ import numpy as np
 import plotly.graph_objects as go
 import streamlit as st
 
+from src.collapse import collapse_rows
+
 from .dimension_facets import category_panel_rows
 from .helpers import (
     add_interleaved_points_trace,
@@ -16,7 +18,11 @@ from .helpers import (
     get_point_visual_mappings,
     hover_field,
 )
-from .plot_defaults import PANEL_CONTEXT_COLOR, get_context_theme_color
+from .plot_defaults import (
+    PANEL_CONTEXT_COLOR,
+    SUPERPLOT_REPLICATE_LINE_WIDTH,
+    get_context_theme_color,
+)
 
 
 def phasor_reference_geometry(f=0.08, harmonic=1):
@@ -269,7 +275,32 @@ def _compose_phasor_categories(base, df, panels, separate_by, row_id_col,
     return select_phasor_category(fig)
 
 
-def phasor_plot(df, unique_row_id_col, fov_name_col, selected_channel, color_by=[], shape_by=None, opacity_by=None, colormap="tab10", f=0.08, harmonic=1, row_id_label="ID", separate_by: str | None = None):
+def _add_replicate_means(fig, df, panels, collapse_by, group_col, g_col, s_col,
+                         color_map, point_cls, separated):
+    """Draw each replicate's mean g and s over its cells as a larger, white-ringed point.
+
+    One point per collapse_by value and color group within each category, opaque
+    so it reads against its own translucent cells. Legend clicks hide it with them.
+    """
+    hover = (hover_field(collapse_by, "%{text}") + hover_field("g", "%{x:.4g}")
+             + hover_field("s", "%{y:.4g}") + "<extra></extra>")
+    for level, positions in panels:
+        means, label_col, _ = collapse_rows(
+            df.iloc[positions][[g_col, s_col, group_col, collapse_by]],
+            collapse_by, [group_col], None)
+        for group, rows in means.groupby(group_col, sort=False):
+            meta = {"superplot_role": "replicate"}  # apply_plot_styling sizes it 1.5x
+            if separated:
+                meta.update(phasor_role="replicate", category=level)
+            fig.add_trace(point_cls(
+                x=rows[g_col].to_numpy(), y=rows[s_col].to_numpy(), mode="markers",
+                text=rows[label_col].to_numpy(), hovertemplate=hover,
+                legendgroup=str(group), showlegend=False, meta=meta,
+                marker=dict(color=color_map[group].rsplit(",", 1)[0] + ", 1.0)",
+                            line=dict(color="white", width=SUPERPLOT_REPLICATE_LINE_WIDTH))))
+
+
+def phasor_plot(df, unique_row_id_col, fov_name_col, selected_channel, color_by=[], shape_by=None, opacity_by=None, colormap="tab10", f=0.08, harmonic=1, row_id_label="ID", separate_by: str | None = None, collapse_by: str | None = None):
     color_by = [color_by] if isinstance(color_by, str) else list(color_by or [])
     # Get theme color once at the start for all theme-aware elements
     theme_color = get_context_theme_color()
@@ -366,8 +397,13 @@ def phasor_plot(df, unique_row_id_col, fov_name_col, selected_channel, color_by=
         show_counts=st.session_state.get("plot_show_group_counts", False)
     )
     if separate_by:
-        return (_compose_phasor_categories(fig, original_df, panels, separate_by, unique_row_id_col,
-                                          g_feature, s_feature, point_cls,
-                                          st.session_state.get("plot_show_group_counts", False)),
-                original_df)
+        fig = _compose_phasor_categories(fig, original_df, panels, separate_by, unique_row_id_col,
+                                         g_feature, s_feature, point_cls,
+                                         st.session_state.get("plot_show_group_counts", False))
+    if collapse_by:
+        # After composing: it reads every trace with text as row positions.
+        _add_replicate_means(fig, df, panels, collapse_by, GROUP_COL_NAME, g_feature,
+                             s_feature, color_map, point_cls, bool(separate_by))
+        if separate_by:
+            select_phasor_category(fig)
     return fig, original_df

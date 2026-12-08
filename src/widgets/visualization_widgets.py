@@ -32,6 +32,7 @@ COLOR_BY_KEY = "vis_encoding_color_by"
 AS_COLOUR_KEY = "vis_encoding_as_colour"
 POINT_MODE_KEY = "vis_encoding_point_mode"
 _LAST_POINT_MODE_KEY = "vis_encoding_last_point_mode"
+# 2D Feature Distribution and Phasor Plot share this Opacity | Shape mode.
 FD_POINT_MODE_KEY = "vis_encoding_fd_point_mode"
 _FD_LAST_POINT_MODE_KEY = "vis_encoding_fd_last_point_mode"
 FD_POINT_MODES = ("opacity", "shape")
@@ -289,7 +290,9 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
     if not collapse_available:
         preserve_analysis_controls(st.session_state, (COLLAPSE_BY_KEY,))
     distribution = separate_by_mode == "distribution"
-    merged_point_encoding = point_based and (subcolor_available or distribution)
+    subplots = separate_by_mode == "subplots"
+    two_modes = distribution or subplots
+    merged_point_encoding = point_based and (subcolor_available or two_modes)
     # Public self-assignment interrupts cleanup while a widget is hidden. Mode
     # survives method changes; standalone opacity remains owned by other methods.
     if POINT_MODE_KEY in st.session_state:
@@ -308,7 +311,6 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
     color_by = []
     opacity_by = shape_by = separate_by = subcolor_by = collapse_by = None
     facets = separate_by_mode == "facets"
-    subplots = separate_by_mode == "subplots"
     if subplots or distribution or histogram:
         separator_key = (HISTOGRAM_SEPARATE_BY_KEY if histogram else
                          FD_SEPARATE_BY_KEY if distribution else PHASOR_SEPARATE_BY_KEY)
@@ -419,9 +421,9 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
     if point_based:
         with cols[at["picker"]]:
             if merged_point_encoding:
-                mode_key = FD_POINT_MODE_KEY if distribution else POINT_MODE_KEY
-                last_mode_key = _FD_LAST_POINT_MODE_KEY if distribution else _LAST_POINT_MODE_KEY
-                modes = FD_POINT_MODES if distribution else POINT_MODES
+                mode_key = FD_POINT_MODE_KEY if two_modes else POINT_MODE_KEY
+                last_mode_key = _FD_LAST_POINT_MODE_KEY if two_modes else _LAST_POINT_MODE_KEY
+                modes = FD_POINT_MODES if two_modes else POINT_MODES
                 _initialize_point_mode(mode_key, last_mode_key, modes)
                 # Read the mode before Color by so its label changes in this run.
                 with st.container(key="vis_encoding_point_selector", gap="xxsmall"):
@@ -433,7 +435,7 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
                         help=("**Opacity** varies point transparency across ordered "
                              "categories. **Shape** changes the marker for each category. "
                              "The selected column follows the active mode; clear it to "
-                             "turn point encoding off." if distribution else
+                             "turn point encoding off." if two_modes else
                              "**Opacity** varies point transparency across ordered "
                              "categories. "
                              "**Subcolor** gives each value one color across all "
@@ -469,10 +471,7 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
                  "Groups compared along the x axis. These groups set the color too, "
                  "unless Point encoding is set to Subcolor — then that column sets the "
                  "color and these only set the x positions."
-                 if merged_point_encoding else
-                 "Groups that share a color. Statistical models are calculated "
-                 "within each color group after any Collapse by aggregation."
-                 if collapse_available else "Groups that share a color."),
+                 if subcolor_available else "Groups that share a color."),
         )
 
     # Subcolor requires an active grouping, including after this run's multiselect change.
@@ -483,13 +482,12 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
     # eligible: each survives collapse when constant within the replicate group.
     if "collapse" in at:
         available_for_collapse = [cat for cat in available_for_color if cat not in color_by]
-        if distribution or subcolor_available:
-            # Filtering to one replicate must not silently revert the view to cells.
-            selected_collapse = st.session_state.get(COLLAPSE_BY_KEY)
-            if (selected_collapse in present_categories and selected_collapse != separate_by
-                    and selected_collapse not in color_by
-                    and selected_collapse not in available_for_collapse):
-                available_for_collapse.append(selected_collapse)
+        # Filtering to one replicate must not silently drop the replicate points.
+        selected_collapse = st.session_state.get(COLLAPSE_BY_KEY)
+        if (selected_collapse in present_categories and selected_collapse != separate_by
+                and selected_collapse not in color_by
+                and selected_collapse not in available_for_collapse):
+            available_for_collapse.append(selected_collapse)
         with cols[at["collapse"]]:
             collapse_by = _pruned_selectbox(
                 "Collapse by", available_for_collapse, COLLAPSE_BY_KEY,
@@ -498,6 +496,11 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
                      "Marginal distributions, 2D GMM, Pearson r, and regression use "
                      "these replicate points. Log transforms apply after averaging."
                      if distribution else
+                     "Draw one larger, white-ringed point per value of this column within "
+                     "each color group, at the MEAN g and s of its cells, over the cells. "
+                     "Each cell counts equally, so it is not the phasor of the pooled "
+                     "photons. The cells stay as they are."
+                     if subplots else
                      "One point per value of this column, inside each x group, holding "
                      "the MEAN of the cells it covers -- so the box, the mean line and "
                      "every statistic describe replicates (dishes, patients, images) "
@@ -505,7 +508,7 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
                      "trace one replicate across every group. The SuperPlot overlay "
                      "can show the original observations behind these replicate means "
                      "and add mean ± SEM bars without changing the statistical unit."
-                     if merged_point_encoding else
+                     if subcolor_available else
                      "One point per value of this column within each color group, "
                      "holding the MEAN X and Y of cells with both measurements. "
                      "Marginal distributions, 2D GMM, Pearson r, and regression "

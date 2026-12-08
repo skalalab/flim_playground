@@ -285,6 +285,7 @@ def _export_script_button(method, uploaded_file, categorical_cols, color_by, opa
             "phasor_harmonic": extra_params.get("phasor_harmonic"),
             "phasor_f": extra_params.get("phasor_f"),
             "phasor_category": extra_params.get("phasor_category"),
+            "collapse_by": extra_params.get("collapse_by"),
         }
     elif method == "Dimension Reduction":
         mp = {
@@ -496,8 +497,9 @@ with col2:
         separate_by_available = method in ["Feature Comparison", "Feature Histogram", "Dimension Reduction", "Phasor Plot", "2D Feature Distribution"]
         # Feature Comparison preserves group identity on the x axis when subcolor is used.
         subcolor_available = method in ["Feature Comparison"]
-        # Collapse averages replicate measurements within each color group.
-        collapse_available = method in ["Feature Comparison", "2D Feature Distribution"]
+        # Collapse averages replicate measurements within each color group; Phasor
+        # draws those means over its cells instead of replacing them.
+        collapse_available = method in ["Feature Comparison", "2D Feature Distribution", "Phasor Plot"]
         fig = None
         # check if the df is empty after filtering
         if not filtered_df.empty:
@@ -624,7 +626,7 @@ with col2:
                                 color_by=color_by, shape_by=shape_by, opacity_by=opacity_by,
                                 colormap=st.session_state.plot_colormap, f=f,
                                 harmonic=selected_harmonic, row_id_label=row_id_label,
-                                separate_by=separate_by)
+                                separate_by=separate_by, collapse_by=collapse_by)
                     else:
                         st.write("Your data does not contain the required features for phasor plot.")
 
@@ -854,6 +856,7 @@ with col2:
                             _extra["phasor_harmonic"] = selected_harmonic
                             _extra["phasor_f"] = f
                             _extra["phasor_category"] = phasor_category
+                            _extra["collapse_by"] = collapse_by
                     elif method == "Dimension Reduction":
                         _extra["selected_features"] = selected_features
                         _extra["dr_method"] = dr_method

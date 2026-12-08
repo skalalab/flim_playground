@@ -1,4 +1,4 @@
-"""FD owns its category view and two-mode decoration independently of FC and PP."""
+"""FD owns its category view independently of FC and PP, and shares its two-mode decoration with PP."""
 
 import pytest
 from streamlit.proto.Block_pb2 import Block as BlockProto
@@ -111,11 +111,15 @@ def test_legacy_opacity_migrates_once_and_clearing_the_picker_stays_cleared():
     at.button_group(key=MODE_KEY).set_value("opacity")
     run(at)
     assert at.session_state.result[1:3] == (None, None)
-    for method in ["PP", "DR"]:
-        at.selectbox(key="method").set_value(method)
-        run(at)
-        assert at.selectbox(key=vw.OPACITY_BY_KEY).value == "dish"
-        assert at.selectbox(key=vw.PICKER_COL_KEY).value is None
+    at.selectbox(key="method").set_value("PP")
+    run(at)
+    assert at.button_group(key=MODE_KEY).value == "opacity"
+    assert vw.OPACITY_BY_KEY not in {box.key for box in at.selectbox}
+    assert at.session_state.result[1:3] == (None, None)
+    at.selectbox(key="method").set_value("DR")
+    run(at)
+    assert at.selectbox(key=vw.OPACITY_BY_KEY).value == "dish"
+    assert at.selectbox(key=vw.PICKER_COL_KEY).value is None
     at.selectbox(key="method").set_value("FD")
     run(at)
     assert at.button_group(key=MODE_KEY).value == "opacity"

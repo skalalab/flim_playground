@@ -23,7 +23,7 @@ def app():
     categories = list(data.columns) if not st.session_state.get("noncategorical") else ["treatment", "dish"]
     result = visual_encoding_channels_widget(data, categories,
         point_based=method != "Histogram", separate_by_available=method != "Histogram",
-        subcolor_available=method == "FC",
+        subcolor_available=method == "FC", collapse_available=method in {"Phasor", "FC"},
         separate_by_mode={"Phasor": "subplots", "DR": "facets"}.get(method, "sections"))
     st.session_state.result = result
 
@@ -47,7 +47,19 @@ def test_scalar_picker_excludes_separator_from_color_only():
                 "vis_encoding_picker_col": "day", "vis_encoding_opacity_by": "day"})
     assert at.selectbox(key=KEY).value == "day"
     assert "day" not in at.multiselect(key="vis_encoding_color_by").options
-    assert at.session_state.result[:4] == (["treatment"], "day", "day", "day")
+    assert at.session_state.result[:4] == (["treatment"], None, "day", "day")
+
+
+def test_phasor_merges_opacity_and_shape_and_offers_collapse():
+    at = new(**{KEY: "day", "vis_encoding_color_by": ["treatment"],
+                "vis_encoding_picker_col": "dish", "vis_encoding_collapse_by": "dish"})
+    assert at.button_group(key="vis_encoding_fd_point_mode").options == ["Opacity", "Shape"]
+    assert "Opacity by" not in {box.label for box in at.selectbox}
+    at.button_group(key="vis_encoding_fd_point_mode").set_value("opacity")
+    run(at)
+    # color, opacity, shape, separate, subcolor, collapse
+    assert at.session_state.result == (["treatment"], "dish", None, "day", None, "dish")
+    assert "day" not in at.selectbox(key="vis_encoding_collapse_by").options
 
 
 def test_separator_survives_review_filter_and_other_methods():
