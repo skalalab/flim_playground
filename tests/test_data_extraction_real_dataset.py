@@ -218,15 +218,13 @@ def test_real_tcell_extraction_from_configuration_through_export(
     no_errors(app)
     _refresh_after_rerun(app)
     no_errors(app)
-    if has_fit:
-        app.selectbox(key="fitting_mode_update").set_value("Local")
     run(app, "save_calibrated_metadata")
     no_errors(app)
     metadata = pd.read_csv(metadata_path)
     assert np.isfinite(metadata[f"{_CHANNEL}_shift"]).all()
     if has_fit:
         assert metadata["fitting_algo"].eq("WLS").all()
-        assert metadata["fitting_mode"].eq("Local").all()
+        assert "fitting_mode" not in metadata
         assert metadata[f"{_CHANNEL}_num_components"].eq(2).all()
 
     _button(app, "Start extraction").click()

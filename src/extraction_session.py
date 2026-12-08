@@ -75,7 +75,7 @@ class ExtractionSession:
         """Write settings into the existing row interface used by extraction."""
         for key in ("duration", "time_bins", "laser_rate", "fit_free_calibration_method",
                     "fluorescence_lifetime_standard_lifetime", "fit_free_background",
-                    "fitting_algo", "fitting_mode", "fix_shift"):
+                    "fitting_algo", "fix_shift"):
             if key in self.settings:
                 self.metadata_df[key] = self.settings[key]
         self.metadata_df["derived_features"] = json.dumps(self.settings.get("derived_features", []))
@@ -162,16 +162,6 @@ class ExtractionSession:
         self.choosing_shift = False
         self.invalidate_results()
         return self.save_metadata()
-
-    def change_mode(self, mode):
-        if mode not in ("Hybrid", "Local"):
-            return f"Unsupported fitting mode: {mode}"
-        if mode == self.settings.get("fitting_mode"):
-            return self.metadata_error
-        self.settings["fitting_mode"] = mode
-        self.invalidate_results()
-        # Recalibration edits become durable only on confirmation.
-        return self.save_metadata() if self.calibration_confirmed else ""
 
     def before_extraction(self):
         if not self.calibration_confirmed:

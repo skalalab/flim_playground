@@ -1,6 +1,6 @@
-"""A numpy float32 duration remains compatible with parallel fitting.
-SDT repetition times can arrive as float32; lmfit parameter bounds must serialize
-to JSON for transfer to workers.
+"""A numpy float32 duration fits like the same value as a float.
+SDT repetition times can arrive as float32; the solver compiles once per input type and
+its starts are computed from the duration, so fit_curves hands it a float.
 """
 import sys
 from pathlib import Path
@@ -8,8 +8,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import src.fit as fitmod
-from src.fit import _init_params, fit_curves
+from src.fit import fit_curves
 
 
 def _synth_decays(n_curves, time_bins=256, duration=12.5, seed=0):
@@ -26,32 +25,15 @@ def _delta_irf(n_bins):
     return irf
 
 
-def test_init_params_float32_duration_is_json_serializable():
-    """A float32 duration produces JSON-serializable parameter bounds."""
-    dur32 = np.float32(0.05) / np.float32(4.0955) * 1e9  # float32, as from an SDT header
+def test_float32_duration_gives_the_fits_of_the_same_float():
+    dur32 = np.float32(0.05) / np.float32(4.0955) * np.float32(1e9)  # float32, as from an SDT header
     assert isinstance(dur32, np.float32)
-    params, _arrays, _fixed = _init_params(dur32, 256, 2, 12, False, None, None, None)
-    params.dumps()  # Parameter serialization must succeed.
-    assert type(params["t1"].max) is float
-
-
-def test_parallel_path_not_disabled_by_float32_duration(capsys):
-    """fit_curves with a float32 duration must stay on the parallel path."""
-    dur32 = np.float32(12.5)
     time_bins = 256
-    decays = _synth_decays(12, time_bins, float(dur32))  # >= _MIN_CURVES_FOR_PARALLEL
+    decays = _synth_decays(12, time_bins, float(dur32))
     irf = _delta_irf(time_bins)
-
-    orig = fitmod._MIN_CURVES_FOR_PARALLEL
-    fitmod._MIN_CURVES_FOR_PARALLEL = 1  # force the parallel path
-    try:
-        results = fit_curves(dur32, time_bins, decays, irf,
-                             num_components=2, fitting_algo="WLS", fitting_mode="Local")
-    finally:
-        fitmod._MIN_CURVES_FOR_PARALLEL = orig
-
-    out = capsys.readouterr().out
-    assert "Parallel fitting unavailable" not in out, (
-        f"parallel fitting fell back to sequential:\n{out}"
-    )
-    assert np.isfinite(results["t1"]).any()
+    for num_components in (2, 3):
+        from_float32 = fit_curves(dur32, time_bins, decays, irf, num_components=num_components, fitting_algo="WLS")
+        from_float = fit_curves(float(dur32), time_bins, decays, irf, num_components=num_components, fitting_algo="WLS")
+        assert np.isfinite(from_float32["t1"]).all()
+        for name in from_float:
+            np.testing.assert_array_equal(from_float32[name], from_float[name])

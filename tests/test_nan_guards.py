@@ -169,7 +169,7 @@ def test_fit_curves_all_zero_irf_returns_nan():
     decay = np.linspace(100.0, 1.0, time_bins)
     results = fit_curves(
         duration, time_bins, [decay, decay], np.zeros(time_bins),
-        num_components=1, fitting_algo="MLE", fitting_mode="Local",
+        num_components=1, fitting_algo="MLE",
         start=0, end=time_bins,
     )
     assert np.all(np.isnan(results["t1"]))

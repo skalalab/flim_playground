@@ -2,13 +2,13 @@
 
 The model and both costs are fit_helper's: a sum of exponentials plus an offset, circularly
 convolved with the shifted IRF, scored by the Poisson likelihood or the WLS chi-square inside
-the time gate, within fit.py's parameter bounds. Each curve is fitted from 15 starts and the
+the time gate, within the parameter bounds set in fit_pixel. Each curve is fitted from 15 starts and the
 lowest cost is kept: one start from a fit of the FOV's summed decay, 14 fixed random ones.
 
 A result row is amp1, t1, amp2, t2, ..., offset (lifetimes in ns), then the cost, the number
 of evaluations, the status, the photon count and the peak. The cost is the Poisson deviance
 (MLE) or the chi-square (WLS). Status: 0 skipped (no photons), 1 converged, 2 stalled, 3 out
-of evaluations.
+of evaluations. A curve holding a missing value is NaN throughout.
 """
 import functools
 import math
@@ -27,7 +27,7 @@ from src.fit_helper import forward_pass, irf_fwhm_bins, irf_shift, upsample_irf
 F_FLOOR = 1e-12  # the floor fit_helper.nll_poisson puts under the model before taking the log
 OUT_EXTRA = 5    # cost, evaluations, status, photons, peak
 TAU_STEP = 3.0   # the most one step may multiply or divide a lifetime by
-CELL = {"tol": 1e-10, "max_evals": 1000}  # as tight as the Nelder-Mead it replaces
+CELL = {"tol": 1e-10, "max_evals": 1000}  # as tight as the Nelder-Mead it replaced
 SCAN = {"tol": 1e-10, "max_evals": 200}   # per start, at each shift step
 
 
@@ -169,11 +169,11 @@ def _cpu_fitter(nc, wls=False):
             out[P + 1] = 0.0
             out[P + 2] = 0.0
             return
-        # fit.py's bounds: amplitudes [0.001, 10*peak], tau [0.001, duration], offset [0, peak].
+        # Bounds: amplitudes [0.001, 10*peak], tau [0.001, duration], offset [0, peak].
         for j in range(nc):
             lo[2 * j] = 0.001; hi[2 * j] = 10.0 * peak
             lo[2 * j + 1] = 0.001; hi[2 * j + 1] = duration
-            if not free[2 * j + 1]:  # a fixed lifetime keeps its value, also outside these bounds, as in lmfit
+            if not free[2 * j + 1]:  # a fixed lifetime keeps its value, also outside these bounds
                 lo[2 * j + 1] = starts[0, 2 * j + 1]; hi[2 * j + 1] = starts[0, 2 * j + 1]
         lo[2 * nc] = 0.0; hi[2 * nc] = peak
         best = np.inf
@@ -269,7 +269,7 @@ def fit_cpu(data, irf, starts, duration, start=0, end=None, fixed=None,
     nc = (starts.shape[1] - 1) // 2
     free = np.ones(2 * nc + 1, dtype=np.bool_)
     for j, tau in enumerate(fixed or ()):
-        if tau:  # a fixed lifetime overrides every start, like lmfit's vary=False
+        if tau:  # a fixed lifetime overrides every start
             starts[:, 2 * j + 1] = tau
             free[2 * j + 1] = False
     h = np.asarray(irf, dtype=np.float64)
@@ -319,7 +319,7 @@ def random_starts(duration, nc, n=14):
 
 
 def global_start(data, irf, duration, nc, start=0, end=None, fixed=None, wls=False, table=None):
-    """One start row for every curve from a fit of their summed decay, Local mode's idea.
+    """One start row for every curve from a fit of their summed decay.
 
     With a fixed lifetime the table is tried with its lifetimes in every slot and the result
     keeps its slot order, because a fixed lifetime stays in its slot.

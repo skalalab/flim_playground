@@ -34,7 +34,6 @@ def test_choose_shift_widget_rejects_any_failed_shift_fit(monkeypatch):
         "channels_shift": {"ch1": "fit"},
         "fix_shift": True,
         "fitting_algo": "WLS",
-        "fitting_mode": "Local",
         "ch1": {
             "num_components": 1,
             "start": 0,
@@ -85,7 +84,6 @@ def test_choose_shift_widget_keeps_finite_shift_results(monkeypatch):
         "channels_shift": {"ch1": "fit"},
         "fix_shift": True,
         "fitting_algo": "WLS",
-        "fitting_mode": "Local",
         "ch1": {
             "num_components": 1,
             "start": 0,
@@ -95,7 +93,7 @@ def test_choose_shift_widget_keeps_finite_shift_results(monkeypatch):
     }
 
     def optimize(*args, **kwargs):
-        assert args[5] == "Hybrid", "shift fitting is independent of the Local extraction mode"
+        assert args[5] == "Decay (3/4D)", "the input type follows the algorithm: there is no fitting mode"
         return "", results
 
     monkeypatch.setattr(lifetime_widgets, "choose_shift_fit", optimize)
@@ -117,6 +115,37 @@ def test_choose_shift_widget_keeps_finite_shift_results(monkeypatch):
     assert shift_data == pytest.approx(1.0)
 
 
+def _widget_shift(monkeypatch, shifts, decay_ids, input_type, fix_shift):
+    """choose_shift_widget's answer for given per-curve shifts, with the Shift box left at its default."""
+    results = {"shift": np.array(shifts), "decay_id": decay_ids}
+    metadata_dict = {
+        "duration": 12.5, "time_bins": 4, "decay_input_type": input_type, "channels_shift": {"ch1": "fit"},
+        "fix_shift": fix_shift, "fitting_algo": "MLE",
+        "ch1": {"num_components": 1, "start": 0, "end": 4, "fixed_lifetimes": {}},
+    }
+    monkeypatch.setattr(lifetime_widgets, "choose_shift_fit", lambda *args, **kwargs: ("", results))
+    monkeypatch.setattr(lifetime_widgets, "display_shift_data_widget", lambda *args, **kwargs: None)
+    monkeypatch.setattr(lifetime_widgets.st, "number_input", lambda *args, value, **kwargs: value)
+    error_msg, shift_data = lifetime_widgets.choose_shift_widget(pd.DataFrame({"image_name": ["fov1", "fov2"]}), metadata_dict, "image_name", "ch1")
+    assert error_msg == ""
+    return shift_data
+
+
+@pytest.mark.parametrize("pair, step", [((1.2, 1.4), 13), ((-1.2, -1.4), -13), ((4.1, 4.3), 42), ((0.7, 0.7), 7), ((2.6, 2.7), 26)])
+def test_a_median_of_shift_steps_is_applied_as_the_step_it_is(monkeypatch, pair, step):
+    """Shifts are 0.1-bin steps and irf_shift applies int(shift * 10). In floating point the median of
+    1.2 and 1.4 is 1.2999999999999998, which would be applied as step 12. A median between two
+    neighbouring steps (2.6 and 2.7) still goes to the one nearer zero.
+    """
+    shift = _widget_shift(monkeypatch, pair, ["fov1", "fov2"], "Decay (3/4D)", fix_shift=True)
+    assert int(shift * 10) == step
+
+
+def test_each_files_median_of_shift_steps_is_applied_as_the_step_it_is(monkeypatch):
+    shifts = _widget_shift(monkeypatch, [1.2, 1.4, 4.1, 4.3], ["fov1_0", "fov1_1", "fov2_0", "fov2_1"], "Decay (2D)", fix_shift=False)
+    assert [int(shift * 10) for shift in shifts] == [13, 42]
+
+
 def test_choose_shift_widget_rejects_empty_shift_results(monkeypatch):
     results = {"shift": np.array([]), "decay_id": []}
     metadata_df = pd.DataFrame({"image_name": ["fov1"]})
@@ -127,7 +156,6 @@ def test_choose_shift_widget_rejects_empty_shift_results(monkeypatch):
         "channels_shift": {"ch1": "fit"},
         "fix_shift": True,
         "fitting_algo": "WLS",
-        "fitting_mode": "Local",
         "ch1": {
             "num_components": 1,
             "start": 0,
@@ -168,7 +196,6 @@ def test_choose_shift_widget_rejects_fov_without_matching_decay(monkeypatch):
         "channels_shift": {"ch1": "fit"},
         "fix_shift": False,
         "fitting_algo": "WLS",
-        "fitting_mode": "Local",
         "ch1": {
             "num_components": 1,
             "start": 0,

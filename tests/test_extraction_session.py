@@ -15,7 +15,7 @@ def prepared(tmp_path):
         "channel_names": ["NADH", "FAD"],
         "channels_shift": {"NADH": "fit", "FAD": "fit free"},
         "fov_name_col": "image_name", "unique_cell_id_col": "cell_id",
-        "fitting_algo": "WLS", "fitting_mode": "Hybrid", "fix_shift": True,
+        "fitting_algo": "WLS", "fix_shift": True,
         "derived_features": [{"name": "ratio", "expression": "A / B", "operands": ["a", "b"]}],
         "NADH": {"input_type": "Decay (2D)", "imaging_modality": "FLIM",
                  "selected_feature_extractors": ["Lifetime fit"],
@@ -34,7 +34,7 @@ def test_preparation_automatically_saves_one_record(prepared):
     assert not prepared.can_extract
     rows = pd.read_csv(prepared.metadata_path)
     assert rows["image_name"].tolist() == ["fov1", "fov2"]
-    assert rows["fitting_mode"].eq("Hybrid").all()
+    assert rows["fitting_algo"].eq("WLS").all()
     assert rows["NADH_fixed_t1"].eq(0.4).all()
 
 
@@ -69,23 +69,6 @@ def test_invalid_channel_shift_cannot_confirm_or_save(prepared, shift):
     assert "NADH_shift" not in prepared.metadata_df
 
 
-def test_mode_changes_preserve_shifts_and_defaults_and_save_same_record(prepared):
-    prepared.confirm_calibration({"NADH": 1.0, "FAD": 2.0})
-    prepared.features = pd.DataFrame({"feature": [1.0]})
-    assert prepared.change_mode("Local") == ""
-    assert prepared.can_extract
-    assert prepared.features is None
-    assert prepared.settings["fitting_mode"] == "Local"
-    assert prepared.settings["NADH"]["start"] == 1
-    saved = pd.read_csv(prepared.metadata_path)
-    assert saved["fitting_mode"].eq("Local").all()
-    assert saved["NADH_shift"].eq(1.0).all()
-    prepared.begin_recalibration()
-    assert prepared.settings["fitting_mode"] == "Local"
-    prepared.confirm_calibration({"NADH": 3.0, "FAD": 4.0})
-    assert pd.read_csv(prepared.metadata_path)["fitting_mode"].eq("Local").all()
-
-
 @pytest.mark.parametrize("failure_stage", ["write", "replace"])
 def test_failed_metadata_save_preserves_file_and_edits_and_blocks_extraction(prepared, monkeypatch, failure_stage):
     import src.extraction_session as session_module
@@ -101,15 +84,15 @@ def test_failed_metadata_save_preserves_file_and_edits_and_blocks_extraction(pre
             patch.setattr(pd.DataFrame, "to_csv", fail)
         else:
             patch.setattr(session_module.os, "replace", fail)
-        error = prepared.change_mode("Local")
+        prepared.settings["NADH"]["start"] = 2  # an edit made after calibration, saved when extraction starts
+        error = prepared.before_extraction()
         assert "locked metadata" in error
         assert not prepared.can_extract
-        assert prepared.before_extraction()
-        assert prepared.settings["fitting_mode"] == "Local"
+        assert prepared.settings["NADH"]["start"] == 2
         assert prepared.metadata_path.read_bytes() == before
     assert prepared.save_metadata() == ""
     assert prepared.can_extract
-    assert pd.read_csv(prepared.metadata_path)["fitting_mode"].eq("Local").all()
+    assert pd.read_csv(prepared.metadata_path)["NADH_start"].eq(2).all()
     assert list(prepared.metadata_path.parent.iterdir()) == [prepared.metadata_path]
 
 
@@ -122,7 +105,6 @@ def test_before_extraction_saves_final_edits_and_leaves_prior_feature_export_alo
     prepared.settings["NADH"]["start"] = 2
     assert prepared.before_extraction() == ""
     assert pd.read_csv(prepared.metadata_path)["NADH_start"].eq(2).all()
-    prepared.change_mode("Local")
     prepared.begin_recalibration()
     assert feature_path.read_bytes() == exported
     assert prepared.before_extraction()

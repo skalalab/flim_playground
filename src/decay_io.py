@@ -108,7 +108,7 @@ def read_decay_metadata(filename):
             tac_g = sdt.measure_info[0].tac_g
             if not tac_g or tac_g == 0:
                 return f"Error: Invalid TAC gain (tac_g={tac_g}) in {filename}", None
-            # Convert SDT float32 fields to a native float for lmfit JSON serialization.
+            # Convert SDT float32 fields to a native float.
             laser_rep_time = float(tac_r / tac_g * 1e9)
         except Exception:
             return _msg_no_laser_rep(filename), None

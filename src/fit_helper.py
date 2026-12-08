@@ -91,6 +91,7 @@ def reduced_chi_square(fitted, data, start, end, num_free_params):
     return chiq
 
 def objective(params, data, irf, time_axis, start=0, end=-1, fitting_algo="MLE", irf_upsampled=None):
+    # The reference cost: the solver in fit_numba computes the same one, and its tests compare against this.
     if 'shift' in params:
         shift = params['shift']
         irf = irf_shift(irf, shift, irf_upsampled=irf_upsampled)

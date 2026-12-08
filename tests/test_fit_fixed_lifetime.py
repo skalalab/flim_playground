@@ -56,7 +56,7 @@ class TestAllFree:
         decay = _synth_decay(TIME_AXIS, [5000], [0.5])
         results = fit_curves(
             DURATION, TIME_BINS, [decay], IRF,
-            num_components=1, fitting_algo="WLS", fitting_mode="Local",
+            num_components=1, fitting_algo="WLS",
             fixed_lifetimes=None,
         )
         assert results["t1"][0] == pytest.approx(0.5, rel=0.15), (
@@ -67,7 +67,7 @@ class TestAllFree:
         decay = _synth_decay(TIME_AXIS, [8000, 3000], [0.4, 2.5])
         results = fit_curves(
             DURATION, TIME_BINS, [decay], IRF,
-            num_components=2, fitting_algo="WLS", fitting_mode="Local",
+            num_components=2, fitting_algo="WLS",
             fixed_lifetimes=None,
         )
         # Sorted: t1 < t2
@@ -82,7 +82,7 @@ class TestFixedT1:
         decay = _synth_decay(TIME_AXIS, [8000, 3000], [0.4, 2.5])
         results = fit_curves(
             DURATION, TIME_BINS, [decay], IRF,
-            num_components=2, fitting_algo="WLS", fitting_mode="Local",
+            num_components=2, fitting_algo="WLS",
             fixed_lifetimes={"t1": FIXED_T1},
         )
         assert results["t1"][0] == pytest.approx(FIXED_T1, abs=1e-9), (
@@ -94,7 +94,7 @@ class TestFixedT1:
         decay = _synth_decay(TIME_AXIS, [8000, 3000], [0.4, 2.5])
         results = fit_curves(
             DURATION, TIME_BINS, [decay], IRF,
-            num_components=2, fitting_algo="WLS", fitting_mode="Local",
+            num_components=2, fitting_algo="WLS",
             fixed_lifetimes={"t1": FIXED_T1},
         )
         # τ2 should converge toward 2.5 ns (not be stuck at any fixed value)
@@ -111,7 +111,7 @@ class TestFixedT2:
         decay = _synth_decay(TIME_AXIS, [8000, 3000], [0.4, 2.5])
         results = fit_curves(
             DURATION, TIME_BINS, [decay], IRF,
-            num_components=2, fitting_algo="WLS", fitting_mode="Local",
+            num_components=2, fitting_algo="WLS",
             fixed_lifetimes={"t2": FIXED_T2},
         )
         assert results["t2"][0] == pytest.approx(FIXED_T2, abs=1e-9), (
@@ -123,7 +123,7 @@ class TestFixedT2:
         decay = _synth_decay(TIME_AXIS, [8000, 3000], [0.4, 2.5])
         results = fit_curves(
             DURATION, TIME_BINS, [decay], IRF,
-            num_components=2, fitting_algo="WLS", fitting_mode="Local",
+            num_components=2, fitting_algo="WLS",
             fixed_lifetimes={"t2": FIXED_T2},
         )
         assert results["t1"][0] == pytest.approx(0.4, rel=0.20), (
@@ -138,11 +138,11 @@ class TestZeroOrNoneIsIgnored:
         decay = _synth_decay(TIME_AXIS, [8000, 3000], [0.4, 2.5])
         results_free = fit_curves(
             DURATION, TIME_BINS, [decay], IRF,
-            num_components=2, fitting_algo="WLS", fitting_mode="Local",
+            num_components=2, fitting_algo="WLS",
         )
         results_zero = fit_curves(
             DURATION, TIME_BINS, [decay], IRF,
-            num_components=2, fitting_algo="WLS", fitting_mode="Local",
+            num_components=2, fitting_algo="WLS",
             fixed_lifetimes={"t1": 0.0, "t2": 0.0},
         )
         assert results_zero["t1"][0] == pytest.approx(results_free["t1"][0], rel=1e-6)
@@ -152,11 +152,11 @@ class TestZeroOrNoneIsIgnored:
         decay = _synth_decay(TIME_AXIS, [8000, 3000], [0.4, 2.5])
         results_free = fit_curves(
             DURATION, TIME_BINS, [decay], IRF,
-            num_components=2, fitting_algo="WLS", fitting_mode="Local",
+            num_components=2, fitting_algo="WLS",
         )
         results_none = fit_curves(
             DURATION, TIME_BINS, [decay], IRF,
-            num_components=2, fitting_algo="WLS", fitting_mode="Local",
+            num_components=2, fitting_algo="WLS",
             fixed_lifetimes={"t1": None, "t2": None},
         )
         assert results_none["t1"][0] == pytest.approx(results_free["t1"][0], rel=1e-6)
@@ -177,7 +177,7 @@ class TestMultipleCurves:
         ]
         results = fit_curves(
             DURATION, TIME_BINS, decays, IRF,
-            num_components=2, fitting_algo="WLS", fitting_mode="Local",
+            num_components=2, fitting_algo="WLS",
             fixed_lifetimes={"t1": FIXED_T1},
         )
         for i, t1_val in enumerate(results["t1"]):

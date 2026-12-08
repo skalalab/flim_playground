@@ -644,11 +644,10 @@ def extract_lifetime_features(metadata, channel_name, input_type, fit, fit_free,
         if "prefitted" not in input_type:
             try:
                 fitting_algo = metadata["fitting_algo"]
-                fitting_mode = metadata["fitting_mode"]
                 start = metadata[f"{channel_name}_start"]
                 end = metadata[f"{channel_name}_end"]
             except Exception as e:
-                return f"Error: Fitting algorithm or mode or start or end not found for {channel_name}: {e}", pd.DataFrame()
+                return f"Error: Fitting algorithm or start or end not found for {channel_name}: {e}", pd.DataFrame()
             need_to_fit = True
         else: # prefitted
             error_msg, single_cell_fit_features_fov = extract_spcimage_fit_results(metadata, channel_name, num_components, fov_col_name)
@@ -663,7 +662,7 @@ def extract_lifetime_features(metadata, channel_name, input_type, fit, fit_free,
 
     channel_progress_callback = create_progress_callback(channel_progress)
     if need_to_fit:
-        results = fit_curves(duration, time_bins, list(decay_curves.values()), shifted_irf, num_components, fitting_algo, fitting_mode, start=start, end=end, fixed_lifetimes=fixed_lifetimes, _progress_callback=channel_progress_callback)
+        results = fit_curves(duration, time_bins, list(decay_curves.values()), shifted_irf, num_components, fitting_algo, start=start, end=end, fixed_lifetimes=fixed_lifetimes, _progress_callback=channel_progress_callback)
         period = duration / time_bins
         time_axis = np.linspace(0, (time_bins - 1) * period, time_bins, dtype=np.float64)
         warning_msg, single_cell_fit_features_fov = extract_fit_results(channel_name, decay_curves, results, num_components, shifted_irf, time_axis, start, end, fixed_lifetimes)

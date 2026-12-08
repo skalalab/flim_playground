@@ -60,7 +60,7 @@ def workflow(tmp_path, monkeypatch):
     monkeypatch.setattr(lifetime_widgets, "choose_shift_widget", lambda *a, **kw: ("", state["shift"]))
 
     def extract(rows, settings):
-        state["calls"].append((rows.copy(), settings["fitting_mode"]))
+        state["calls"].append((rows.copy(), settings["fitting_algo"]))
         return pd.DataFrame({"image_name": ["fov1"], "feature": [42.0]},
                             index=pd.Index(["fov1_1"], name="cell_id")), {}
 
@@ -80,7 +80,8 @@ def prepare_and_calibrate(app):
     button(app, CONFIRM).click().run(timeout=30)
     run(app)
     assert not app.error, [e.value for e in app.error]
-    assert app.selectbox(key="fitting_mode_update").value == "Local"
+    assert not button(app, "Start extraction").disabled
+    assert not app.get("selectbox") or all(s.key != "fitting_mode_update" for s in app.selectbox)
 
 
 def test_two_steps_source_folders_only_and_no_manual_metadata_export(workflow, monkeypatch):
@@ -102,35 +103,28 @@ def test_two_steps_source_folders_only_and_no_manual_metadata_export(workflow, m
     assert len(list(folder.glob("fov_metadata_*.csv"))) == 1
 
 
-def test_mode_edit_and_recalibration_save_same_csv_and_wait_for_start(workflow):
+def test_recalibration_saves_same_csv_and_waits_for_start(workflow):
     app, folder, state, _ = workflow
     prepare_and_calibrate(app)
     path = next(folder.glob("fov_metadata_*.csv"))
-    assert pd.read_csv(path)["NADH_shift"].eq(1).all()
+    saved = pd.read_csv(path)
+    assert saved["NADH_shift"].eq(1).all()
+    assert "fitting_mode" not in saved
     button(app, "Start extraction").click().run(timeout=30)
     run(app)
     assert len(state["calls"]) == 1
     exported = next(folder.glob("single_cell_features_*.csv"))
     original_features = exported.read_bytes()
-    app.selectbox(key="fitting_mode_update").set_value("Hybrid").run(timeout=30)
-    assert not app.exception
-    assert len(state["calls"]) == 1
-    assert app.session_state["prepared_extraction"].features is None
-    saved = pd.read_csv(path)
-    assert saved["NADH_shift"].eq(1).all()
-    assert saved["fitting_mode"].eq("Hybrid").all()
-    run(app)
-    assert app.selectbox(key="fitting_mode_update").value == "Hybrid"
     button(app, "Go back and find shift").click().run(timeout=30)
     run(app)
     assert not any(b.label == "Start extraction" for b in app.button)
+    assert app.session_state["prepared_extraction"].features is None
     assert path.read_bytes() == saved.to_csv(index=False).encode()
     state["shift"] = 2.5
     app.number_input(key="NADH_start").set_value(2).run(timeout=30)
     app.selectbox(key="fitting_metric").set_value("WLS").run(timeout=30)
     button(app, CONFIRM).click().run(timeout=30)
     run(app)
-    assert app.selectbox(key="fitting_mode_update").value == "Hybrid"
     saved = pd.read_csv(path)
     assert saved["NADH_shift"].eq(2.5).all()
     assert saved["NADH_start"].eq(2).all()
@@ -144,35 +138,9 @@ def test_mode_edit_and_recalibration_save_same_csv_and_wait_for_start(workflow):
     assert app.selectbox(key="fitting_metric").value == "WLS"
 
 
-def test_failed_mode_save_blocks_extraction_until_retry(workflow, monkeypatch):
-    from src import extraction_session
+def test_step_switch_keeps_the_prepared_session_and_exports_without_repeating_extraction(workflow):
     app, folder, state, _ = workflow
     prepare_and_calibrate(app)
-    path = next(folder.glob("fov_metadata_*.csv"))
-    before = path.read_bytes()
-
-    def fail(*args):
-        raise PermissionError("locked file")
-
-    with monkeypatch.context() as patch:
-        patch.setattr(extraction_session.os, "replace", fail)
-        app.selectbox(key="fitting_mode_update").set_value("Hybrid").run(timeout=30)
-        assert not app.exception
-        assert any("locked file" in e.value for e in app.error)
-        assert button(app, "Start extraction").disabled
-        assert path.read_bytes() == before
-        assert not state["calls"]
-    button(app, "Retry saving metadata").click().run(timeout=30)
-    run(app)
-    assert not button(app, "Start extraction").disabled
-    assert pd.read_csv(path)["fitting_mode"].eq("Hybrid").all()
-    assert not state["calls"]
-
-
-def test_step_switch_keeps_prepared_mode_and_exports_without_repeating_extraction(workflow):
-    app, folder, state, _ = workflow
-    prepare_and_calibrate(app)
-    app.selectbox(key="fitting_mode_update").set_value("Hybrid").run(timeout=30)
     button(app, "Start extraction").click().run(timeout=30)
     prepared = app.session_state["prepared_extraction"]
     app.radio[0].set_value("**Categorical** (e.g. treatment, day)").run(timeout=30)
@@ -180,7 +148,7 @@ def test_step_switch_keeps_prepared_mode_and_exports_without_repeating_extractio
     app.radio[0].set_value("**Numerical** (e.g. lifetime, morphology)").run(timeout=30)
     assert not app.exception
     assert app.session_state["prepared_extraction"] is prepared
-    assert app.selectbox(key="fitting_mode_update").value == "Hybrid"
+    assert prepared.metadata_df["NADH_shift"].eq(1).all()
     assert len(state["calls"]) == 1
     assert len(list(folder.glob("single_cell_features_*.csv"))) == 1
 
@@ -225,6 +193,8 @@ def test_each_automatic_metadata_save_failure_preserves_edits_and_blocks_run(wor
     assert len(list(folder.glob("fov_metadata_*.csv"))) == 1
     assert not prepared.metadata_error
     assert not state["calls"]
+    if stage != "preparation":
+        assert not button(app, "Start extraction").disabled
 
 
 @pytest.mark.parametrize("change", ["folder", "suffix", "channel", "duration", "rescan", "profile"])

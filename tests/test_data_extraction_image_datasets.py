@@ -235,9 +235,6 @@ def test_real_image_extraction_through_configuration_and_csv_export(
         run(app, "confirm_shifts")
         _refresh_after_rerun(app)
         assert not app.error, [e.value for e in app.error]
-        if fits_raw:
-            app.selectbox(key="fitting_mode_update").set_value("Local")
-            run(app, "save_calibrated_metadata")
         metadata = pd.read_csv(metadata_path)
         assert np.isfinite(metadata[f"{_CHANNEL}_shift"]).all()
         _button(app, "Start extraction").click()
@@ -280,7 +277,7 @@ def test_real_image_extraction_through_configuration_and_csv_export(
             assert (t1 > 0).all() and (t2 >= t1).all()
             assert (t2 <= data["duration"] * 1000).all()
             assert metadata["fitting_algo"].eq("WLS").all()
-            assert metadata["fitting_mode"].eq("Local").all()
+            assert "fitting_mode" not in metadata
     if has_fit_free:
         _check_calibrated_phasors(features, metadata, data["raw_curves"], data["irf"], data["cell_ids"])
         independently_checked.update(c for c in numeric if c.startswith(f"Lifetime fit free_{_CHANNEL}:"))

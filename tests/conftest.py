@@ -93,7 +93,7 @@ def _restore_main_module():
 
     Streamlit's script runner installs the AppTest script as ``sys.modules["__main__"]``
     and never restores it. A later spawn-based ``multiprocessing.Pool`` (the lifetime
-    fitter's parallel path) re-executes ``__main__`` in every worker; when that script is
+    fitter had one until it moved to threads) re-executes ``__main__`` in every worker; when that script is
     an AppTest body the workers die at startup and ``Pool.imap`` waits forever.
     """
     yield

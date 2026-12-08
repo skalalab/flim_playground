@@ -205,6 +205,15 @@ def display_shift_data_widget(results, channel_name, choose_shift_method, time_a
             )
             st.plotly_chart(fig2, width='stretch')
 
+def _median_shift(shifts):
+    """The median of per-curve shifts, which are 0.1-bin steps.
+
+    Rounded because irf_shift applies int(shift * 10): the median of 1.2 and 1.4 is
+    1.2999999999999998 in floating point and would be applied as step 12, not 13.
+    """
+    return round(float(np.median(shifts)), 6)
+
+
 def choose_shift_widget(metadata_df, metadata_dict, fov_name_col, channel_name, log_y=True):
     error_msg = ""
     duration = metadata_dict["duration"]
@@ -221,15 +230,13 @@ def choose_shift_widget(metadata_df, metadata_dict, fov_name_col, channel_name, 
     else:
         try:
             fitting_algo = metadata_dict["fitting_algo"]
-            # Shift estimation always uses Hybrid, independently of extraction.
-            fitting_mode = "Hybrid"
             num_components = metadata_dict[channel_name]["num_components"]
             start = metadata_dict[channel_name]["start"]
             end = metadata_dict[channel_name]["end"]
         except:
-            return "Error: Fitting algorithm or mode or number of components not found for channel: " + channel_name, None
+            return "Error: Fitting algorithm or number of components not found for channel: " + channel_name, None
         fixed_lifetimes = metadata_dict[channel_name].get("fixed_lifetimes", {})
-        error_msg, results = choose_shift_fit(metadata_df, duration, time_bins, num_components, fitting_algo, fitting_mode, input_type, channel_name, start=start, end=end, fixed_lifetimes=fixed_lifetimes)
+        error_msg, results = choose_shift_fit(metadata_df, duration, time_bins, num_components, fitting_algo, input_type, channel_name, start=start, end=end, fixed_lifetimes=fixed_lifetimes)
     if error_msg != "":
         return error_msg, None
 
@@ -254,7 +261,7 @@ def choose_shift_widget(metadata_df, metadata_dict, fov_name_col, channel_name, 
         return (
             f"Error: Shift optimization failed for {channel_name} decay(s): {shown_ids}. "
             f"No shifts were saved. Verify that {channel_name} is mapped to the correct acquisition channel, "
-            "check for empty masks or low/noisy signal decay curves, then re-run shift optimization.",
+            "check the time gate and the IRF, and look for empty masks or low/noisy signal decay curves, then re-run shift optimization.",
             None,
         )
 
@@ -268,7 +275,7 @@ def choose_shift_widget(metadata_df, metadata_dict, fov_name_col, channel_name, 
     display_shift_data_widget(results, channel_name, choose_shift_method, time_axis, period, metadata_dict[channel_name].get("num_components", 0), log_y, start, end, fixed_lifetimes=fixed_lifetimes)
 
     if metadata_dict["fix_shift"]:
-        median_shift = np.median(shift_values)
+        median_shift = _median_shift(shift_values)
         shift_data = st.number_input(f"{channel_name} Shift", value=median_shift, step=0.1, help=f"The shift for {channel_name} channel. The provided default value is the median of the shifts. You can change it to a specific value.")
     else:
         if "2D" in input_type:
@@ -286,7 +293,7 @@ def choose_shift_widget(metadata_df, metadata_dict, fov_name_col, channel_name, 
                         f"in channel {channel_name}. No shifts were saved.",
                         None,
                     )
-                shift_fov = np.median(shift_values[matching_indices])
+                shift_fov = _median_shift(shift_values[matching_indices])
                 fov_shifts.append(shift_fov)
             shift_data = fov_shifts
         else:
@@ -301,7 +308,7 @@ def fit_options_widget(metadata_dict):
     # Create columns for layout
     cols_per_row = 2
 
-    # First row - metric and fitting mode
+    # First row - metric
     cols1 = st.columns(cols_per_row)
     with cols1[0]:
         fitting_algo = st.selectbox(
