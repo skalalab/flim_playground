@@ -3,7 +3,8 @@
 The model and both costs are fit_helper's: a sum of exponentials plus an offset, circularly
 convolved with the shifted IRF, scored by the Poisson likelihood or the WLS chi-square inside
 the time gate, within the parameter bounds set in fit_pixel. Each curve is fitted from 15 starts and the
-lowest cost is kept: one start from a fit of the FOV's summed decay, 14 fixed random ones.
+lowest cost is kept. The starts are random rows drawn once from a fixed seed, the same for every
+curve, so a cell's fit does not depend on the cells fitted with it.
 
 A result row is amp1, t1, amp2, t2, ..., offset (lifetimes in ns), then the cost, the number
 of evaluations, the status, the photon count and the peak. The cost is the Poisson deviance
@@ -294,20 +295,7 @@ def fit_cpu(data, irf, starts, duration, start=0, end=None, fixed=None,
     return out
 
 
-def wide_starts(nc):
-    """A broad start table for the one fit of a summed decay."""
-    grids = {1: [[0.3], [1.0], [3.0]],
-             2: [[a, b] for a in (0.15, 0.4, 1.0) for b in (1.5, 2.6, 5.0)],
-             3: [[0.1, 0.6, 3.0], [0.2, 1.0, 4.0], [0.3, 1.5, 6.0], [0.1, 0.4, 2.0]]}[nc]
-    rows = []
-    for taus in grids:
-        for lead in (0.7, 0.3):  # first component dominant, then minor
-            fr = [lead] + [(1 - lead) / max(nc - 1, 1)] * (nc - 1) if nc > 1 else [1.0]
-            rows.append([x for f, t in zip(fr, taus) for x in (f, t)] + [0.01])
-    return np.array(rows)
-
-
-def random_starts(duration, nc, n=14):
+def random_starts(duration, nc, n=15):
     """The same n start rows on every call: fractions, lifetimes from 0.01 ns to the period, offset fraction."""
     rng = np.random.default_rng(1)
     rows = []
@@ -318,41 +306,15 @@ def random_starts(duration, nc, n=14):
     return np.array(rows)
 
 
-def global_start(data, irf, duration, nc, start=0, end=None, fixed=None, wls=False, table=None):
-    """One start row for every curve from a fit of their summed decay.
-
-    With a fixed lifetime the table is tried with its lifetimes in every slot and the result
-    keeps its slot order, because a fixed lifetime stays in its slot.
-    """
-    summed = data.sum(axis=0, dtype=np.float64)[None, :]
-    P = 2 * nc + 1
-    table = wide_starts(nc) if table is None else table
-    held = any(fixed or ())
-    if held:
-        pairs = table[:, :P - 1].reshape(len(table), nc, 2)
-        table = np.vstack([np.column_stack([np.roll(pairs, k, axis=1).reshape(len(table), P - 1), table[:, P - 1]]) for k in range(nc)])
-    r = fit_cpu(summed, irf, table, duration, start, end, fixed, max_evals=300, tol=1e-9, wls=wls)[0]
-    amps, taus = r[0:P - 1:2], r[1:P - 1:2]
-    order = np.arange(nc) if held else np.argsort(taus)
-    with np.errstate(invalid="ignore", divide="ignore"):  # a FOV without photons has no start; its curves get none either
-        offset_fraction = float(np.clip(r[P - 1] * data.shape[1] * np.sum(irf) / summed.sum(), 0.001, 0.5))
-        fractions = amps[order] / amps.sum()
-    return np.array([[x for pair in zip(fractions, taus[order]) for x in pair] + [offset_fraction]])
-
-
 def fit_cells(curves, irf, duration, num_components, wls=False, fixed=None, start=0, end=None):
-    """Fit the curves of one FOV, 15 starts each. fixed: one lifetime in ns per component, None or 0 = free."""
+    """Fit the curves, 15 starts each. fixed: one lifetime in ns per component, None or 0 = free."""
     if len(curves) == 0:  # a FOV whose mask holds no cell
         return np.empty((0, 2 * num_components + 1 + OUT_EXTRA))
     data = np.ascontiguousarray(curves, dtype=np.float64)
     out = np.full((len(data), 2 * num_components + 1 + OUT_EXTRA), np.nan)
-    good = np.isfinite(data).all(axis=1)  # a curve with a missing value gets no fit and stays out of the summed start
+    good = np.isfinite(data).all(axis=1)  # a curve with a missing value gets no fit
     if good.any():
-        table = wide_starts(num_components)
-        scaled = table.copy()
-        scaled[:, 1:-1:2] *= duration / 12.5  # the table's lifetimes were written for a 12.5 ns period
-        first = global_start(data[good], irf, duration, num_components, start, end, fixed, wls, table=np.vstack([table, scaled]))
-        out[good] = fit_cpu(data[good], irf, np.vstack([first, random_starts(duration, num_components)]), duration, start, end, fixed,
+        out[good] = fit_cpu(data[good], irf, random_starts(duration, num_components), duration, start, end, fixed,
                             wls=wls, tau_step=TAU_STEP, **CELL)
     return out
 
@@ -376,14 +338,12 @@ def scan_shift(curves, irf, duration, guess, halfwidth, num_components, wls=Fals
     out_steps, out_rows = np.full(len(data), np.nan), np.full((len(data), P + OUT_EXTRA), np.nan)
     good = np.flatnonzero(np.isfinite(data).all(axis=1))
     sample = data[good]
-    up, extra = upsample_irf(irf), random_starts(duration, num_components)
+    up, starts = upsample_irf(irf), random_starts(duration, num_components)
 
     def fit(steps, done, share):
         cost, rows = np.empty((len(steps), len(sample))), np.empty((len(steps), len(sample), P + OUT_EXTRA))
         for k, step in enumerate(steps):
-            sirf = irf_shift(irf, shift_of(int(step)), up)
-            one = global_start(sample, sirf, duration, num_components, start, end, fixed, wls)
-            rows[k] = fit_cpu(sample, sirf, np.vstack([one, extra]), duration, start, end, fixed, wls=wls, tau_step=TAU_STEP, **SCAN)
+            rows[k] = fit_cpu(sample, irf_shift(irf, shift_of(int(step)), up), starts, duration, start, end, fixed, wls=wls, tau_step=TAU_STEP, **SCAN)
             cost[k] = rows[k, :, P]
             if progress:
                 progress(done + share * (k + 1) / len(steps))
@@ -415,7 +375,7 @@ def self_test(report_path):
         irf = np.exp(-0.5 * ((np.arange(bins) - 40.0) / 1.7) ** 2)
         irf /= irf.sum()
 
-        # Lifetimes 0.6 and 3.5 ns, on no row of the start tables, so a fit that does not move fails. About 200,000 photons each.
+        # Lifetimes 0.6 and 3.5 ns, on none of the start rows, so a fit that does not move fails. About 200,000 photons each.
         def curves(n, shifted_irf):
             return np.random.default_rng(0).poisson(forward_pass(5000.0, 0.6, 2.0, shifted_irf, time_axis, 2000.0, 3.5), (n, bins)).astype(float)
 

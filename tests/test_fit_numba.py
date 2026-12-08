@@ -17,7 +17,7 @@ from src.fit_helper import forward_pass, irf_fwhm_bins, irf_shift, objective
 
 T, DURATION = 256, 12.5
 TIME = np.linspace(0, (T - 1) * DURATION / T, T)
-# No truth sits on a row of the solver's start tables, so a fit that does not move is a wrong fit.
+# No truth sits on one of the solver's start rows, so a fit that does not move is a wrong fit.
 TRUTH = {1: ([2.0], [6000.0]), 2: ([0.6, 3.5], [5000.0, 2000.0]), 3: ([0.3, 1.5, 4.0], [6000.0, 3000.0, 1500.0])}
 
 
@@ -55,10 +55,21 @@ def test_cost_is_the_apps_cost_at_the_returned_parameters(algo, end, monkeypatch
             assert app == pytest.approx(row[5] / 2 + y.sum() - np.sum(y[y > 0] * np.log(y[y > 0])), rel=1e-9)
 
 
-@pytest.mark.parametrize("nc,tolerance", [(1, 0.05), (2, 0.03), (3, 0.25)])
-def test_known_lifetimes_are_recovered(nc, tolerance):
-    rows = fit_numba.fit_cells(_curves(8, nc), _irf(), DURATION, nc)
-    np.testing.assert_allclose(np.median(_lifetimes(rows, nc), axis=0), TRUTH[nc][0], rtol=tolerance)
+def _every_fit():
+    """MLE and WLS, one to three components, no lifetime fixed and each one held in turn."""
+    for nc, tolerance in ((1, 0.05), (2, 0.01), (3, 0.25)):  # 1 % with two: one start row's second lifetime (3.454 ns) is 1.3 % from the truth
+        for algo in ("MLE", "WLS"):
+            for held in [None] + (list(range(nc)) if nc > 1 else []):
+                yield pytest.param(nc, algo, held, tolerance, id=f"{nc} components, {algo}, " + ("none fixed" if held is None else f"t{held + 1} fixed"))
+
+
+@pytest.mark.parametrize("nc,algo,held,tolerance", list(_every_fit()))
+def test_known_lifetimes_are_recovered(nc, algo, held, tolerance):
+    """The curves have the fitted number of components, and a fixed lifetime is held at its true value."""
+    taus = TRUTH[nc][0]
+    fixed = None if held is None else tuple(tau if j == held else None for j, tau in enumerate(taus))
+    rows = fit_numba.fit_cells(_curves(8, nc), _irf(), DURATION, nc, wls=algo == "WLS", fixed=fixed)
+    np.testing.assert_allclose(np.median(_lifetimes(rows, nc), axis=0), taus, rtol=tolerance)
 
 
 @pytest.mark.parametrize("fixed_t2", [2.5, 100.0])  # 100 ns is longer than the laser period
@@ -90,13 +101,15 @@ def test_empty_gate_gets_no_fit():
     assert np.all(np.isnan(rows[:, :6]))
 
 
-def test_scan_finds_a_known_shift_step():
-    irf = _irf()
-    curves = _curves(6, irf=irf_shift(irf, fit_numba.shift_of(7)))
+@pytest.mark.parametrize("nc,algo,held,tolerance", list(_every_fit()))
+def test_scan_finds_a_known_shift_step(nc, algo, held, tolerance):
+    irf, taus = _irf(), TRUTH[nc][0]
+    fixed = None if held is None else tuple(tau if j == held else None for j, tau in enumerate(taus))
+    curves = _curves(6, nc, irf=irf_shift(irf, fit_numba.shift_of(7)))
     seen = []
-    steps, rows = fit_numba.scan_shift(curves, irf, DURATION, 0.0, irf_fwhm_bins(irf), 2, progress=seen.append)
+    steps, rows = fit_numba.scan_shift(curves, irf, DURATION, 0.0, irf_fwhm_bins(irf), nc, wls=algo == "WLS", fixed=fixed, progress=seen.append)
     assert np.median(steps) == 7 and np.all(np.abs(steps - 7) <= 1)
-    np.testing.assert_allclose(np.median(_lifetimes(rows, 2), axis=0), TRUTH[2][0], rtol=0.10)
+    np.testing.assert_allclose(np.median(_lifetimes(rows, nc), axis=0), taus, rtol=0.10)
     assert seen == sorted(seen) and 0 < seen[0] and seen[-1] == 1.0
 
 
@@ -136,10 +149,11 @@ def test_scan_does_not_try_more_steps_for_a_curve_without_photons():
 
 
 def test_the_recipe_is_the_one_the_experiment_measured(monkeypatch):
-    """15 starts, lifetime steps of at most 3x, 1,000 evaluations (200 in the shift scan), a start table scaled to the period.
+    """The same 15 random starts for every curve, lifetime steps of at most 3x, 1,000 evaluations (200 in the shift scan).
 
-    Every accuracy and speed figure for this solver was measured with these; a change needs new
-    measurements, not only a new number here.
+    The starts come from the laser period and the number of components alone: no fit of the
+    FOV's summed decay and no hand-written lifetime. Every accuracy and speed figure for this
+    solver was measured with these; a change needs new measurements, not only a new number here.
     """
     calls, real = [], fit_numba.fit_cpu
 
@@ -148,24 +162,23 @@ def test_the_recipe_is_the_one_the_experiment_measured(monkeypatch):
         return real(data, irf, starts, *args, **kwargs)
 
     monkeypatch.setattr(fit_numba, "fit_cpu", spy)
-    period = 2 * DURATION
-    fit_numba.fit_cells(_curves(3), _irf(), period, 2)
-    (table, summed), (starts, cell) = calls
-    assert len(table) == 36 and np.array_equal(table[18:, 1:-1:2], 2 * table[:18, 1:-1:2])
-    assert (summed["max_evals"], summed["tol"]) == (300, 1e-9)
-    assert len(starts) == 15 and np.array_equal(starts[1:], fit_numba.random_starts(period, 2))
+    fit_numba.fit_cells(_curves(3), _irf(), DURATION, 2)
+    ((starts, cell),) = calls  # one call: nothing is fitted before the cells to make them a start
+    assert starts.shape == (15, 5)  # share and lifetime of each component, then the offset's share of the photons
+    assert starts[0] == pytest.approx([0.7767230365237853, 8.667262933137422, 0.22327696347621476, 0.09240893095973825, 0.21223989803731524], rel=1e-12)
+    assert starts[14] == pytest.approx([0.18566097668364925, 0.20375872846139864, 0.8143390233163507, 0.6693215972270589, 0.01322084806918824], rel=1e-12)
     assert (cell["tau_step"], cell["max_evals"], cell["tol"]) == (3.0, 1000, 1e-10)
 
-    calls.clear()  # a fixed lifetime stays in its slot in the start too, here the longer one in the first slot
-    fit_numba.fit_cells(_curves(3), _irf(), DURATION, 2, fixed=(3.5, None))
-    (table, _), (starts, _) = calls
-    assert len(table) == 72
-    assert starts[0, 1] == pytest.approx(3.5, rel=0.1) and starts[0, 3] == pytest.approx(0.6, rel=0.1)
+    calls.clear()  # lifetimes are spread from 0.01 ns to the laser period, so a longer period reaches further
+    fit_numba.fit_cells(_curves(3), _irf(), 4 * DURATION, 2)
+    lifetimes = calls[0][0][:, 1:-1:2]
+    assert 0.01 <= lifetimes.min() and 2 * DURATION < lifetimes.max() <= 4 * DURATION
 
-    calls.clear()  # the scan: at every shift step one summed fit, then 15 starts per curve
+    calls.clear()  # the scan: the same 15 starts for every curve at every shift step
     fit_numba.scan_shift(_curves(3), _irf(), DURATION, 0.0, 1, 2)
-    for starts, step in calls[1::2]:
-        assert len(starts) == 15 and np.array_equal(starts[1:], fit_numba.random_starts(DURATION, 2))
+    assert calls
+    for scan_starts, step in calls:
+        assert np.array_equal(scan_starts, starts)
         assert (step["tau_step"], step["max_evals"], step["tol"]) == (3.0, 200, 1e-10)
 
 
@@ -203,7 +216,7 @@ def test_the_self_test_passes_and_says_what_it_ran(tmp_path):
 
 
 def test_the_self_test_fails_when_no_lifetime_leaves_its_start(tmp_path, monkeypatch):
-    """A solver that fits the amplitudes but never moves a lifetime ends on a row of its start table."""
+    """A solver that fits the amplitudes but never moves a lifetime ends on one of its start rows."""
     real = fit_numba._step
 
     @njit

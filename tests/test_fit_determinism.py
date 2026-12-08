@@ -1,5 +1,5 @@
-"""Lifetime fits are reproducible across repeated calls, worker counts, and
-batch sizes for identical curves.
+"""Lifetime fits are reproducible across repeated calls and worker counts, and a cell's fit
+does not depend on the cells fitted with it.
 """
 import os
 import sys
@@ -52,27 +52,12 @@ def test_one_worker_matches_several(monkeypatch):
 
 
 @pytest.mark.parametrize("num_components", [2, 3])
-def test_fit_is_batch_size_invariant(num_components):
-    """A cell's fit is independent of batch size when its batch contains identical curves.
-    The summed decay keeps its shape across these batches, so the start it gives
-    every cell and the fitted lifetimes must also remain unchanged.
-    """
+def test_a_cells_fit_does_not_depend_on_the_cells_fitted_with_it(num_components):
+    """Every curve gets the same starts, so a cell fitted alone and inside its FOV gives the same numbers."""
     decays, irf, time_bins = _load_real()
-    curve = decays[0]
-    kwargs = dict(num_components=num_components, fitting_algo="WLS")
-
-    reference = None
-    for n in (4, 12, 40):
-        batch = [curve.copy() for _ in range(n)]
-        res = fit_curves(DURATION, time_bins, batch, irf, **kwargs)
-        taus = {k: res[k][0] for k in ("t1", "t2", "t3") if k in res}
-        if reference is None:
-            reference = taus
-            continue
-        for k, val in taus.items():
-            np.testing.assert_allclose(
-                val, reference[k], rtol=0, atol=1e-6,
-                err_msg=f"'{k}' for the same cell changed with batch size "
-                        f"(n={n}, {num_components}-comp): the summed start is not "
-                        f"batch-size invariant",
-            )
+    kwargs = {"num_components": num_components, "fitting_algo": "WLS"}
+    together = fit_curves(DURATION, time_bins, decays, irf, **kwargs)
+    for i, curve in enumerate(decays):
+        alone = fit_curves(DURATION, time_bins, [curve], irf, **kwargs)
+        for k in together:
+            assert alone[k][0] == together[k][i], f"'{k}' of cell {i} changed with the cells fitted beside it"
