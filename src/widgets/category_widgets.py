@@ -6,7 +6,7 @@ import pandas as pd
 import streamlit as st
 
 from src.column_roles import code_span
-from src.config import get_categorical_cols, get_fov_name_col, get_unique_cell_id_col
+from src.config import add_categorical_cols, get_categorical_cols, get_fov_name_col, get_unique_cell_id_col
 from src.emojis import happy_emoji, sad_emoji
 from src.widgets.metadata_widgets import _permission_denied_message
 from src.widgets.review_table_widget import hand_over_table
@@ -26,7 +26,20 @@ def map_categories_to_labels_widget(available_categories, combined_df, delimiter
     st.write("Now your task is to map the categories to (combination of) slots.")
     st.info(f"Example fov_name: {exp_fov_name} has slots: {slots}")
 
-    chosen_categories = st.multiselect("Choose Categorical features (specfied in Configuration @ Home tab) to populate", available_categories)
+    # Keyed: the options grow when a typed name is saved, and a keyless widget would reset.
+    chosen_categories = st.multiselect(
+        "Choose categorical features to populate (type to add a new one)", available_categories,
+        accept_new_options=True, key="categories_to_populate",
+        help="The list comes from the active profile on the Configuration page. "
+             "A name you type here is added to that profile.")
+    # A typed name must not replace a column the table already has.
+    taken = [cat for cat in chosen_categories if cat in combined_df.columns]
+    if taken:
+        st.warning(f"Already a column of the combined dataset, so left out: {', '.join(code_span(cat) for cat in taken)}.")
+        chosen_categories = [cat for cat in chosen_categories if cat not in taken]
+    typed = [cat for cat in chosen_categories if cat not in available_categories]
+    if typed:
+        add_categorical_cols(typed)
 
     if len(chosen_categories) > len(slots):
         st.warning(f"⚠️ Maximum {len(slots)} categories can be selected. Only the first {len(slots)} will be processed.")

@@ -27,7 +27,7 @@ def _click(app, label):
     return _run(app)
 
 
-def _export_combined(tmp_path, config_path, features=_FEATURES, slots=("ctl",)):
+def _export_combined(tmp_path, config_path, features=_FEATURES, slots=("ctl",), categories=("treatment",)):
     """Export a combined table in the Categorical step and return (app, its folder)."""
     config_path.write_text(toml.dumps({
         "current_profile": "exp",
@@ -49,10 +49,11 @@ def _export_combined(tmp_path, config_path, features=_FEATURES, slots=("ctl",)):
     _run(app)
     app.text_input[0].set_value(str(folder))
     _run(app)
-    app.multiselect[0].set_value(["treatment"])
+    app.multiselect[0].set_value(list(categories))
     _run(app)
-    app.multiselect(key="slot_treatment").set_value(list(slots))
-    _run(app)
+    for category in categories:
+        app.multiselect(key=f"slot_{category}").set_value(list(slots))
+        _run(app)
     _click(app, "Confirm category mapping & export the combined dataset")
     return app, folder
 
@@ -129,3 +130,34 @@ def test_continue_still_opens_the_column_review_when_a_column_needs_checking(
 
     assert _CONFIRM_REVIEW in _buttons(app)
     assert app.session_state["vis_df"] is None
+
+
+def test_a_typed_category_is_populated_and_added_to_the_profile(tmp_path, isolated_config_paths):
+    app, folder = _export_combined(tmp_path, isolated_config_paths[0], categories=("treatment", "batch"))
+
+    saved = toml.loads(isolated_config_paths[0].read_text(encoding="utf-8"))
+    assert saved["profiles"]["exp"]["categorical_cols"] == ["treatment", "batch"]
+    assert saved["profiles"]["exp"]["ch1"]["channel_name"] == "NADH", "the rest of the profile is kept"
+    exported = next(folder.glob("*_combined.csv")).read_text(encoding="utf-8")
+    assert exported.splitlines()[0].endswith("treatment,batch")
+    assert app.multiselect[0].value == ["treatment", "batch"], "the typed name stays selected"
+
+
+def test_a_typed_category_keeps_a_prepared_numeric_extraction(tmp_path, isolated_config_paths):
+    app, _folder = _export_combined(tmp_path, isolated_config_paths[0])
+    app.session_state["prepared_extraction"] = "prepared"
+    app.multiselect[0].set_value(["treatment", "batch"])
+    _run(app)
+    _run(app)  # the run after the save is the one that compares the config identity
+    assert app.session_state["prepared_extraction"] == "prepared"
+
+
+def test_a_typed_category_cannot_replace_a_column_of_the_table(tmp_path, isolated_config_paths):
+    app, _folder = _export_combined(tmp_path, isolated_config_paths[0])
+    app.multiselect[0].set_value(["treatment", "Lifetime fit_NADH: t1"])
+    _run(app)
+
+    assert any("Lifetime fit_NADH: t1" in warning.value for warning in app.warning)
+    assert "slot_Lifetime fit_NADH: t1" not in [multiselect.key for multiselect in app.multiselect]
+    saved = toml.loads(isolated_config_paths[0].read_text(encoding="utf-8"))
+    assert saved["profiles"]["exp"]["categorical_cols"] == ["treatment"]

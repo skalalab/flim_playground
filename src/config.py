@@ -375,6 +375,14 @@ def get_categorical_cols() -> list:
     cfg = _load_active_profile_cfg()
     return cfg.get("categorical_cols", [])
 
+def add_categorical_cols(names: list, config_path: Path | None = None) -> None:
+    """Append *names* to the active profile's categorical columns and save immediately."""
+    cfg = _migrate_extraction_config_to_profiles(load_config(config_path))
+    profile = cfg.setdefault("profiles", {}).setdefault(cfg.get("current_profile", "default"), {})
+    existing = profile.setdefault("categorical_cols", [])
+    existing.extend(name for name in names if name not in existing)
+    save_config(cfg, config_path)
+
 def get_derived_features() -> list:
     """Return the active profile's derived-feature definitions.
 

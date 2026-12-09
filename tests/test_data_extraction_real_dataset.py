@@ -265,7 +265,7 @@ def test_real_tcell_extraction_from_configuration_through_export(
     next(w for w in app.text_input if w.label == "Copy the folder path here").set_value(str(data_dir))
     run(app, "load_extracted_features")
     no_errors(app)
-    next(w for w in app.multiselect if w.label.startswith("Choose Categorical features")).set_value(["condition"])
+    next(w for w in app.multiselect if w.label.startswith("Choose categorical features")).set_value(["condition"])
     run(app, "choose_condition_category")
     condition_slot = app.multiselect(key="slot_condition")
     condition_slot.set_value([condition_slot.options[1]])

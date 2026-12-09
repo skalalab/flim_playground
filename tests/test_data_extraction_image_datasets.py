@@ -289,7 +289,7 @@ def test_real_image_extraction_through_configuration_and_csv_export(
     next(w for w in app.text_input if w.label == "Field of View Name Delimiter").set_value("")
     next(w for w in app.text_input if w.label == "Copy the folder path here").set_value(str(data_dir))
     run(app, "load_feature_csv")
-    next(w for w in app.multiselect if w.label.startswith("Choose Categorical features")).set_value(["acquisition"])
+    next(w for w in app.multiselect if w.label.startswith("Choose categorical features")).set_value(["acquisition"])
     run(app, "choose_acquisition_label")
     slot = app.multiselect(key="slot_acquisition")
     slot.set_value([slot.options[0]])

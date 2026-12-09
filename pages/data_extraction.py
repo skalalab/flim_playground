@@ -553,7 +553,11 @@ def render_categorical_step(col1, col2, ctx):
     with col2:
         if df_folder_path != "" and len(available_dfs) > 0:
             combined_df, available_categories = check_and_merge_df_widget(available_dfs)
+            saved_at = get_config_mtime()
             map_categories_to_labels_widget(available_categories, combined_df, delimiter, df_folder_path)
+            if get_config_mtime() != saved_at:
+                # The widget saved a typed category: no reason to discard a prepared extraction.
+                st.session_state["extraction_config_identity"] = (get_current_profile_name(), get_config_mtime())
 
 
 # --- Page controller -------------------------------------------------------
