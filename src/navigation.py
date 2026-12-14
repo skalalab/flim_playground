@@ -181,6 +181,11 @@ def render_top_menu(space_below="0"):
         /* Captions keep the page's full text color, dark on light pages and light on dark
            ones, like the plots' text: Streamlit fades them to 60%, 3.7:1 on white. */
         [data-testid="stCaptionContainer"] {opacity: 1;}
+        /* Data Analysis: the uploader's own "+" (Add files) sits beside the loaded table
+           instead of on a row below it, 27 px of the left column. These are Streamlit's
+           internal names; if one changes, the "+" only goes back under the table. */
+        .st-key-analysis_file_upload [data-testid="stFileChips"] {flex-direction: row; align-items: center;}
+        .st-key-analysis_file_upload [data-testid="stFileChips"] > div {flex: 1 1 0; min-width: 0;}
         </style>
         """, unsafe_allow_html=True
     )
