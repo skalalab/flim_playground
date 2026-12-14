@@ -68,6 +68,7 @@ from src.widgets.classification_widgets import (
 )
 from src.widgets.custom_category_widgets import (
     custom_categories,
+    custom_categories_button,
     custom_categories_widget,
     reset_custom_category_form,
     usable_custom_categories,
@@ -427,7 +428,7 @@ with col1:
                 df, feature_groups_dict, upload_complete, unique_row_id_col = current_interpretation(
                     st.session_state, uploaded_file, file_generation(), args, scope_warning)
                 with summary_slot:
-                    applied_summary(decision, None if df is None else df.columns)
+                    fix_row = applied_summary(decision, None if df is None else df.columns)
     except Exception as e:
         st.error(f"Failed to process the uploaded file: {e} {sad_emoji}")
         df, feature_groups_dict, upload_complete, delimiter = None, None, False, ","
@@ -445,6 +446,10 @@ with col1:
         st.rerun()
 
     if upload_complete:
+        created = usable_custom_categories(
+            st.session_state, file_generation(), df, categorical_cols, unique_row_id_col)
+        with fix_row or summary_slot:    # beside Edit column roles; its form opens at the top of the right column
+            custom_categories_button(len(created))
         if method in univar_methods:
             selected_var = single_feature_select_widget(feature_groups_dict, n_per_row=2)
             if method == "Feature Comparison":
@@ -500,15 +505,13 @@ with col1:
 with col2:
     if upload_complete:
         data_export_ready = False
-        created = usable_custom_categories(
-            st.session_state, file_generation(), st.session_state.vis_df,
-            categorical_cols, unique_row_id_col)
+        # Above the filters, which get its features; nothing is drawn until its button opens it.
         custom_categories_widget(
-            st.session_state.vis_df, categorical_cols, unique_row_id_col,
+            df, categorical_cols, unique_row_id_col,
             {*raw.columns, unique_row_id_col}, file_generation())
         # A new frame, never the stored one. vis_df also feeds the export's filter
         # capture, so the created columns must be in it; analysis_columns stays the file's.
-        st.session_state.vis_df = add_custom_categories(st.session_state.vis_df, created)
+        st.session_state.vis_df = add_custom_categories(df, created)
         categorical_cols = [*categorical_cols, *(d["name"] for d in created)]
         # A band column describes its own source: see the two guards below.
         cut_from = {d["name"]: d["source"] for d in created if "cuts" in d}

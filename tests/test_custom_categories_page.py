@@ -2,7 +2,8 @@
 
 A created column must behave like a categorical column of the file (filters, Color by,
 Separate by, Collapse by, Classify by, export) without changing the stored table, last
-for one upload, and leave the page as it was while the section is closed.
+for one upload, and leave the page as it was while the section is closed: its button
+sits beside Edit column roles and its form opens above the filters.
 """
 import sys
 from pathlib import Path
@@ -17,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src import dataset_io
 
 _PAGE = str(Path(__file__).resolve().parents[1] / "pages" / "data_analysis.py")
-_SECTION = "Create categorical features"
+_SECTION = "➕ Categorical feature"
 _NAME = "Name the new categorical feature"
 _DELETE = "🗑️ Delete"
 _SPLIT = "Split at (one or more numbers)"
@@ -105,8 +106,21 @@ def _keyed(at, kind, key):
 
 
 def _section(at):
-    """The section's expander; its label gains a count once a feature is created."""
-    return next(e for e in at.expander if e.label.startswith(_SECTION))
+    """The section's button; its tooltip gains the number created."""
+    return _keyed(at, "button", "cc_open_button")
+
+
+def _is_open(at):
+    """Whether the form is drawn: closed, the section is its button alone."""
+    return any(w.label == _NAME for w in at.text_input)
+
+
+def _show(at):
+    """Open the section with its button, as the user does, unless it is open."""
+    if not _is_open(at):
+        _section(at).click()
+        _run(at)
+    return at
 
 
 def _captions(at):
@@ -144,7 +158,7 @@ def _create(at, name):
 
 def _merge(at, name, sources, groups=()):
     """Fill the categorical form: one (group name, values) row at a time, then Create."""
-    _widget(at, "multiselect", "Merge values of").set_value(list(sources))
+    _widget(_show(at), "multiselect", "Merge values of").set_value(list(sources))
     _run(at)
     for row, (group, values) in enumerate(groups):
         _widget(at, "text_input", "Group name", row).set_value(group)
@@ -154,7 +168,7 @@ def _merge(at, name, sources, groups=()):
 
 
 def _cut(at, name, cuts, feature="tau"):
-    _widget(at, "radio", "Create from").set_value("A numerical feature")
+    _widget(_show(at), "radio", "Create from").set_value("A numerical feature")
     _run(at)
     _widget(at, "selectbox", "Numerical feature").set_value(feature)
     _widget(at, "text_input", _SPLIT).set_value(cuts)
@@ -176,8 +190,12 @@ def _filter_labels(at):
 
 def test_the_closed_section_is_the_only_thing_the_page_gains(page):
     at = _open(page)
-    # Byte for byte the line it has always been: the count comes with the first feature.
-    assert (_section(at).label, _section(at).proto.expanded) == (_SECTION, False)
+    # The button alone, and no form: the count comes with the first feature.
+    assert (_section(at).label, _is_open(at)) == (_SECTION, False)
+    assert _section(at).help.startswith("Create a categorical feature:") and "created" not in _section(at).help
+    # On the row of Edit column roles, so it adds no row of its own.
+    keys = [getattr(element, "key", None) for element in _in_order(at.main)]
+    assert keys.index("cc_open_button") == keys.index("review_reopen") + 1
     assert _filter_labels(at) == ["Select treatment(s)", "Select day(s)", "Select dish(s)"]
     assert _keyed(at, "multiselect", "vis_encoding_color_by").options == ["treatment", "day", "dish"]
     assert not at.warning and not at.error
@@ -190,9 +208,8 @@ def test_the_closed_section_is_the_only_thing_the_page_gains(page):
 # ---------------------------------------------------------------------------
 
 def test_a_merged_column_is_offered_in_the_filters_and_color_by(page):
-    at = _open(page)
-    at.session_state["custom_categories_open"] = True      # the user opened the section
-    assert _section(_run(at)).proto.expanded is True
+    at = _show(_open(page))
+    assert _is_open(at)
     at = _merge(at, "arm", ["treatment"], [("control", ["DMSO"])])
 
     assert at.session_state["custom_categories"]["definitions"] == [
@@ -202,8 +219,8 @@ def test_a_merged_column_is_offered_in_the_filters_and_color_by(page):
         ["control", "Drug", "All", "Except:"])
     assert "arm" in _keyed(at, "multiselect", "vis_encoding_color_by").options
     # Creating closes the section again and empties the form for the next column.
-    assert _section(at).proto.expanded is False
-    assert _widget(at, "text_input", _NAME).value == ""
+    assert not _is_open(at)
+    assert _widget(_show(at), "text_input", _NAME).value == ""
 
 
 def test_a_filter_on_a_created_column_reaches_the_exported_script(page):
@@ -230,7 +247,7 @@ def test_two_columns_combine_into_one_usable_for_separate_and_collapse(page):
 
 
 def test_a_number_is_cut_into_bands_with_editable_names(page):
-    at = _open(page)
+    at = _show(_open(page))
     _widget(at, "radio", "Create from").set_value("A numerical feature")
     _run(at)
     _widget(at, "text_input", _SPLIT).set_value("2.1")
@@ -244,7 +261,7 @@ def test_a_number_is_cut_into_bands_with_editable_names(page):
 
 
 def test_emptying_a_group_row_keeps_the_rows_below_it(page):
-    at = _open(page)
+    at = _show(_open(page))
     _widget(at, "multiselect", "Merge values of").set_value(["day"])
     _run(at)
     for row, (group, values) in enumerate([("early", ["Day 2"]), ("mid", ["Day 5"]), ("late", ["Day 10"])]):
@@ -263,7 +280,7 @@ def test_emptying_a_group_row_keeps_the_rows_below_it(page):
 
 
 def test_the_form_previews_the_values_and_their_rows(page):
-    at = _open(page)
+    at = _show(_open(page))
     _widget(at, "multiselect", "Merge values of").set_value(["treatment"])
     _run(at)
     _widget(at, "text_input", "Group name").set_value("control")
@@ -284,7 +301,7 @@ def test_create_reruns_the_whole_page_so_the_filters_get_the_feature(page, monke
 
 
 def test_changing_the_cut_points_renames_the_bands_they_changed(page):
-    at = _open(page)
+    at = _show(_open(page))
     _widget(at, "radio", "Create from").set_value("A numerical feature")
     _run(at)
     _widget(at, "text_input", _SPLIT).set_value("2.1")
@@ -337,13 +354,12 @@ def test_a_split_that_leaves_every_row_in_one_range_is_refused(page):
 
 def test_the_closed_line_counts_the_created_features(page):
     at = _merge(_open(page), "arm", ["treatment"], [("control", ["DMSO"])])
-    assert (_section(at).label, _section(at).proto.expanded) == (f"{_SECTION} · 1 created", False)
+    assert (_section(at).label, _is_open(at)) == (_SECTION, False)
+    assert "1 created" in _section(at).help
 
 
 def test_the_collapse_button_closes_the_section_and_keeps_the_half_filled_form(page):
-    at = _open(page)
-    at.session_state["custom_categories_open"] = True      # the user opened the section
-    _run(at)
+    at = _show(_open(page))
     _widget(at, "multiselect", "Merge values of").set_value(["treatment"])
     _run(at)
 
@@ -352,13 +368,39 @@ def test_the_collapse_button_closes_the_section_and_keeps_the_half_filled_form(p
     collapse.click()
     at = _run(at)
 
-    assert _section(at).proto.expanded is False
-    assert _widget(at, "multiselect", "Merge values of").value == ["treatment"]
+    assert not _is_open(at)
+    _run(at)                                               # closed for more than one run
+    assert _widget(_show(at), "multiselect", "Merge values of").value == ["treatment"]
+
+
+def test_the_button_opens_the_form_at_the_top_of_the_right_column(page):
+    at = _show(_open(page))
+    labels = [getattr(element, "label", None) for element in _in_order(at.main)]
+    # After everything in the left column and above the filters, which get its features;
+    # the name is asked for first.
+    assert (labels.index("Statistical Comparison between Two Groups") < labels.index(_NAME)
+            < labels.index("Merge values of") < labels.index("Select treatment(s)"))
+
+    # It opens only: the second click of a double-click must not close the form again.
+    _section(at).click()
+    assert _is_open(_run(at))
+
+
+def test_another_upload_starts_with_the_section_closed_and_its_form_empty(page):
+    at = _show(_open(page))
+    _widget(at, "text_input", _NAME).set_value("half typed")
+    _run(at)
+
+    page["name"] = "next_experiment.csv"
+    at = _run(at)
+
+    assert not _is_open(at)
+    assert _widget(_show(at), "text_input", _NAME).value == ""
 
 
 def test_the_list_shows_each_whole_definition(page):
     at = _merge(_open(page), "arm", ["treatment"], [("control", ["DMSO"])])
-    at = _cut(at, "tau band", "2.1")
+    at = _show(_cut(at, "tau band", "2.1"))
 
     rows = [str(m.value) for m in at.markdown]
     # Values and range names are file or typed text inside Markdown: each in a code span.
@@ -369,7 +411,7 @@ def test_the_list_shows_each_whole_definition(page):
 
 
 def test_an_untouched_form_asks_for_nothing(page):
-    at = _open(page)
+    at = _show(_open(page))
     assert not any("Pick at least one" in caption for caption in _captions(at))
 
     _widget(at, "radio", "Create from").set_value("A numerical feature")
@@ -379,7 +421,7 @@ def test_an_untouched_form_asks_for_nothing(page):
 
 
 def test_the_form_names_a_mistyped_split_before_create(page):
-    at = _open(page)
+    at = _show(_open(page))
     _widget(at, "radio", "Create from").set_value("A numerical feature")
     _run(at)
     _widget(at, "text_input", _SPLIT).set_value("abc")
@@ -390,7 +432,7 @@ def test_the_form_names_a_mistyped_split_before_create(page):
 
 
 def test_a_split_outside_the_features_range_is_an_error_before_create(page):
-    at = _open(page)
+    at = _show(_open(page))
     _widget(at, "radio", "Create from").set_value("A numerical feature")
     _run(at)
     _widget(at, "text_input", _SPLIT).set_value("99")          # every tau is below 99
@@ -405,7 +447,7 @@ def test_a_split_outside_the_features_range_is_an_error_before_create(page):
 
 
 def test_the_form_names_a_reserved_group_name_before_create(page):
-    at = _open(page)
+    at = _show(_open(page))
     _widget(at, "multiselect", "Merge values of").set_value(["treatment"])
     _run(at)
     _widget(at, "text_input", "Group name").set_value("All")
@@ -417,7 +459,7 @@ def test_the_form_names_a_reserved_group_name_before_create(page):
 
 
 def test_with_one_feature_the_rule_sits_above_the_group_rows(page):
-    at = _open(page)
+    at = _show(_open(page))
     assert _widget(at, "radio", "Create from").options == ["Categorical feature(s)", "A numerical feature"]
     # The words sit beside the two choices as text; the radio keeps the same label, hidden.
     assert _comes_before(at, "Create from", "Create from")
@@ -432,7 +474,7 @@ def test_with_one_feature_the_rule_sits_above_the_group_rows(page):
 
 
 def test_a_group_with_values_and_no_name_is_asked_for_its_name(page):
-    at = _open(page)
+    at = _show(_open(page))
     _widget(at, "multiselect", "Merge values of").set_value(["day", "dish"])
     at = _run(at)
     # With several features a group is optional; the name of a group that holds values is not.
@@ -449,7 +491,7 @@ def test_a_group_with_values_and_no_name_is_asked_for_its_name(page):
 
 
 def test_a_group_that_holds_every_value_is_an_error_before_create(page):
-    at = _open(page)
+    at = _show(_open(page))
     _widget(at, "multiselect", "Merge values of").set_value(["treatment"])
     _run(at)
     _widget(at, "text_input", "Group name").set_value("everyone")
@@ -462,7 +504,7 @@ def test_a_group_that_holds_every_value_is_an_error_before_create(page):
 
 
 def test_the_form_names_a_reserved_range_name_before_create(page):
-    at = _open(page)
+    at = _show(_open(page))
     _widget(at, "radio", "Create from").set_value("A numerical feature")
     _run(at)
     _widget(at, "text_input", _SPLIT).set_value("2.1")
@@ -501,7 +543,7 @@ def test_deleting_a_column_that_plots_and_filters_use_leaves_the_page_running(pa
     at = _run(at)
     assert at.get("plotly_chart")
 
-    _widget(at, "button", _DELETE).click()
+    _widget(_show(at), "button", _DELETE).click()
     at = _run(at)
 
     assert _created(at) == []
@@ -513,16 +555,14 @@ def test_deleting_a_column_that_plots_and_filters_use_leaves_the_page_running(pa
 def test_delete_keeps_the_section_open_and_undo_puts_the_feature_back(page):
     at = _merge(_open(page), "pair", ["treatment", "day"])
     at = _merge(at, "arm", ["treatment"], [("control", ["DMSO"])])
-    at = _merge(at, "replicate", ["day", "dish"])
-    at.session_state["custom_categories_open"] = True      # the user opened the section
-    _run(at)
+    at = _show(_merge(at, "replicate", ["day", "dish"]))
 
     _widget(at, "button", _DELETE, 1).click()              # the middle row: arm
     at = _run(at)
 
     assert _created(at) == ["pair", "replicate"]
-    # The count in the label changed; the section must not close under the user's hand.
-    assert (_section(at).label, _section(at).proto.expanded) == (f"{_SECTION} · 2 created", True)
+    # The section must not close under the user's hand; its button counts what is left.
+    assert _is_open(at) and "2 created" in _section(at).help
     # The Undo line takes the row's place, so the row below does not move under the pointer.
     lines = [str(m.value) for m in at.markdown]
     place = [next(at for at, line in enumerate(lines) if line.startswith(start))
@@ -538,29 +578,29 @@ def test_delete_keeps_the_section_open_and_undo_puts_the_feature_back(page):
         {"name": "arm", "sources": ["treatment"], "groups": {"control": ["DMSO"]}},
         {"name": "replicate", "sources": ["day", "dish"], "groups": {}}]
     assert "Select arm(s)" in _filter_labels(at)
-    assert _section(at).proto.expanded is True
+    assert _is_open(at)
     assert not _undo_buttons(at)
 
 
 def test_undo_is_offered_until_the_next_feature_is_created(page):
     at = _merge(_open(page), "arm", ["treatment"], [("control", ["DMSO"])])
-    _widget(at, "button", _DELETE).click()
+    _widget(_show(at), "button", _DELETE).click()
     at = _run(at)
     assert _undo_buttons(at)
 
     at = _merge(at, "replicate", ["day", "dish"])
-    assert not _undo_buttons(at)
+    assert not _undo_buttons(_show(at))
 
 
 def test_undo_does_not_follow_to_another_upload(page):
     at = _merge(_open(page), "arm", ["treatment"], [("control", ["DMSO"])])
-    _widget(at, "button", _DELETE).click()
+    _widget(_show(at), "button", _DELETE).click()
     _run(at)
 
     page["name"] = "next_experiment.csv"
     at = _run(at)
 
-    assert not _undo_buttons(at)
+    assert not _undo_buttons(_show(at))
     assert _section(at).label == _SECTION
 
 
@@ -573,7 +613,7 @@ def test_deleting_the_class_column_leaves_classification_running(page):
     _keyed(at, "multiselect", "classify_by_multiselect").set_value(["arm"])
     _run(at)
 
-    _widget(at, "button", _DELETE).click()
+    _widget(_show(at), "button", _DELETE).click()
     at = _run(at)
 
     assert _created(at) == []
@@ -593,7 +633,7 @@ def test_another_upload_starts_without_created_columns(page):
 
 def test_created_columns_outlast_a_reopened_review_and_the_form_does_not(page):
     at = _merge(_open(page), "arm", ["treatment"], [("control", ["DMSO"])])
-    _widget(at, "text_input", _NAME).set_value("half typed")
+    _widget(_show(at), "text_input", _NAME).set_value("half typed")
     _run(at)
 
     _keyed(at, "button", "review_reopen").click()
@@ -602,7 +642,9 @@ def test_created_columns_outlast_a_reopened_review_and_the_form_does_not(page):
     at = _run(at)
 
     assert "Select arm(s)" in _filter_labels(at)
-    assert _widget(at, "text_input", _NAME).value == ""
+    # The review closed the section; opened again, its form is empty.
+    assert not _is_open(at)
+    assert _widget(_show(at), "text_input", _NAME).value == ""
 
 
 def test_a_created_feature_gives_way_when_the_table_takes_its_name(page):

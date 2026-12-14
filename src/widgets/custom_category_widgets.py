@@ -1,4 +1,5 @@
-"""Create categorical columns in Data Analysis: the collapsed section above the filters.
+"""Create categorical columns in Data Analysis: a button under the column summary, and the
+form it opens above the filters.
 
 The created columns are plain data in Session State, kept for one upload; the page adds
 them to its table with custom_categories.add_custom_categories before the filters.
@@ -17,12 +18,15 @@ from src.widgets.multiselect_modes import ALL_LABEL, EXCEPT_LABEL
 STATE_KEY = "custom_categories"
 _OPEN = "custom_categories_open"
 _FORM_GEN = "_cc_form_gen"
+_FORM_FILE = "_cc_form_file"
 _ERROR = "_cc_error"
 _CHANGED = "_cc_changed"
 _DELETED = "_cc_deleted"
 _FROM_COLUMNS, _FROM_NUMBER = "Categorical feature(s)", "A numerical feature"
 # The filters read the first two as modes; Classification reads the last as every other class.
 _RESERVED = (ALL_LABEL, EXCEPT_LABEL, "the rest")
+# A closed section draws no form; its widgets keep what they hold until it opens again.
+_KEPT = {"persist_state": "page"}
 
 
 def custom_categories(state, gen):
@@ -75,10 +79,12 @@ def reset_custom_category_form(state):
     """Empty the form by giving its widgets new keys; created columns are not touched.
 
     The page calls this while the review gate is open: Streamlit keeps a hidden form's
-    values through the gate's st.stop() while the browser shows its boxes empty.
+    values through the gate's st.stop() while the browser shows its boxes empty. The
+    section closes too, so the form is not the first thing drawn when analysis comes back.
     """
     state[_FORM_GEN] = state.get(_FORM_GEN, 0) + 1
     state.pop(_ERROR, None)
+    state[_OPEN] = False
 
 
 def _key(state, *parts):
@@ -101,10 +107,10 @@ def _group_rows(state, sources):
     """The (name, values) of the group rows up to the last filled one.
 
     A row emptied between filled ones stays, empty: ending at it would stop drawing the
-    rows below, and Streamlit drops what an undrawn row held.
+    rows below it, which still hold their groups.
     """
     digest, rows = _sources_digest(sources), []
-    while _key(state, digest, len(rows), "group") in state:    # every row drawn in the last run
+    while _key(state, digest, len(rows), "group") in state:    # every row drawn so far
         rows.append(((state[_key(state, digest, len(rows), "group")] or "").strip(),
                      list(state.get(_key(state, digest, len(rows), "values")) or [])))
     while rows and not any(rows[-1]):
@@ -201,9 +207,8 @@ def _create(gen, taken_names, df):
         state[_ERROR] = error
         return
     _store(state, gen, [*definitions, {"name": name, **definition}])
-    reset_custom_category_form(state)
+    reset_custom_category_form(state)    # which also closes the section
     state.pop(_DELETED, None)
-    state[_OPEN] = False
     state[_CHANGED] = True
 
 
@@ -230,14 +235,31 @@ def _undo(gen):
 
 def _changed(state, gen, definitions):
     _store(state, gen, definitions)
-    # The section's label counts the features, and Streamlit takes a section with another
-    # label for a new one, which would start closed under the button just pressed.
-    state[_OPEN] = True
     state[_CHANGED] = True
 
 
 def _collapse():
     st.session_state[_OPEN] = False
+
+
+def _show():
+    # Opens only: as a toggle, the second click of a double-click closed the form again.
+    st.session_state[_OPEN] = True
+
+
+def custom_categories_button(count):
+    """All the page shows of the section while it is closed: a button beside Edit column roles.
+
+    Like that button, it opens its form in the right column. There the form is above the
+    filters, which get its features, and takes no room while it is closed. The two labels
+    are as long as one row of the left column holds (297 of 317 px at a 1352 px window), so
+    the number created is in the tooltip: with it in the label the pair wrapped to two rows.
+    """
+    made = f" {count} created so far; open to delete one." if count else ""
+    st.button("➕ Categorical feature", key="cc_open_button", on_click=_show,
+              help="Create a categorical feature: merge values of one, combine several, or split a "
+                   "Numerical feature into ranges. It joins the filters and Color by for this "
+                   f"upload.{made}")
 
 
 def _some(items, most=4):
@@ -272,10 +294,8 @@ def _preview(counts):
 
 
 def _columns_form(state, df, columns):
-    sources = st.multiselect("Merge values of", columns, key=_key(state, "sources"))
+    sources = st.multiselect("Merge values of", columns, key=_key(state, "sources"), **_KEPT)
     if not sources:
-        st.caption("One feature: merge its values into the groups you name. Several features: each "
-                   "combination of their values becomes a value.")
         return
     # What the rows are for, above them. Never inside the name box: "optional" there read as a
     # name that may stay empty.
@@ -296,10 +316,10 @@ def _columns_form(state, df, columns):
         name_slot, values_slot = st.columns([1, 3])
         labels = "visible" if row == 0 else "collapsed"
         name_slot.text_input("Group name", key=_key(state, digest, row, "group"),
-                             placeholder="e.g. healthy", label_visibility=labels)
+                             placeholder="e.g. healthy", label_visibility=labels, **_KEPT)
         values_slot.multiselect(
             "Values in the group", [value for value in offered if value not in taken],
-            key=_key(state, digest, row, "values"), label_visibility=labels,
+            key=_key(state, digest, row, "values"), label_visibility=labels, **_KEPT,
             help="Values in no group keep their own name. Groups with the same name are one group.")
 
 
@@ -308,9 +328,9 @@ def _number_form(state, df, features):
         st.caption("This table has no numerical feature to split.")
         return
     feature_slot, cuts_slot = st.columns(2)
-    feature = feature_slot.selectbox("Numerical feature", features, key=_key(state, "feature"))
+    feature = feature_slot.selectbox("Numerical feature", features, key=_key(state, "feature"), **_KEPT)
     text = cuts_slot.text_input(
-        "Split at (one or more numbers)", key=_key(state, "cuts"), placeholder="e.g. 2.5 or 2.5, 3",
+        "Split at (one or more numbers)", key=_key(state, "cuts"), placeholder="e.g. 2.5 or 2.5, 3", **_KEPT,
         help="Separate several numbers with commas, spaces or semicolons: 2.5, 3 gives three ranges.")
     values = df[feature]
     st.caption(f"{code_span(feature)}: min {values.min():.4g} · median {values.median():.4g} · "
@@ -323,27 +343,39 @@ def _number_form(state, df, features):
     for band, automatic in enumerate(names):
         # Labelled by its range, which a typed name would otherwise leave nowhere on screen.
         slots[band % len(slots)].text_input(
-            f"Name for {code_span(automatic)}", value=automatic, key=_band_key(state, cuts, band))
+            f"Name for {code_span(automatic)}", value=automatic, key=_band_key(state, cuts, band), **_KEPT)
     st.info("Plots and filters order ranges by name: start a typed name with a number "
             "(1 low, 2 high) to set its place. Two ranges given the same name are merged.")
 
 
 @st.fragment
 def custom_categories_widget(df, categorical_cols, row_id_col, taken_names, gen):
-    """Draw the section. A fragment, so filling the form does not rebuild the plot.
+    """Draw the open section. A fragment, so filling the form does not rebuild the plot.
 
     `df` is the table before any created feature and `taken_names` every name a new one
-    may not take. Create, Delete and Undo change Session State and rerun the page.
+    may not take. Create, Delete and Undo change Session State and rerun the page. Closed,
+    it draws nothing: the filters below it stay at the top of their column.
     """
     state = st.session_state
+    if state.get(_FORM_FILE) != gen:
+        # Another upload: the section starts closed and its form empty, as the created features do.
+        reset_custom_category_form(state)
+        state[_FORM_FILE] = gen
+    if state.get(_OPEN):
+        _section(state, df, categorical_cols, row_id_col, taken_names, gen)
+    if state.pop(_CHANGED, False):
+        st.rerun(scope="app")
+
+
+def _section(state, df, categorical_cols, row_id_col, taken_names, gen):
     created = custom_categories(state, gen)
-    # All the page shows of the section while it is closed: the same line as ever until a
-    # feature exists. The key keeps the open state in Session State, so callbacks can set it.
-    label = "Create categorical features" + (f" · {len(created)} created" if created else "")
-    with st.expander(label, type="compact", key=_OPEN, on_change="rerun"), st.container(border=True):
+    with st.container(border=True):
+        # 8 px between the lines and the form: the 40 px lines are 40 px apart, and the usual
+        # 16 px gap put the name's label 48 px below "Create from".
+        top = st.container(gap="xsmall")
         # One tight block: each of these lines holds a button or a radio, whose own height
         # spaces them; the usual gap between elements on top of it read as empty rows.
-        with st.container(gap=None):
+        with top.container(gap=None):
             deleted = state.get(_DELETED)
             gap = min(deleted["position"], len(created)) if deleted and deleted["gen"] == gen else None
             for position, definition in enumerate([*created, None]):
@@ -362,11 +394,14 @@ def custom_categories_widget(df, categorical_cols, row_id_col, taken_names, gen)
                 # One line with its two choices; the radio keeps the same label, hidden.
                 st.caption("Create from", width="content")
                 kind = st.radio("Create from", [_FROM_COLUMNS, _FROM_NUMBER], horizontal=True,
-                                key=_key(state, "kind"), label_visibility="collapsed")
-        if kind == _FROM_COLUMNS:
-            _columns_form(state, df, [column for column in categorical_cols if column in df.columns])
-        else:
-            _number_form(state, df, _numeric_columns(df, row_id_col))
+                                key=_key(state, "kind"), label_visibility="collapsed", **_KEPT)
+        with top.container():
+            # First, so the feature is named before its values are worked out (the user's order).
+            st.text_input("Name the new categorical feature", key=_key(state, "name"), **_KEPT)
+            if kind == _FROM_COLUMNS:
+                _columns_form(state, df, [column for column in categorical_cols if column in df.columns])
+            else:
+                _number_form(state, df, _numeric_columns(df, row_id_col))
         refused = state.pop(_ERROR, "")
         definition, counts, problem = _checked(state, df)
         # One place for what the form would make or still needs: quiet while it is
@@ -379,10 +414,8 @@ def custom_categories_widget(df, categorical_cols, row_id_col, taken_names, gen)
             st.error(problem)
         elif _started(state):
             st.caption(problem)
-        name_slot, button_slot = st.columns([3, 1], vertical_alignment="bottom")
-        name_slot.text_input("Name the new categorical feature", key=_key(state, "name"))
-        with button_slot.container(horizontal=True, wrap=False, vertical_alignment="center"):
-            # Always enabled: a disabled button would swallow the click that commits the name.
+        with st.container(horizontal=True, vertical_alignment="center"):
+            # Always enabled: a disabled button would swallow the click that commits the last text box.
             st.button("Create", key="cc_create_button", type="primary", on_click=_create,
                       args=(gen, frozenset(taken_names), df))
             # Right beside Create: the open section can be taller than the window, with its
@@ -391,5 +424,3 @@ def custom_categories_widget(df, categorical_cols, row_id_col, taken_names, gen)
                       help="Collapse this section", on_click=_collapse)
         if refused and refused != problem:    # the form is sound: Create refused the name
             st.error(refused)
-    if state.pop(_CHANGED, False):
-        st.rerun(scope="app")

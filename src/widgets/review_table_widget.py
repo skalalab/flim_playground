@@ -337,10 +337,11 @@ def applied_summary(decision, loaded=None):
     Count the full role decision, including Ignored columns removed during loading.
     Given `loaded`, the loaded frame's columns, Categorical and Numerical count only
     columns that loaded: a mostly-text column marked Numerical is left out.
+    Returns the reopen button's row (None without roles), so the page can add a button beside it.
     """
     roles = decision.get("roles") or {}
     if not roles:
-        return
+        return None
     counts = dict.fromkeys(ROLE_LABELS, 0)
     for col, role in roles.items():
         if (loaded is not None and role in (ROLE_CATEGORICAL, ROLE_NUMERICAL)
@@ -363,9 +364,11 @@ def applied_summary(decision, loaded=None):
             unsafe_allow_html=True)
         # Handle the click in review_gate before its slot renders, so review opens
         # and analysis settings are preserved in the same run.
-        st.button("✏️ Edit column roles", key=_REOPEN,
-                  help="Choose which columns are filters and Color by options, which "
-                       "are plottable features, and how features are grouped.")
+        row = st.container(horizontal=True)
+        row.button("✏️ Edit column roles", key=_REOPEN,
+                   help="Choose which columns are filters and Color by options, which "
+                        "are plottable features, and how features are grouped.")
+    return row
 
 
 def _decision():
