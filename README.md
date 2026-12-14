@@ -27,11 +27,11 @@ Use the desktop application to configure channels, calibrate measurements, fit f
 
 ### Analyze any tabular dataset
 
-Data Analysis accepts CSV, TSV/TXT, Excel, and OpenDocument tables from any source, including a [flower dataset](./example_data/Data_Analysis/iris.csv). Columns are automatically parsed into row IDs, categorical metadata, measurements, and feature groups. An optional column editor lets you review and adjust those choices. Explore the data with:
+Data Analysis accepts CSV, TSV/TXT, Excel, and OpenDocument tables from any source, including a [flower dataset](./example_data/Data_Analysis/iris.csv). Columns are automatically parsed into row IDs, categorical metadata, measurements, and feature groups. Unless the table matches a saved profile, a column editor shows those guesses before the first plot, flags likely mistakes, and lets you adjust them. Explore the data with:
 
 - feature histograms and comparisons;
 - two-dimensional distributions, phasor plots, and dimensional reduction;
-- filtering, grouping, classification, clustering, and model tuning; and
+- filtering, grouping, new categories built from existing columns, classification, clustering, and model tuning; and
 - publication-ready exports, including a standalone Python script that lets you reproduce the analysis.
 
 The included examples work even when a table was not produced by FLIM Playground.
@@ -60,7 +60,7 @@ The hosted demo runs on a Skala Lab server and does not store uploaded datasets.
 - [Inhibitor treatments](./example_data/Data_Analysis/inhibitors.csv) — single-cell features from MCF7 and PANC-1 experiments.
 - [Iris](./example_data/Data_Analysis/iris.csv) — a compact table for trying feature selection and visualization.
 - [Wine quality](./example_data/Data_Analysis/wine_quality.csv) — a larger general-purpose tabular analysis example.
-- [FLIM extraction examples](./example_data/Data_Extraction/README.md) — T-cell activation data, reference files, and a decay archive.
+- [FLIM extraction examples](./example_data/Data_Extraction/README.md) — six complete input sets, from summed 2D decays and `.sdt` images to multi-detector files, FLIM with QPI, and intensity-only stacks, each with the settings to enter.
 
 <a id="install"></a>
 ## Installation
@@ -221,11 +221,11 @@ FLIM Playground is released under the [MIT License](LICENSE).
 
 ## 🎡 Playground Construction News
 
-- 🔬 **QPI, a new imaging modality** — A channel can now be quantitative phase imaging (QPI): give it an OPD image and a cell mask. FLIM Playground covers configuration (for dry mass conversion), calibration (for background correction), and extraction.
+- 🏷️ **Create categorical features** — Click **➕ Categorical feature** beside **✏️ Edit column roles** to merge the values of one category, combine several (e.g. treatment × day), or cut a numerical column into bands (e.g. low / high dry mass). The new column works in filters, Color by, and classification, lasts for that upload, and the Python export recreates it.
+- ⚡ **Speed & scale** — A new lifetime fitter is about 60× faster than the old Local mode (500× faster than Hybrid) on 8 cores and as accurate, with no Fitting Mode to choose. Point plots switch to WebGL above 5,000 points, and the online demo opens tables of up to 5,000,000 cells; a table too big for free memory is refused with a reason instead of crashing the app.
+- 🔬 **QPI, a new imaging modality** — A channel can now be quantitative phase imaging (QPI): give it an OPD image and a cell mask, plus an optional foreground mask so cells the segmentation skipped don't count as background. FLIM Playground covers configuration (dry mass conversion from the effective magnification), calibration (background correction), and extraction.
 - 🧭 **Separate by, in every module** — Split any plot by a categorical column: stacked rows in *Feature Histogram*, one full-size switchable view in *2D Feature Distribution* and *Phasor Plot*, and an overview beside a highlight grid in *Dimension Reduction*. Statistics, GMM fits, and counts follow the selected category, and the Python export reproduces the whole composition.
-- 🫧 **Collapse by** — Pick a categorical column and the single row points collapse to one dot per category within each group, so the plot and its statistics compare category (e.g. patient_id) means in *Feature Comparison* and *2D Feature Distribution*.
-- 🧾 **Bring your own table** — Upload CSV, TSV/TXT, Excel, or OpenDocument. Columns and groups are inferred automatically, or recalled from an exact saved profile. Use the pencil to review roles and groups, apply changes for this upload, or save a reusable profile. Row IDs are optional; image/FOV names are ordinary categories.
-- ⚡ **Speed & scale** — Point plots switch to WebGL above 5,000 points, so large figures no longer freeze the page on scroll, and lifetime curve fitting runs across CPU cores.
+- 🧑‍⚕️ **Replicates, not just cells** — *Collapse by* averages the cells of each replicate (e.g. patient_id) into one dot, so *Feature Comparison* and *2D Feature Distribution* compare replicate means and *Phasor Plot* draws them over the cells. *Classification* can hold out whole replicates, so the model is tested on patients it has never seen.
+- 🧾 **Bring your own table** — Upload CSV, TSV/TXT, Excel, or OpenDocument. Columns and groups are inferred automatically, or recalled from an exact saved profile. A new table opens the column editor first, which flags likely mistakes with one-click fixes; reopen it with **✏️ Edit column roles** to apply changes for this upload or save a reusable profile.
 - 🧪 **Derived features** — Build new measurements from arithmetic over existing ones, **including across channels** (redox ratios like `A / (A + B)`), written before extraction ever runs and appended as a **Derived Features** group in *Data Analysis*.
-- 🗂️ **Configuration profiles** — Save up to 10 extraction setups (channels, suffixes, extractors, fixed lifetimes, laser rate, …) and switch between them in one click. *Data Analysis* configurations are profile-based too.
-- 📜 **Export Data Analysis as a Python script** — Download a standalone, editable Python script that reproduces everything you see, and saves publication-ready SVG.
+- 📜 **Export Data Analysis as a Python script** — Download a standalone, editable Python script that reproduces everything you see, and saves publication-ready SVG. Run it with uv and it installs its own packages.
