@@ -1135,7 +1135,8 @@ def _add_effect_size_annotations(fig, df, selected_var, compare_groups, group_co
         data_range=data_range_y, fallback_y=global_min_y, display_df=annotation_df)
     if effect_size_method != "None":
         for pair in skipped:
-            st.warning(f"Skipping pair {pair} due to empty data for one or both groups.")
+            st.warning(f"Skipping pair {' vs '.join(code_span(group) for group in pair)} "
+                       "due to empty data for one or both groups.")
     for bracket in brackets:
         _draw_plotly_bracket(fig, bracket, annotation_color)
 

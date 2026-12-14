@@ -3,7 +3,7 @@
 Exercise control options from per-method baselines on a filtered subset (SUBSET)
 to keep the matrix quick. parity_methods.py covers full-data default settings.
 
-Run:  uv run python tests/parity/parity_controls.py [all|shared|filters|enc|fc|hist|2d|phasor|dr|clf]
+Run:  uv run python tests/parity/parity_controls.py [all|shared|filters|enc|created|fc|hist|2d|phasor|dr|clf]
 """
 import sys
 from pathlib import Path
@@ -208,6 +208,7 @@ def _state(method, ctrl, mp):
                       legend_size=ctrl.get("legend_size", 10),
                       colormap=ctrl.get("colormap", "tab10"),
                       analysis_columns=ctrl["analysis_columns"],
+                      custom_categories=ctrl.get("custom_categories", []),
                       method_params=mp)
 
 
@@ -215,6 +216,10 @@ def _load(ctrl):
     df, _ = load_app_df(ctrl.get("csv_path", CSV), ctrl.get("cats", CATS),
                         "cell_id", "image_name")
     ctrl["analysis_columns"] = list(df.columns)
+    # As on the page: created columns join the frame after the analysis columns are
+    # captured and before the filters.
+    from src.custom_categories import add_custom_categories
+    df = add_custom_categories(df, ctrl.get("custom_categories", []))
     return apply_filters(df, {"categorical_filters": ctrl.get("categorical_filters", SUBSET),
                               "numerical_filters": ctrl.get("numerical_filters", [])})
 
@@ -541,6 +546,33 @@ def encoding_controls():
             np.isclose(_alphas_app(fig).min(), 0.15)
             and np.isclose(_alphas_exp(ax).min(), 0.15),
             f"app={_alphas_app(fig).min()} exp={_alphas_exp(ax).min()}")
+
+
+def created_category_controls():
+    """Columns created in Data Analysis: the app adds them before its filters, the script
+    after pruning to the file's analysis columns."""
+    print("\n=== Created categorical columns ===")
+    # Two file columns combined: every value holds "::", the separator Color by also uses.
+    combined = {"custom_categories": [{"name": "arm", "sources": ["treatment", "dish"], "groups": {}}],
+                "cats": [*CATS, "arm"]}
+    _fig, ax, _ns, _state = case(run_fc, "created: combination as color_by",
+                                 {**combined, "color_by": ["arm"]}, colors=True)
+    R.check("created: combined values reach the script's legend whole",
+            sorted(set(legend_labels_exp(ax)) & {"IAA::dish1", "IAA::dish2", "2DG::dish1", "2DG::dish2"})
+            == ["2DG::dish1", "2DG::dish2", "IAA::dish1", "IAA::dish2"], f"{legend_labels_exp(ax)}")
+    case(run_fc, "created: combination with a second color_by column and pairwise statistics",
+         {**combined, "color_by": ["arm", "cell_line"], "statistical_test": "Welch's t-test"}, colors=True)
+    case(run_fc, "created: filter on combined values",
+         {**combined, "color_by": ["arm"],
+          "categorical_filters": {"arm": ["IAA::dish1", "2DG::dish2", "Cyanide::dish1"]}}, colors=True)
+    # Merged values and a band cut from another feature, used as shape and colour.
+    case(run_fc, "created: merged groups as color_by, band as shape_by",
+         {"custom_categories": [
+             {"name": "poison", "sources": ["treatment"],
+              "groups": {"glycolysis": ["IAA", "2DG"], "respiration": ["Cyanide", "Antimycin"]}},
+             {"name": "tau band", "source": VAR2, "cuts": [1.0], "labels": ["<= 1", "> 1"]}],
+          "cats": [*CATS, "poison", "tau band"], "categorical_filters": {},
+          "color_by": ["poison"], "shape_by": "tau band"}, colors=True)
 
 
 def hist_controls():
@@ -903,6 +935,35 @@ def filter_controls():
     R.check("filters except everything: capture is isin([]), not 'no filter'",
             collect_cat(CATS, full) == {"treatment": []}, f"{collect_cat(CATS, full)}")
 
+    # A created column is filtered like a file column: the widget and the capture read the
+    # frame that carries it, and the script creates it before its own filters run.
+    print("\n-- filters: created column --")
+    from src.custom_categories import add_custom_categories
+
+    created = [{"name": "arm", "sources": ["treatment", "dish"], "groups": {}}]
+    with_arm, cats = add_custom_categories(full, created), [*CATS, "arm"]
+    patch_streamlit()
+    _seed_filter_session({}, [])
+    st.session_state["arm_multiselect"] = ["IAA::dish1", "2DG::dish2"]
+    app_df = filters_widget(with_arm, cats)
+    captured = collect_cat(cats, with_arm)
+    R.check("filters created column: capture names its values",
+            {k: sorted(v) for k, v in captured.items()} == {"arm": ["2DG::dish2", "IAA::dish1"]},
+            f"{captured}")
+    state = base_state("2D Feature Distribution", "inhibitors.csv", cats, color_by=["arm"],
+                       categorical_filters=captured, custom_categories=created,
+                       analysis_columns=list(full.columns),
+                       method_params={"selected_x": VAR, "selected_y": VAR2,
+                                      "log_x": False, "log_y": False,
+                                      "marginal_plot_type": "gaussian fit",
+                                      "fit_regression": False, "fit_gmm_2d": False,
+                                      "gmm_max_components": 3, "gmm_min_weight_threshold": 0.1})
+    ns, _ = run_export(state, CSV, _wd("filter_created_column"))
+    app_ids, exp_ids = set(app_df["cell_id"]), set(ns["df"]["cell_id"])
+    R.check(f"filters created column: same rows survive ({len(app_ids)} app / {len(exp_ids)} export)",
+            app_ids == exp_ids and 0 < len(app_ids) < len(full),
+            f"app-only={len(app_ids - exp_ids)} exp-only={len(exp_ids - app_ids)}")
+
     _seed_filter_session({}, [])
 
 
@@ -910,6 +971,7 @@ SECTIONS = {
     "shared": shared_controls,
     "filters": filter_controls,
     "enc": encoding_controls,
+    "created": created_category_controls,
     "hist": hist_controls,
     "fc": fc_controls,
     "subcolor": subcolor_controls,

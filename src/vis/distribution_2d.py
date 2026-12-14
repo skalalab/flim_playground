@@ -406,10 +406,9 @@ def feature_2d_distribution_plot(df, unique_row_id_col, fov_name_col, selected_x
             if result['category'] != level:
                 continue
             group = result['color_group']
-            # The combined title carries a level name read from the file, which
-            # the removed heading used to neutralise; a code span still does.
-            label = (code_span(gmm_group_title(level, group)) if separate_by
-                     else html.escape(str(group)))
+            # Group and level names are file values: a code span keeps them literal
+            # (ctrl::mouse::day1 holds ":mouse:", which Markdown draws as an emoji).
+            label = code_span(gmm_group_title(level, group) if separate_by else group)
             # A model belongs to its own panel; colour already encodes Color by
             # and leaves no channel to attribute an overlay on the overview.
             overlay_axes = dict(zip(('xaxis', 'yaxis'), panel_axis[level])) if separate_by else {}

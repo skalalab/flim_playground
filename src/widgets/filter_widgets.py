@@ -1,6 +1,7 @@
 import pandas as pd
 import streamlit as st
 
+from src.column_roles import code_span
 from src.natural_sort import natural_tuple_sort
 from src.widgets.analysis_widget_state import number_input_default
 from src.widgets.multiselect_modes import (
@@ -20,8 +21,8 @@ def describe_selection(category, stored):
     """Describe a stored selection, listing excluded values for an "Except:" filter."""
     excluded = excluded_items(stored)
     if excluded is not None:
-        return f"{category} ≠ {', '.join(map(str, excluded))}"
-    return f"{category} = {', '.join(map(str, stored))}"
+        return f"{category} ≠ {', '.join(map(code_span, excluded))}"
+    return f"{category} = {', '.join(map(code_span, stored))}"
 
 
 def reachable_values(df, categories, selections, target):
@@ -156,7 +157,8 @@ def filters_widget(df, categorical_cols):
                 for other in categories_to_filter
                 if other != category and ALL_LABEL not in resolved_selections[other]
             ]
-            deselected = f"**{category}** = {', '.join(map(str, values))}"
+            # A combined value such as ctrl::mouse::day1 holds ":mouse:", an emoji in Markdown.
+            deselected = f"**{category}** = {', '.join(map(code_span, values))}"
             # A fallback to "All" can restore reachability. Name individual causes
             # only when the value remains unreachable under the final constraints.
             if causes and all(value not in reachable[category] for value in values):

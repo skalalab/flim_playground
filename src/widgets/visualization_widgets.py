@@ -1,3 +1,5 @@
+import re
+
 import streamlit as st
 from streamlit_sortables import sort_items
 
@@ -139,7 +141,9 @@ def _category_widget(categories, separate_by, category_key, column_key, last_cat
     st.session_state[last_category_key] = category
     st.session_state[column_key] = separate_by
     label = f"{separate_by} category"
-    if len(categories) <= 6:
+    # A segment's label is Markdown, where a combined value such as ctrl::mouse::day1
+    # draws ":mouse:" as an emoji; the dropdown shows every value as typed.
+    if len(categories) <= 6 and not any(re.search(r":[\w+-]+:", str(c)) for c in categories):
         return st.segmented_control(
             label, categories, selection_mode="single", key=category_key,
             on_change=_retain_category, args=(category_key, last_category_key),

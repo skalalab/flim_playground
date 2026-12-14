@@ -183,6 +183,23 @@ def test_the_thin_group_warning_spans_its_group_and_its_section(name, monkeypatc
     assert _carries_no_loose_markup(captured[0]), captured[0]
 
 
+def test_the_skipped_pair_warning_spans_its_groups(monkeypatch):
+    """A pair with an empty group is named in a warning; its labels are file values."""
+    from src.vis import feature_comparison
+
+    captured = []
+    monkeypatch.setattr(feature_comparison.st, "warning", lambda text, **kw: captured.append(text))
+    df = pd.DataFrame({"grp": ["ctrl"] * 3, "Area": [1.0, 2.0, 3.0]})
+
+    feature_comparison._add_effect_size_annotations(
+        go.Figure(), df, "Area", ["ctrl", "a::mouse::b"], "grp", [("ctrl", "a::mouse::b")], "black",
+        selected_pairs=[("ctrl", "a::mouse::b")], effect_size_method="Glass's Delta")
+
+    skipped = [text for text in captured if text.startswith("Skipping pair")]
+    assert skipped, captured
+    assert code_span("a::mouse::b") in skipped[0] and "::" not in _prose(skipped[0]), skipped[0]
+
+
 @pytest.mark.parametrize("name", MARKUP_NAMES)
 def test_the_dropped_channel_note_spans_both_of_its_columns(name):
     """The collapse note names the replicate column and the one it swallowed."""
@@ -192,6 +209,67 @@ def test_the_dropped_channel_note_spans_both_of_its_columns(name):
     # Preserve the intentional Shape by emphasis; inspect only the interpolated content.
     prose = _prose(note).replace("**Shape by**", "")
     assert not set(prose) & set("*_[]`"), prose
+
+
+# A combination such as ctrl::mouse::day1 holds ":mouse:", which Streamlit draws as an emoji.
+EMOJI_VALUE = "Drug::rat::Day 10"
+
+
+def _conflicting_filters_app():
+    import pandas as pd
+    import streamlit as st
+
+    from src.widgets.filter_widgets import filters_widget
+
+    st.session_state.setdefault("treatment_multiselect", ["DMSO"])
+    st.session_state.setdefault("arm_multiselect", ["Drug::rat::Day 10"])
+    filters_widget(pd.DataFrame({
+        "treatment": ["DMSO", "DMSO", "Drug", "Drug"],
+        "arm": ["DMSO::mouse::Day 2", "DMSO::mouse::Day 3", "Drug::rat::Day 10", "Drug::rat::Day 11"],
+    }), ["treatment", "arm"])
+
+
+def test_the_deselected_notice_spans_its_values():
+    """Filter values come from the file or a created column and must display literally."""
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_function(_conflicting_filters_app).run()
+
+    assert not at.exception
+    notice = next(str(m.value) for m in at.markdown if "Deselected" in str(m.value))
+    assert code_span(EMOJI_VALUE) in notice or code_span("DMSO") in notice, notice
+    assert "::" not in _prose(notice), notice
+
+
+def test_a_filter_cause_spans_its_values():
+    """The cause named in the notice ("no rows with arm = ...") holds values too."""
+    from src.widgets.filter_widgets import describe_selection
+    from src.widgets.multiselect_modes import EXCEPT_LABEL
+
+    assert describe_selection("arm", [EMOJI_VALUE]) == f"arm = {code_span(EMOJI_VALUE)}"
+    assert describe_selection("arm", [EXCEPT_LABEL, EMOJI_VALUE]) == f"arm ≠ {code_span(EMOJI_VALUE)}"
+
+
+def test_the_pearson_line_spans_its_group():
+    """Without Separate by the group label is still a file value inside Markdown."""
+    import streamlit as st
+
+    from src.vis.distribution_2d import feature_2d_distribution_plot
+
+    st.session_state.update(plot_point_size=5, plot_axis_label_size=18, plot_legend_size=16)
+    df = pd.DataFrame({
+        "cell_id": [str(i) for i in range(12)],
+        "x": [float(i) for i in range(12)],
+        "y": [float(i) * 2 + (i % 3) for i in range(12)],
+        "arm": [EMOJI_VALUE, "DMSO::mouse::Day 2"] * 6,
+    })
+
+    _fig, statistics, _ = feature_2d_distribution_plot(
+        df, unique_row_id_col="cell_id", fov_name_col=None, selected_x="x", selected_y="y",
+        color_by=["arm"])
+
+    assert f"**{code_span(EMOJI_VALUE)}:** Pearson r" in statistics, statistics
+    assert "::" not in _prose(statistics), statistics
 
 
 # --------------------------------------------- the markup that is ours and must survive

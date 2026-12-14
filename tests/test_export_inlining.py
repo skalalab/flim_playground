@@ -16,17 +16,17 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src import classify, collapse, dataset_io
+from src import classify, collapse, custom_categories, dataset_io
 from src.export_script import generate_script
 from src.vis import (
-    distribution_2d,
-    phasor,
     dimension_facets,
-    gmm_tables,
-    feature_comparison,
-    helpers,
-    feature_histogram,
     dimension_reduction,
+    distribution_2d,
+    feature_comparison,
+    feature_histogram,
+    gmm_tables,
+    helpers,
+    phasor,
     plot_defaults,
 )
 from src.widgets import encoding_state
@@ -39,6 +39,7 @@ INLINED_HELPERS = (
     dataset_io.resolve_row_id_col,
     dataset_io.coerce_majority_numeric_cols,
     collapse.collapse_rows,
+    custom_categories.add_custom_categories,
     encoding_state.drop_varying_channels,
     classify.run_classification,
     feature_comparison.superplot_display_frame,

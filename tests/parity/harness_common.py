@@ -82,6 +82,8 @@ def base_state(method, csv_name, categorical_cols, unique_row_id_col="cell_id",
         "subcolor_by": None,
         "categorical_cols": list(categorical_cols),
         "analysis_columns": analysis_columns,
+        # Columns created in Data Analysis; the script adds them before its filters.
+        "custom_categories": [],
         "point_size": 5,
         "axis_label_size": 12,
         "legend_size": 10,

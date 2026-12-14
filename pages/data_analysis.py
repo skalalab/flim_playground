@@ -11,6 +11,7 @@ from src.analysis_config import (
 )
 from src.collapse import collapse_rows
 from src.column_roles import code_span
+from src.custom_categories import add_custom_categories
 from src.dataset_io import (
     SUPPORTED_SUFFIXES,
     _render_reject,
@@ -64,6 +65,12 @@ from src.widgets.classification_widgets import (
     classification_result,
     classifier_hyperparams_widget,
     classifier_options_widget,
+)
+from src.widgets.custom_category_widgets import (
+    custom_categories,
+    custom_categories_widget,
+    reset_custom_category_form,
+    usable_custom_categories,
 )
 from src.widgets.encoding_state import (
     drop_varying_channels,
@@ -202,6 +209,8 @@ def _export_script_button(method, uploaded_file, categorical_cols, color_by, opa
         # Match the app's coercion skip set and removal of ignored columns.
         "ignored_cols": ignored_columns(),
         "analysis_columns": st.session_state.get("analysis_columns"),
+        # The script creates these itself, after pruning to the file's analysis columns.
+        "custom_categories": custom_categories(st.session_state, file_generation()),
         "point_size": st.session_state.plot_point_size,
         "axis_label_size": st.session_state.plot_axis_label_size,
         "legend_size": st.session_state.plot_legend_size,
@@ -407,6 +416,7 @@ with col1:
                     st.session_state.vis_df = None
                     st.session_state.analysis_columns = None
                     st.session_state.effective_fov_name_col = None
+                    reset_custom_category_form(st.session_state)
                     st.stop()
                 args = working_copy_arguments(
                     decision["roles"], decision["groups"], decision["group_names"])
@@ -490,6 +500,18 @@ with col1:
 with col2:
     if upload_complete:
         data_export_ready = False
+        created = usable_custom_categories(
+            st.session_state, file_generation(), st.session_state.vis_df,
+            categorical_cols, unique_row_id_col)
+        custom_categories_widget(
+            st.session_state.vis_df, categorical_cols, unique_row_id_col,
+            {*raw.columns, unique_row_id_col}, file_generation())
+        # A new frame, never the stored one. vis_df also feeds the export's filter
+        # capture, so the created columns must be in it; analysis_columns stays the file's.
+        st.session_state.vis_df = add_custom_categories(st.session_state.vis_df, created)
+        categorical_cols = [*categorical_cols, *(d["name"] for d in created)]
+        # A band column describes its own source: see the two guards below.
+        cut_from = {d["name"]: d["source"] for d in created if "cuts" in d}
         filtered_df = filters_widget(st.session_state.vis_df, categorical_cols)
         # Offer encoding controls supported by the selected plot.
         point_based = method not in ["Feature Histogram", "Classification"]
@@ -513,6 +535,12 @@ with col2:
             )
             # Keep any notices about channels dropped by collapse beside their controls.
             collapse_note = st.container()
+            if method == "Feature Comparison":
+                for _col in [*color_by, separate_by]:
+                    if _col and cut_from.get(_col) == selected_var:
+                        collapse_note.warning(
+                            f"{code_span(_col)} holds ranges of {code_span(selected_var)} itself, so its "
+                            f"groups differ in {code_span(selected_var)} by construction.")
             # Category selector and analysis controls precede the full-size plot.
             bivar_display_area = st.container() if method in bivar_methods else None
 
@@ -660,6 +688,7 @@ with col2:
                         fov_name_col=fov_name_col,
                         selected_features=selected_features,
                         classifier=classification_method,
+                        cut_from=cut_from,
                     )
                     if error_msg:
                         st.error(error_msg)

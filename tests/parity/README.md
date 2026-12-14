@@ -75,6 +75,11 @@ stays quick:
 - **Shared** — `color_by` (1 and 2 columns), `opacity_by`, `shape_by`, both together,
   `separate_by`, categorical filters, numerical filters, both together, point size, axis
   label size, legend size, colormap, show-group-counts
+- **Created columns** (`parity_controls.py created`) — columns made in the app's Create categorical
+  features section: a two-column combination as `color_by` (alone, with a second column and
+  pairwise statistics, and filtered on its `::` values), merged groups as `color_by` with a band
+  cut from another feature as `shape_by`. The filters section adds one created-column case through
+  the real widget and capture.
 - **Filters** (own section, `parity_controls.py filters`) — driven through the app's real
   `filters_widget()` and the page's real `_collect_*` helpers rather than a mirror, so a
   disagreement between filtering, capture and replay actually shows up: no filter ("All"),

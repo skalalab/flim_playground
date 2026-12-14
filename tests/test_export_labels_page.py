@@ -209,7 +209,9 @@ def test_histogram_single_component_keeps_read_only_details_without_rename_contr
     at.session_state.analysis_control_apply_gmm = True
     at.radio[1].set_value("Feature Histogram").run(timeout=60)
     assert not at.exception, [e.value for e in at.exception]
-    assert not at.dataframe and not at.text_input
+    # The created-columns form keeps its own text boxes inside its closed section.
+    assert not at.dataframe
+    assert not any(w.label == "Exported column name" for w in at.text_input)
     assert not any(w.label.startswith("GMM details") for w in at.expander)
     assert any("flim-gmm-table" in w.value for w in at.markdown)
     assert any("H-index" in w.value for w in at.markdown)

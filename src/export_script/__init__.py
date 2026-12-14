@@ -17,6 +17,7 @@ from src.export_script.mpl_helpers import scatter_with_encodings
 from src.export_script.skeleton import (
     MethodSpec,
     _build_config_section,
+    _build_custom_categories,
     _build_data_loading,
     _build_derived_export_helpers,
     _build_filters,
@@ -51,6 +52,8 @@ def generate_script(state: dict) -> str:
         _build_preamble(spec, state),
         _build_config_section(spec, state),
         _build_data_loading(state),
+        # After the analysis-column prune and before the filters, which may use them.
+        _build_custom_categories(state),
         _build_filters(state),
         _build_derived_export_helpers(spec),
         spec.build(state),

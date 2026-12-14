@@ -262,6 +262,23 @@ if _warning_msg:
 """
 
 
+def _build_custom_categories(state: dict) -> str:
+    """Create the categorical columns the user defined, with the app's own function."""
+    definitions = state.get("custom_categories") or []
+    if not definitions:
+        return ""
+    from pprint import pformat
+
+    from src.custom_categories import add_custom_categories
+
+    divider = "# " + "=" * 60
+    return (f"{divider}\n# Created categorical features — the same function the app runs "
+            f"(src/custom_categories.py)\n{divider}\n"
+            f"{_extract_source(add_custom_categories)}\n"
+            f"CUSTOM_CATEGORIES = {pformat(definitions, sort_dicts=False, width=100)}\n"
+            "df = add_custom_categories(df, CUSTOM_CATEGORIES)\n")
+
+
 def _build_filters(state: dict) -> str:
     cat_filters = state.get("categorical_filters", {})
     num_filters = state.get("numerical_filters", [])

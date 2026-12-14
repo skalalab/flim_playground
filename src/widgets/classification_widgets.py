@@ -4,6 +4,7 @@ from itertools import combinations
 import pandas as pd
 import streamlit as st
 
+from src.column_roles import code_span
 from src.emojis import happy_emoji, sad_emoji
 from src.vis.plot_defaults import DEFAULT_AXIS_LABEL_FONT_SIZE, DEFAULT_LEGEND_FONT_SIZE
 from src.widgets.analysis_widget_state import (
@@ -198,7 +199,8 @@ def columns_holding_every_class(labelled, candidates):
             and labelled.groupby(column)["classes"].nunique().eq(n_classes).all()]
 
 
-def classifier_options_widget(df, categorical_cols, fov_name_col, selected_features, classifier):
+def classifier_options_widget(df, categorical_cols, fov_name_col, selected_features, classifier,
+                              cut_from=None):
     available_categories = [category for category in categorical_cols if category in df.columns and df[category].nunique() > 1 and category != fov_name_col]
     # The split controls show only for a valid class choice, and train size and folds
     # take turns in one slot; keep each value while its widget is hidden.
@@ -244,6 +246,14 @@ def classifier_options_widget(df, categorical_cols, fov_name_col, selected_featu
         return f"No categorical feature available for classification. Classification requires a categorical column with at least two distinct values {sad_emoji}.", None, None, None, None, None, None, None
     if len(classify_by_options) == 0:
         return f"Please select at least one category for classification. {sad_emoji}", None, None, None, None, None, None, None
+    # cut_from maps a created band column to the feature it was cut from. With that
+    # feature among the inputs the model reads the class off it, and the score means nothing.
+    for column in classify_by_options:
+        source = (cut_from or {}).get(column)
+        if source in selected_features:
+            return (f"{code_span(column)} holds ranges of {code_span(source)}, so {code_span(source)} predicts "
+                    f"it by construction. Remove {code_span(source)} from the features, or classify by "
+                    f"another column {sad_emoji}."), None, None, None, None, None, None, None
 
     df = df.copy()
     df['classes'] = df[classify_by_options].agg('_'.join, axis=1)
@@ -330,7 +340,7 @@ def classifier_options_widget(df, categorical_cols, fov_name_col, selected_featu
             with size_col:
                 splits = st.slider("Train size (proportion of training data)", 0.5, 0.9, control_default(st.session_state, "analysis_control_train_size", 0.7), 0.1, key="analysis_control_train_size")
             split_text = f"trained on {int(splits*100)}% of the data"
-        st.write(f"Running {classifier} to classify between: {selected_option_text}, {split_text} {happy_emoji}.")
+        st.write(f"Running {classifier} to classify between: {code_span(selected_option_text)}, {split_text} {happy_emoji}.")
         return "", df_classify, sampling_method, class_weight, threshold_method, splits, (None if split_by == "None" else split_by), n_folds
     
 def classification_result(state, df_classify, method, splits, sampling_method, class_weight,

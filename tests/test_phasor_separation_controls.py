@@ -8,8 +8,12 @@ CATEGORY_KEY = "vis_encoding_phasor_category"
 def app():
     import pandas as pd
     import streamlit as st
+
+    from src.widgets.analysis_widget_state import (
+        analysis_control_keys,
+        preserve_analysis_controls,
+    )
     from src.widgets.visualization_widgets import visual_encoding_channels_widget
-    from src.widgets.analysis_widget_state import analysis_control_keys, preserve_analysis_controls
     method = st.selectbox("Method", ["Phasor", "FC", "DR", "Histogram"], key="method")
     preserve_analysis_controls(st.session_state, analysis_control_keys(st.session_state))
     if st.checkbox("Review", key="review"):
@@ -93,12 +97,14 @@ def test_no_separator_is_default():
 
 def test_analysis_page_passes_separator_to_plot_and_export(monkeypatch, install_page_table):
     from pathlib import Path
+
     import numpy as np
     import pandas as pd
     import plotly.graph_objects as go
-    from src import dataset_io, export_script
-    from src.vis import phasor
+
     from src import analysis_config as acw
+    from src import export_script
+    from src.vis import phasor
     g, s = "Lifetime fit free_ch1: G(1st)", "Lifetime fit free_ch1: S(1st)"
     df = pd.DataFrame({"id": list("abcdefgh"), "day": ["D1", "D2"] * 4,
                        "treatment": ["A", "A", "B", "B"] * 2,
@@ -152,6 +158,7 @@ def test_analysis_page_passes_separator_to_plot_and_export(monkeypatch, install_
 
 def category_app():
     import streamlit as st
+
     from src.widgets.visualization_widgets import phasor_category_widget
     options = st.session_state.get("categories", ["Day 2", "Day 10", "N/A"])
     separator = st.session_state.get("separator", "day")
@@ -193,10 +200,24 @@ def test_many_categories_use_dropdown_and_preserve_selected_value():
     assert at.session_state.result == "Day 2"
 
 
+def test_a_value_holding_an_emoji_shortcode_uses_the_dropdown():
+    """A segment's label is Markdown: ctrl::mouse::day1 would draw ":mouse:" as an emoji."""
+    at = AppTest.from_function(category_app)
+    at.session_state.categories = ["ctrl::mouse::day1", "ctrl::rat::day1"]
+    run(at)
+    assert at.selectbox(key=CATEGORY_KEY).options == ["ctrl::mouse::day1", "ctrl::rat::day1"]
+    assert at.session_state.result == "ctrl::mouse::day1"
+    # Colons that close no word are plain text, so two combined columns keep their buttons.
+    at.session_state.categories = ["ctrl::day1", "drug::day1"]
+    run(at)
+    assert at.button_group(key=CATEGORY_KEY).value == "ctrl::day1"
+
+
 def test_chart_wrapper_keeps_native_plot_and_geometry():
     import json
     def chart_app():
         import plotly.graph_objects as go
+
         from src.widgets.plot_layout import phasor_chart
         fig = go.Figure(go.Scatter(x=[.3,.4], y=[.2,.3]),
                         layout=dict(meta={"phasor_subplot_layout": {"plot_height": 1.2}}))
