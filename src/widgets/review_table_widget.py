@@ -363,7 +363,7 @@ def applied_summary(decision, loaded=None):
             unsafe_allow_html=True)
         # Handle the click in review_gate before its slot renders, so review opens
         # and analysis settings are preserved in the same run.
-        st.button("✏️ Fix Categorical & Numerical features", key=_REOPEN,
+        st.button("✏️ Edit column roles", key=_REOPEN,
                   help="Choose which columns are filters and Color by options, which "
                        "are plottable features, and how features are grouped.")
 
