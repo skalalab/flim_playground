@@ -450,6 +450,8 @@ with col1:
             st.session_state, file_generation(), df, categorical_cols, unique_row_id_col)
         with fix_row or summary_slot:    # beside Edit column roles; its form opens at the top of the right column
             custom_categories_button(len(created))
+        # A thin rule between the table's own lines and the feature pickers (33 px with its gaps).
+        st.html("<hr style='margin:0; border:0; border-top:1px solid currentColor; opacity:0.2'>")
         if method in univar_methods:
             selected_var = single_feature_select_widget(feature_groups_dict, n_per_row=2)
             if method == "Feature Comparison":
