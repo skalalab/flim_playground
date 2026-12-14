@@ -337,6 +337,7 @@ def applied_summary(decision, loaded=None):
     Count the full role decision, including Ignored columns removed during loading.
     Given `loaded`, the loaded frame's columns, Categorical and Numerical count only
     columns that loaded: a mostly-text column marked Numerical is left out.
+    A loaded frame also ends the line with the session's happy emoji: the only sign of success.
     Returns the reopen button's row (None without roles), so the page can add a button beside it.
     """
     roles = decision.get("roles") or {}
@@ -360,7 +361,7 @@ def applied_summary(decision, loaded=None):
         st.markdown(
             "<style>.st-key-review_summary{margin-top:-0.5rem}</style>"
             "<div style='font-size:0.875rem;opacity:0.75;line-height:1.5rem'>"
-            f"<b>{html.escape(name)}</b>:&nbsp;{tally}</div>",
+            f"<b>{html.escape(name)}</b>:&nbsp;{tally}{'' if loaded is None else ' ' + happy_emoji}</div>",
             unsafe_allow_html=True)
         # Handle the click in review_gate before its slot renders, so review opens
         # and analysis settings are preserved in the same run.

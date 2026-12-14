@@ -224,6 +224,14 @@ def test_the_summary_counts_only_columns_that_loaded(acw, monkeypatch):
     assert "1 Categorical" in shown and "1 Numerical" in shown and "1 Ignore" in shown, shown
 
 
+def test_the_summary_ends_with_the_happy_emoji_only_for_a_table_that_loaded(acw, monkeypatch):
+    """The emoji is the page's one sign of success, so a table that failed to load gets none."""
+    decision = {"roles": {"cell_id": ROLE_ROW_ID, "treatment": ROLE_CATEGORICAL, "Area": ROLE_NUMERICAL}}
+    loaded = _summary(monkeypatch, decision, loaded=["cell_id", "treatment", "Area"])
+    assert loaded.rstrip().endswith(f"1 Numerical {gate.happy_emoji}"), loaded
+    assert gate.happy_emoji not in _summary(monkeypatch, decision)
+
+
 def test_the_summary_calls_an_unsaved_working_copy_auto_detected(acw, monkeypatch):
     gate.review_gate(_Upload("iris.csv"), _frame())
     gate.st.session_state._review_confirmed = True          # Use for this upload

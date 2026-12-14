@@ -27,7 +27,7 @@ from src.column_roles import (
     validate_roles,
 )
 from src.config import get_all_feature_extractors
-from src.emojis import happy_emoji, sad_emoji
+from src.emojis import sad_emoji
 
 # Calamine formats accepted by exported scripts, including formats the uploader omits.
 SPREADSHEET_SUFFIXES = (".xlsx", ".xlsm", ".xlsb", ".xls", ".ods")
@@ -761,12 +761,15 @@ def interpret_frame(df, categorical_cols, unique_row_id_col, fov_name_col,
 
 
 def render_interpretation(upload_complete, warning_msg, error_msg):
-    """Draw interpret_frame's messages: the rejection, or the warnings and the success line."""
+    """Draw interpret_frame's messages: the rejection, or the warnings.
+
+    A table that loaded says so through the role summary alone, which ends with the emoji
+    (review_table_widget.applied_summary): a line of its own took 40 px of the left column.
+    """
     if not upload_complete:
         _render_reject(error_msg, warning_msg)
         return
     _render_warning(warning_msg)
-    st.write(f"Data uploaded successfully {happy_emoji}")
 
 
 def interpret_table(df, categorical_cols, unique_row_id_col, fov_name_col,
