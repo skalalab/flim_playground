@@ -21,6 +21,7 @@ from .dimension_facets import (
     dimension_facet_layout,
     dimension_ranges,
     normalize_dimension_categories,
+    slice_point_trace,
 )
 from .helpers import (
     add_interleaved_points_trace,
@@ -201,18 +202,7 @@ def dimension_reduction_plot(df, unique_row_id_col, selected_features, colored_b
             if not keep.any():
                 continue
             trace = overview.data[trace_index]
-            spec = trace.to_plotly_json()
-            spec.pop("type")
-            # Read original arrays: to_plotly_json may serialize numeric arrays.
-            for field in ("x", "y"):
-                value = getattr(trace, field)
-                if value is not None:
-                    spec[field] = np.asarray(value)[keep]
-            spec["text"] = identifiers[rows[keep]]
-            for field in ("symbol", "opacity"):
-                value = getattr(trace.marker, field)
-                if np.ndim(value):  # A single style already covers the kept points.
-                    spec["marker"][field] = np.asarray(value)[keep]
+            spec = slice_point_trace(trace, keep, identifiers[rows[keep]])
             spec.update(xaxis=xaxis, yaxis=yaxis, showlegend=False,
                         meta=dict(facet_role="points", facet_slot=slot))
             fig.add_trace(scatter_cls(**spec))

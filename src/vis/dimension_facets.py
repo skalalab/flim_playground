@@ -4,6 +4,25 @@ import numpy as np
 from src.natural_sort import natural_tuple_sort
 
 
+def slice_point_trace(trace, keep, text):
+    """Spec of a Plotly point trace keeping only the ``keep`` points, with hover ``text``.
+
+    Arrays are read from the trace itself, because to_plotly_json may serialize numerics.
+    """
+    spec = trace.to_plotly_json()
+    spec.pop("type")
+    for field in ("x", "y"):
+        value = getattr(trace, field)
+        if value is not None:
+            spec[field] = np.asarray(value)[keep]
+    spec["text"] = text
+    for field in ("symbol", "opacity"):
+        value = getattr(trace.marker, field)
+        if np.ndim(value):  # A single style already covers the kept points.
+            spec["marker"][field] = np.asarray(value)[keep]
+    return spec
+
+
 def normalize_dimension_categories(df, columns):
     """Keep missing categorical observations in the loader's existing N/A group."""
     df = df.copy()

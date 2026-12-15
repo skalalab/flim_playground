@@ -324,13 +324,13 @@ def _build_visual_encoding(*, overlap_point: bool = True, group_column_expr: str
     into one axes in the app's global point order.
     """
     from src.natural_sort import natural_key, natural_tuple_sort, tuple_natural_key
-    from src.vis.helpers import create_opacity_mapping, format_group_label
+    from src.vis.helpers import _palette_rgb, create_opacity_mapping, format_group_label
 
     # Include natural-sort dependencies and shared legend wording in Matplotlib format.
     helpers_src = _extract_source(natural_key, tuple_natural_key, natural_tuple_sort,
                                   create_opacity_mapping, format_group_label)
     # Extract Matplotlib-adapted color/shape maps and scatter helpers from this module
-    mpl_helpers = [create_color_map, create_shape_map, add_encoding_legend_entries]
+    mpl_helpers = [_palette_rgb, create_color_map, create_shape_map, add_encoding_legend_entries]
     if interleave:
         from src.vis.dimension_facets import dimension_interleaved_indices
 

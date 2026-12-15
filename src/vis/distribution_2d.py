@@ -19,6 +19,7 @@ from .dimension_facets import (
     category_facet_groups,
     category_panel_rows,
     dimension_facet_layout,
+    slice_point_trace,
 )
 from .gmm_tables import gmm_component_table, gmm_group_title, gmm_tables_html
 from .helpers import (
@@ -372,18 +373,8 @@ def feature_2d_distribution_plot(df, unique_row_id_col, selected_x,
                 keep = np.isin(row_positions, positions)
                 if not keep.any():
                     continue
-                spec = trace.to_plotly_json()
-                spec.pop('type')
-                # Read the original arrays: to_plotly_json may serialize numerics.
-                for field in ('x', 'y'):
-                    value = getattr(trace, field)
-                    if value is not None:
-                        spec[field] = np.asarray(value)[keep]
-                spec['text'] = result_df.iloc[row_positions[keep]][unique_row_id_col].to_numpy()
-                for field in ('symbol', 'opacity'):
-                    value = getattr(trace.marker, field)
-                    if np.ndim(value):  # A single style already covers the kept points.
-                        spec['marker'][field] = np.asarray(value)[keep]
+                spec = slice_point_trace(
+                    trace, keep, result_df.iloc[row_positions[keep]][unique_row_id_col].to_numpy())
                 # One shared legend on the overview reports whole-dataset counts,
                 # so the base trace's name and legend flag are kept verbatim.
                 spec.update(xaxis=xaxis, yaxis=yaxis,

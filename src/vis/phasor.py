@@ -10,7 +10,7 @@ import streamlit as st
 
 from src.collapse import collapse_rows
 
-from .dimension_facets import category_panel_rows
+from .dimension_facets import category_panel_rows, slice_point_trace
 from .helpers import (
     add_interleaved_points_trace,
     format_group_label,
@@ -232,17 +232,8 @@ def _compose_phasor_categories(base, df, panels, separate_by, row_id_col,
             batches.append((trace, row_positions, keep))
         seen_colors = set()
         for trace, row_positions, keep in batches:
-            spec = trace.to_plotly_json()
-            spec.pop("type")
-            for field in ("x", "y"):
-                value = getattr(trace, field)
-                if value is not None:
-                    spec[field] = np.asarray(value)[keep]
-            spec["text"] = df.iloc[row_positions[keep]][row_id_col].to_numpy()
-            for field in ("symbol", "opacity"):
-                value = getattr(trace.marker, field)
-                if np.ndim(value):  # A single style already covers the kept points.
-                    spec["marker"][field] = np.asarray(value)[keep]
+            spec = slice_point_trace(trace, keep,
+                                     df.iloc[row_positions[keep]][row_id_col].to_numpy())
             group = trace.legendgroup
             spec.update(name=format_group_label(group, counts[group], show_counts),
                         xaxis="x", yaxis="y", showlegend=False,

@@ -36,7 +36,7 @@ def get_effect_size_threshold_capture(session_state, effect_size_method, selecte
 def _build_feature_comparison(state: dict) -> str:
     from src.export_labels import available_label_column
     from src.vis import subcolor_palette
-    from src.vis.helpers import _palette_rgb, _sorted_levels
+    from src.vis.helpers import _sorted_levels
     from src.vis.feature_comparison import (
         _calculate_effect_size,
         _compute_bracket_position,
@@ -61,7 +61,7 @@ def _build_feature_comparison(state: dict) -> str:
     # handling. Include the palette module before its callers and name _sorted_levels
     # explicitly: _extract_source does not resolve transitive dependencies.
     subcolor_src = _extract_module_source(subcolor_palette) + "\n" + _extract_source(
-        _palette_rgb, _sorted_levels, interleave_point_batches, create_subcolor_map,
+        _sorted_levels, interleave_point_batches, create_subcolor_map,
     )
     effect_size_src = _extract_source(
         glass_delta, cohens_d, _compute_bracket_position, _estimate_density_1d,

@@ -7,21 +7,11 @@ pyplot imported inside function bodies. The app's versions return Plotly-specifi
 
 def create_color_map(groups, colormap, alpha=0.8, byte_colors=True):
     """Map group names to RGBA, matching Plotly's integer RGB channels."""
-    import matplotlib.pyplot as plt
-    import seaborn as sns
-    try:
-        if colormap in ("viridis", "plasma", "inferno", "magma", "cividis"):
-            cmap = plt.colormaps[colormap]
-            if len(groups) == 1:
-                palette = [cmap(0.5)]
-            else:
-                palette = [cmap(i / (len(groups) - 1)) for i in range(len(groups))]
-        else:
-            palette = sns.color_palette(colormap, n_colors=len(groups))
-    except (ValueError, KeyError):
-        palette = sns.color_palette("tab10", n_colors=len(groups))
-    return {g: (*(tuple(int(channel * 255) / 255 for channel in palette[i][:3])
-                  if byte_colors else palette[i][:3]), alpha)
+    from src.vis.helpers import _palette_rgb
+
+    palette = _palette_rgb(colormap, len(groups))
+    return {g: (*(tuple(int(channel * 255) / 255 for channel in palette[i])
+                  if byte_colors else palette[i]), alpha)
             for i, g in enumerate(groups)}
 
 

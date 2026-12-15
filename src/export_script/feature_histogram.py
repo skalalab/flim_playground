@@ -27,10 +27,10 @@ def _build_feature_histogram(state: dict) -> str:
         histogram_skewness,
         prepare_histogram,
     )
-    from src.vis.helpers import _find_best_gmm, log10_columns
+    from src.vis.helpers import _find_best_gmm, _palette_rgb, log10_columns
 
     helpers = [natural_key, tuple_natural_key, natural_tuple_sort,
-               histogram_legend_label, create_color_map, plotly_dash_style, histogram_bin_settings,
+               histogram_legend_label, _palette_rgb, create_color_map, plotly_dash_style, histogram_bin_settings,
                histogram_bin_edges, histogram_skewness, _find_best_gmm,
                find_intersection, _assign_subpopulation_labels, histogram_gmm,
                prepare_histogram, format_feature_label, histogram_labels, style_axes_like_app]
