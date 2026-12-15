@@ -280,7 +280,7 @@ def render_distribution_component_tables(tables, separate_by, component_editor):
     return names
 
 
-def feature_2d_distribution_plot(df, unique_row_id_col, fov_name_col, selected_x,
+def feature_2d_distribution_plot(df, unique_row_id_col, selected_x,
                                  selected_y, color_by=None, shape_by=None, opacity_by=None,
                                  marginal_plot_type='None', colormap="tab10",
                                  row_id_label="ID", separate_by=None, analysis_options=None,
@@ -330,14 +330,12 @@ def feature_2d_distribution_plot(df, unique_row_id_col, fov_name_col, selected_x
         result_df[label_column] = assignments
 
     hover = [hover_field(row_id_label, '%{text}')]
-    if fov_name_col is not None:
-        hover.append(hover_field(fov_name_col, '%{customdata}'))
     hover.extend([hover_field(pretty_x, '%{x}'), hover_field(pretty_y, '%{y}'), '<extra></extra>'])
     base = go.Figure()
     show_counts = st.session_state.get('plot_show_group_counts', False)
     point_cls = add_interleaved_points_trace(
         base, grouped, color_map, shape_map, opacity_map, [selected_x, selected_y],
-        point_id, fov_name_col, hovertemplate=''.join(hover), show_counts=show_counts)
+        point_id, hovertemplate=''.join(hover), show_counts=show_counts)
     fig = go.Figure() if separate_by else base
     composition = None
     panel_axis = {}
@@ -378,7 +376,7 @@ def feature_2d_distribution_plot(df, unique_row_id_col, fov_name_col, selected_x
                 spec = trace.to_plotly_json()
                 spec.pop('type')
                 # Read the original arrays: to_plotly_json may serialize numerics.
-                for field in ('x', 'y', 'customdata'):
+                for field in ('x', 'y'):
                     value = getattr(trace, field)
                     if value is not None:
                         spec[field] = np.asarray(value)[keep]

@@ -39,9 +39,9 @@ def render(source, **kwargs):
     primary, label, _ = collapse_rows(source.dropna(subset=["value"]), "dish",
                                      ["treatment", kwargs.get("separate_by")], "cell_id")
     return feature_comparison.feature_comparison_plot(
-        primary, label, None, "value", ["treatment"], row_id_label="dish",
+        primary, label, "value", ["treatment"], row_id_label="dish",
         collapse_by="dish", source_df=source, source_row_id_col="cell_id",
-        source_fov_name_col="image_name", source_row_id_label="cell_id", **kwargs)
+        source_row_id_label="cell_id", **kwargs)
 
 
 def layer(fig, role):
@@ -61,8 +61,7 @@ def test_overlay_keeps_each_original_cell_and_each_dish_mean(controls):
     assert sum(len(t.y) for t in layer(fig, "replicate")) == 6
     assert sorted(y for t in layer(fig, "replicate") for y in t.y) == [6, 10, 16, 20, 36, 40]
     assert set(positions(layer(fig, "observation"))) == set(source.cell_id)
-    assert all("cell_id" in t.hovertemplate and "image_name" in t.hovertemplate
-               for t in layer(fig, "observation"))
+    assert all("cell_id" in t.hovertemplate for t in layer(fig, "observation"))
 
 
 def test_summary_weights_dishes_equally_instead_of_cells(controls):

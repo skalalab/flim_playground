@@ -32,7 +32,7 @@ def app_phasor(df, harmonic, color_by):
     patch_streamlit()
     from src.vis.phasor import phasor_plot
 
-    return phasor_plot(df.copy(), "cell_id", "image_name", CHANNEL,
+    return phasor_plot(df.copy(), "cell_id", CHANNEL,
                        color_by=color_by, colormap="tab10", f=0.08, harmonic=harmonic)
 
 
@@ -82,7 +82,7 @@ def run_case(app_df, harmonic):
 
 
 def main():
-    app_df, _ = load_app_df(CSV, CATS, "cell_id", "image_name")
+    app_df, _ = load_app_df(CSV, CATS, "cell_id")
     print(f"\n=== Phasor parity — inhibitors.csv ({len(app_df)} cells) ===")
     for harmonic in (1, 2):
         run_case(app_df, harmonic)

@@ -32,7 +32,7 @@ EXAMPLES = REPO / "example_data" / "Data_Analysis"
 WORK_ROOT = HERE / "_work"
 
 
-def load_app_df(csv_path, categorical_cols, unique_row_id_col, fov_name_col):
+def load_app_df(csv_path, categorical_cols, unique_row_id_col):
     """Replicate the app's load path: read -> check_and_fix -> get_features prune.
 
     Mirrors src/dataset_io.py::get_features without the Streamlit/config layer, so the
@@ -46,7 +46,7 @@ def load_app_df(csv_path, categorical_cols, unique_row_id_col, fov_name_col):
     )
 
     df = pd.read_csv(csv_path, index_col=False)
-    df, _w, err = check_and_fix_df(df, categorical_cols, unique_row_id_col, fov_name_col)
+    df, _w, err = check_and_fix_df(df, categorical_cols, unique_row_id_col)
     assert err == "", err
     # Resolve identifiers before coercion, matching the app's load order.
     df, unique_row_id_col = resolve_row_id_col(df, unique_row_id_col)
@@ -60,7 +60,7 @@ def load_app_df(csv_path, categorical_cols, unique_row_id_col, fov_name_col):
 
 
 def base_state(method, csv_name, categorical_cols, unique_row_id_col="cell_id",
-               fov_name_col="image_name", analysis_columns=None, **overrides):
+               analysis_columns=None, **overrides):
     """Mirror the dict pages/data_analysis.py::_export_script_button collects.
 
     Keep shared keys synchronized with the page's capture function. Store controls
@@ -71,7 +71,6 @@ def base_state(method, csv_name, categorical_cols, unique_row_id_col="cell_id",
     state = {
         "csv_filename": csv_name,
         "unique_row_id_col": unique_row_id_col,
-        "fov_name_col": fov_name_col,
         "method": method,
         "categorical_filters": {},
         "numerical_filters": [],

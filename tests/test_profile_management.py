@@ -272,7 +272,7 @@ def test_reuploaded_export_labels_follow_ordinary_detection_and_review(column):
     args = working_copy_arguments(roles, {})
     assert args["categorical_cols"] == [column]
     result, features, valid, _ = interpret_frame(
-        data.copy(), args["categorical_cols"], args["unique_row_id_col"], None,
+        data.copy(), args["categorical_cols"], args["unique_row_id_col"],
         ignored_cols=args["ignored_cols"], feature_groups=args["feature_groups"])[:4]
     assert valid and result[column].tolist() == data[column].tolist()
     assert column not in {feature for group in features.values() for feature in group}
@@ -295,7 +295,7 @@ def test_a_clustering_name_the_file_owns_reaches_the_plots_as_a_measurement():
     args = working_copy_arguments(roles, {})
 
     out, groups, upload_complete, _ = interpret_frame(
-        df, args["categorical_cols"], args["unique_row_id_col"], None,
+        df, args["categorical_cols"], args["unique_row_id_col"],
         ignored_cols=args["ignored_cols"], feature_groups=args["feature_groups"])[:4]
 
     assert upload_complete

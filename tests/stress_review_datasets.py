@@ -71,10 +71,9 @@ def one(path):
         return "BLOCKED", f"{summary} | {blocked.replace(chr(10), ' ')[:96]}", failures
 
     args = working_copy_arguments(roles, groups)
-    # User tables have no designated FOV role, matching the page's blank FOV argument.
     frame, feature_groups, ok, row_id, warning, error = interpret_frame(
         df.copy(), args["categorical_cols"], args["unique_row_id_col"],
-        "", ignored_cols=args["ignored_cols"],
+        ignored_cols=args["ignored_cols"],
         feature_groups=args["feature_groups"], scope_warning=scope_warning)
     render_interpretation(ok, warning, error)
     if not ok:

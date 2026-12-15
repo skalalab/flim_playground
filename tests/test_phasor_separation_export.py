@@ -27,7 +27,6 @@ def _state(
     return {
         "csv_filename": "phasor.csv",
         "unique_row_id_col": "cell_id",
-        "fov_name_col": "image_name",
         "method": "Phasor Plot",
         "categorical_filters": {},
         "numerical_filters": [],

@@ -108,28 +108,28 @@ def _shapes_above(fig):
 
 def _run_feature_comparison(df):
     return _figure(feature_comparison_plot(
-        df, unique_row_id_col="cell_id", fov_name_col="image_name",
+        df, unique_row_id_col="cell_id",
         selected_var="feat_x", color_by=["group"],
     ))
 
 
 def _run_2d(df):
     return _figure(feature_2d_distribution_plot(
-        df, unique_row_id_col="cell_id", fov_name_col="image_name",
+        df, unique_row_id_col="cell_id",
         selected_x="feat_x", selected_y="feat_y", color_by=["group"],
     ))
 
 
 def _run_phasor(df):
     return _figure(phasor_plot(
-        df, unique_row_id_col="cell_id", fov_name_col="image_name",
+        df, unique_row_id_col="cell_id",
         selected_channel=PHASOR_CHANNEL, color_by=["group"],
     ))
 
 
 def _run_dimension_reduction(df):
     return _figure(dimension_reduction_plot(
-        df, unique_row_id_col="cell_id", fov_name_col="image_name",
+        df, unique_row_id_col="cell_id",
         selected_features=["feat_x", "feat_y", G_COL], colored_by=["group"], method="PCA",
     ))
 

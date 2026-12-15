@@ -13,7 +13,7 @@ from src import dataset_io
 def test_an_exactly_named_categorical_is_still_handled():
     """An exact categorical match is stringified and filled with "N/A"."""
     df = pd.DataFrame({"id": ["a", "b"], "treatment": ["DMSO", None], "f": [1.0, 2.0]})
-    fixed, _warning, error = dataset_io.check_and_fix_df(df, ["treatment"], "id", "")
+    fixed, _warning, error = dataset_io.check_and_fix_df(df, ["treatment"], "id")
     assert error == ""
     assert list(fixed["treatment"]) == ["DMSO", "N/A"]
 
@@ -21,7 +21,7 @@ def test_an_exactly_named_categorical_is_still_handled():
 def test_a_differently_spelled_categorical_is_not_matched():
     """`Treatments` does not read as the configured `treatment`."""
     df = pd.DataFrame({"id": ["a", "b"], "Treatments": ["DMSO", None], "f": [1.0, 2.0]})
-    fixed, _warning, error = dataset_io.check_and_fix_df(df, ["treatment"], "id", "")
+    fixed, _warning, error = dataset_io.check_and_fix_df(df, ["treatment"], "id")
     assert error == ""
     # Untouched: not renamed, not stringified, not "N/A"-filled.
     assert "Treatments" in fixed.columns
@@ -32,7 +32,7 @@ def test_a_differently_spelled_categorical_is_not_matched():
 def test_matching_is_case_sensitive():
     """Categorical matching is case-sensitive."""
     df = pd.DataFrame({"id": ["a", "b"], "Treatment": ["DMSO", "PBS"], "f": [1.0, 2.0]})
-    fixed, _warning, _error = dataset_io.check_and_fix_df(df, ["treatment"], "id", "")
+    fixed, _warning, _error = dataset_io.check_and_fix_df(df, ["treatment"], "id")
     assert "Treatment" in fixed.columns
     assert "treatment" not in fixed.columns
 
@@ -40,7 +40,7 @@ def test_matching_is_case_sensitive():
 def test_a_plural_column_is_not_folded_onto_its_singular():
     """Distinct singular and plural headers survive without a collision warning."""
     df = pd.DataFrame({"id": ["a", "b"], "ns": ["x", "y"], "n": ["p", "q"]})
-    fixed, warning, _error = dataset_io.check_and_fix_df(df, ["n"], "id", "")
+    fixed, warning, _error = dataset_io.check_and_fix_df(df, ["n"], "id")
     assert {"n", "ns"} <= set(fixed.columns)
     assert "also reads as the categorical column" not in warning
 
@@ -50,7 +50,7 @@ def test_a_plural_column_is_not_folded_onto_its_singular():
 def test_the_frame_keeps_the_files_own_spelling():
     """A differently spelled configured name does not rename the file's header."""
     df = pd.DataFrame({"id": ["a", "b"], "Cell Line": ["A549", "MCF7"], "f": [1.0, 2.0]})
-    fixed, _warning, _error = dataset_io.check_and_fix_df(df, ["cell_line"], "id", "")
+    fixed, _warning, _error = dataset_io.check_and_fix_df(df, ["cell_line"], "id")
     assert "Cell Line" in fixed.columns
     assert "cell_line" not in fixed.columns
 
@@ -58,17 +58,9 @@ def test_the_frame_keeps_the_files_own_spelling():
 def test_two_headers_that_used_to_collide_both_survive():
     """Headers differing in punctuation remain separate without collision warnings."""
     df = pd.DataFrame({"id": ["a", "b"], "IL-18": ["hi", "lo"], "IL_18": ["p", "q"]})
-    fixed, warning, _error = dataset_io.check_and_fix_df(df, ["IL-18", "IL_18"], "id", "")
+    fixed, warning, _error = dataset_io.check_and_fix_df(df, ["IL-18", "IL_18"], "id")
     assert {"IL-18", "IL_18"} <= set(fixed.columns)
     assert "also reads as the categorical column" not in warning
-
-
-def test_the_fov_column_is_matched_exactly_too():
-    """check_and_fix_df prepends the FOV name to the categorical list."""
-    df = pd.DataFrame({"id": ["a", "b"], "well": [1, None], "f": [1.0, 2.0]})
-    fixed, _warning, error = dataset_io.check_and_fix_df(df, [], "id", "well")
-    assert error == ""
-    assert list(fixed["well"]) == ["1", "N/A"]
 
 
 # Export excludes fuzzy matching
@@ -104,6 +96,6 @@ def test_numeric_spreadsheet_headers_are_still_stringified():
     """Spreadsheet headers remain strings for categorical membership and downstream lookups."""
     df = pd.DataFrame({"id": ["a", "b"], 2024: ["x", "y"], "f": [1.0, 2.0]})
     df.columns = [str(c) for c in df.columns]
-    fixed, _warning, error = dataset_io.check_and_fix_df(df, ["2024"], "id", "")
+    fixed, _warning, error = dataset_io.check_and_fix_df(df, ["2024"], "id")
     assert error == ""
     assert list(fixed["2024"]) == ["x", "y"]

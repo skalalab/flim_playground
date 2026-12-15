@@ -38,7 +38,7 @@ def _headless_widgets(monkeypatch):
 
 def _state(method, **overrides):
     state = dict(
-        method=method, csv_filename="data.csv", unique_row_id_col="id", fov_name_col=None,
+        method=method, csv_filename="data.csv", unique_row_id_col="id",
         categorical_cols=["treatment", "shape", "opacity", "dish"],
         color_by=["treatment"], shape_by=None, opacity_by=None, separate_by=None,
         subcolor_by=None, show_group_counts=True, point_size=12, axis_label_size=12,
@@ -67,7 +67,7 @@ def _run(tmp_path, monkeypatch, source, state, save=False):
     # The app and script must read the same bytes, including float rounding.
     app_df = pd.read_csv(path, index_col=False, low_memory=False)
     app_df, _, error = check_and_fix_df(
-        app_df, state["categorical_cols"], state["unique_row_id_col"], None)
+        app_df, state["categorical_cols"], state["unique_row_id_col"])
     assert not error
     script = generate_script(state)
     if save:
@@ -123,7 +123,7 @@ def test_comparison_preserves_a_feature_named_like_the_internal_group(
         np.testing.assert_allclose(ns["source_df"]["_color_group"], app_df["_color_group"])
     monkeypatch.setattr(feature_comparison, "comparison_overlay_widget", lambda *a: overlay)
     fig = feature_comparison.feature_comparison_plot(
-        primary, row_id, None, "_color_group", ["treatment"],
+        primary, row_id, "_color_group", ["treatment"],
         collapse_by=state["method_params"]["collapse_by"], source_df=app_df,
         source_row_id_col="id")
     np.testing.assert_allclose(ns["df"]["_color_group"], primary["_color_group"])
@@ -144,7 +144,7 @@ def test_comparison_preserves_a_category_named_like_the_internal_group(
                    method_params={"selected_var": "x"})
     app_df, ns = _run(tmp_path, monkeypatch, source, state)
     pd.testing.assert_series_equal(ns["df"]["_color_group"], app_df["_color_group"])
-    fig = feature_comparison.feature_comparison_plot(app_df, "id", None, "x", ["treatment"],
+    fig = feature_comparison.feature_comparison_plot(app_df, "id", "x", ["treatment"],
                                         **{channel: "_color_group"})
     app_points = sorted((x, y) for trace in _app_traces(fig) for x, y in zip(trace.x, trace.y))
     export_points = sorted(tuple(point) for collection in _collections(ns["ax"])
@@ -159,7 +159,7 @@ def test_phasor_encodings_describe_only_complete_observations(tmp_path, monkeypa
     state = _state("Phasor Plot", **channels, method_params={
         "selected_channel": "Ch1", "phasor_harmonic": 1, "phasor_f": .08})
     app_df, ns = _run(tmp_path, monkeypatch, source, state)
-    fig, _ = phasor.phasor_plot(app_df, "id", None, "Ch1", color_by=["treatment"], **channels)
+    fig, _ = phasor.phasor_plot(app_df, "id", "Ch1", color_by=["treatment"], **channels)
     assert list(ns["color_map"]) == ["B", "C"]
     assert "lost" not in ns["shape_map"]
     assert "0" not in ns["opacity_map"]
@@ -178,7 +178,7 @@ def test_phasor_opacity_matches_the_apps_effective_alpha(
     state = _state("Phasor Plot", color_by=color_by, shape_by=shape_by, opacity_by="opacity",
                    method_params={"selected_channel": "Ch1", "phasor_harmonic": 1, "phasor_f": .08})
     app_df, ns = _run(tmp_path, monkeypatch, _source(), state)
-    fig, _ = phasor.phasor_plot(app_df, "id", None, "Ch1", color_by=color_by,
+    fig, _ = phasor.phasor_plot(app_df, "id", "Ch1", color_by=color_by,
                               shape_by=shape_by, opacity_by="opacity")
     expected, actual = _phasor_styles(fig, ns["ax"])
     np.testing.assert_allclose(actual[:, 5], expected[:, 5])
@@ -198,13 +198,13 @@ def test_ordinary_point_sizes_follow_the_app_diameter_control(
                       _state(method, point_size=point_size, method_params=params))
     if method == "Feature Comparison":
         monkeypatch.setattr(feature_comparison, "comparison_overlay_widget", lambda *a: overlay)
-        fig = feature_comparison.feature_comparison_plot(app_df, "id", None, "x", ["treatment"])
+        fig = feature_comparison.feature_comparison_plot(app_df, "id", "x", ["treatment"])
     elif method == "2D Feature Distribution":
         fig, _, _ = distribution_2d.feature_2d_distribution_plot(
-            app_df, "id", None, "x", "y", color_by=["treatment"],
+            app_df, "id", "x", "y", color_by=["treatment"],
             analysis_options={"marginal_plot_type": "None"})
     else:
-        fig, _ = phasor.phasor_plot(app_df, "id", None, "Ch1", color_by=["treatment"])
+        fig, _ = phasor.phasor_plot(app_df, "id", "Ch1", color_by=["treatment"])
     fig = apply_plot_styling(fig, point_size, 12, 10)
     assert {trace.marker.size for trace in _app_traces(fig)} == {point_size}
     axis = ns["ax_main"] if method == "2D Feature Distribution" else ns["ax"]
@@ -227,7 +227,7 @@ def test_unseparated_2d_reports_each_groups_regression_and_gmm_statistics(
         "marginal_plot_type": "None"})
     app_df, ns = _run(tmp_path, monkeypatch, source, state, save=True)
     _, _, expected_df = distribution_2d.feature_2d_distribution_plot(
-        app_df, "id", None, "x", "y", color_by=["treatment"], analysis_options={
+        app_df, "id", "x", "y", color_by=["treatment"], analysis_options={
             "fit_regression": True, "fit_gmm": True, "max_components": 2,
             "min_weight_threshold": .1, "marginal_plot_type": "None"})
     pd.testing.assert_series_equal(ns["df"]["2D_GMM_group"], expected_df["2D_GMM_group"])

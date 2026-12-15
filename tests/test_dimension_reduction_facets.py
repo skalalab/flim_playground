@@ -21,7 +21,7 @@ def frame():
 
 def plot(frame, **kwargs):
     return dimension_reduction.dimension_reduction_plot(
-        frame, "id", "fov", ["x", "y"], colored_by=["type", "state"],
+        frame, "id", ["x", "y"], colored_by=["type", "state"],
         shape_by="type", opacity_by="state", method="PCA", **kwargs)
 
 
@@ -38,7 +38,7 @@ def points(fig, axis="x"):
 
 def test_facets_without_shape_or_opacity_keep_one_style_per_trace(frame):
     fig = dimension_reduction.dimension_reduction_plot(
-        frame, "id", "fov", ["x", "y"], colored_by=["type"], method="PCA",
+        frame, "id", ["x", "y"], colored_by=["type"], method="PCA",
         separate_by=["state"])
     traces = foreground(fig)
     assert any((t.xaxis or "x") != "x" for t in traces)
@@ -132,13 +132,10 @@ def test_renderer_uses_total_drawn_points_and_context_is_behind(frame, monkeypat
             assert traces[0].name == "Other groups"
 
 
-def test_hover_has_identifiers_and_fov_on_every_foreground_panel(frame):
+def test_hover_has_identifiers_on_every_foreground_panel(frame):
     fig = plot(frame, separate_by=["type"], row_id_label="Cell <ID>")
     for trace in foreground(fig):
         assert "Cell &lt;ID&gt;" in trace.hovertemplate
-        assert "fov" in trace.hovertemplate and "%{customdata}" in trace.hovertemplate
-        for identifier, fov in zip(trace.text, trace.customdata):
-            assert frame.set_index("id").loc[identifier, "fov"] == fov
 
 
 def test_display_changes_hit_embedding_cache(frame, monkeypatch):

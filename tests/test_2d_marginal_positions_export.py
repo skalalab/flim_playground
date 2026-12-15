@@ -47,7 +47,7 @@ def _source():
 def _run(tmp_path, monkeypatch, marginal, category, *, collapse=False, logged=False):
     state = {
         "method": "2D Feature Distribution", "csv_filename": "data.csv",
-        "unique_row_id_col": "id", "fov_name_col": None,
+        "unique_row_id_col": "id",
         "categorical_cols": ["day", "treatment", "dish", "shape", "opacity"],
         "color_by": ["treatment"], "shape_by": "shape", "opacity_by": "opacity",
         "separate_by": "day" if category is not None else None,
@@ -61,7 +61,7 @@ def _run(tmp_path, monkeypatch, marginal, category, *, collapse=False, logged=Fa
     }
     _source().to_csv(tmp_path / "data.csv", index=False)
     frame = pd.read_csv(tmp_path / "data.csv", index_col=False, low_memory=False)
-    frame, _, error = check_and_fix_df(frame, state["categorical_cols"], "id", None)
+    frame, _, error = check_and_fix_df(frame, state["categorical_cols"], "id")
     assert not error
     script_path = tmp_path / "analysis.py"
     script_path.write_text(generate_script(state), encoding="utf-8")
@@ -79,7 +79,7 @@ def _run(tmp_path, monkeypatch, marginal, category, *, collapse=False, logged=Fa
         shape = None if shape in varied else shape
         opacity = None if opacity in varied else opacity
     app, _, _ = distribution_2d.feature_2d_distribution_plot(
-        frame, row_id, None, "x", "y", color_by=["treatment"],
+        frame, row_id, "x", "y", color_by=["treatment"],
         shape_by=shape, opacity_by=opacity, separate_by=state["separate_by"],
         analysis_options={"marginal_plot_type": marginal, "fit_regression": False,
                           "fit_gmm": False, "log_x": logged, "log_y": logged})

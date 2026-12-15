@@ -175,7 +175,6 @@ def _build_config_section(spec: MethodSpec, state: dict) -> str:
         f"OPACITY_BY = {state.get('opacity_by')!r}",
         # Keep a blank configured ID so the script generates its own row numbers.
         f"UNIQUE_ROW_ID_COL = {state.get('unique_row_id_col', '')!r}",
-        f"FOV_NAME_COL = {state.get('fov_name_col')!r}",
         f"CATEGORICAL_COLS = {state.get('categorical_cols', [])!r}",
         # Skip numeric coercion of ignored columns before pruning them, matching the app.
         f"IGNORED_COLS = {state.get('ignored_cols', [])!r}",
@@ -241,7 +240,7 @@ def _build_data_loading(state: dict) -> str:
 {read_call}
 # Same as the app: columns whose header cell was blank are not analysed.
 df = drop_unnamed_columns(df)
-df, _warning_msg, _error_msg = check_and_fix_df(df, CATEGORICAL_COLS, UNIQUE_ROW_ID_COL, FOV_NAME_COL)
+df, _warning_msg, _error_msg = check_and_fix_df(df, CATEGORICAL_COLS, UNIQUE_ROW_ID_COL)
 if _error_msg:
     raise SystemExit(_error_msg.strip())
 # Same as the app: a blank UNIQUE_ROW_ID_COL means the table has no identifier of its

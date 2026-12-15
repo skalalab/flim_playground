@@ -17,7 +17,6 @@ from src.dataset_io import (
     _render_reject,
     _render_warning,
     message_color,
-    resolve_effective_fov_col,
 )
 from src.emojis import happy_emoji, sad_emoji
 from src.export_labels import (
@@ -196,8 +195,6 @@ def _export_script_button(method, uploaded_file, categorical_cols, color_by, opa
         # Export the applied review's configured ID. A blank name lets the script
         # generate the same row IDs instead of requiring a generated column in the file.
         "unique_row_id_col": configured_row_id(),
-        # Include the configured FOV column only when it exists in the data.
-        "fov_name_col": st.session_state.get("effective_fov_name_col"),
         "method": method,
         "categorical_filters": _collect_categorical_filters(categorical_cols, st.session_state.vis_df) if st.session_state.vis_df is not None else {},
         "numerical_filters": _collect_numerical_filters(),
@@ -416,7 +413,6 @@ with col1:
                     _render_warning(scope_warning)
                     st.session_state.vis_df = None
                     st.session_state.analysis_columns = None
-                    st.session_state.effective_fov_name_col = None
                     reset_custom_category_form(st.session_state)
                     st.stop()
                 args = working_copy_arguments(
@@ -435,9 +431,7 @@ with col1:
     st.session_state.vis_df = df
     # Capture the analysis columns before plotting adds derived columns, for export parity.
     st.session_state.analysis_columns = list(df.columns) if df is not None else None
-    # Resolve hover metadata and phasor availability from the current frame.
-    fov_name_col = None
-    st.session_state.effective_fov_name_col = fov_name_col
+    # Resolve phasor availability from the current frame.
     _channel_harmonics = _compute_channel_harmonics(feature_groups_dict) if feature_groups_dict else {}
     st.session_state.phasor_available = any(
         harmonics for harmonics in _channel_harmonics.values())
@@ -560,14 +554,11 @@ with col2:
 
             plot_df = filtered_df
             plot_row_id_col, plot_row_id_label = unique_row_id_col, row_id_label
-            plot_fov_name_col = fov_name_col
             if collapse_by and selected_columns and not plot_df.empty:
                 plot_df, plot_row_id_col, _varied = collapse_rows(
                     filtered_df, collapse_by, [*color_by, separate_by],
                     unique_row_id_col)
                 plot_row_id_label = collapse_by
-                # Collapse drops metadata that varies within a replicate group.
-                plot_fov_name_col = resolve_effective_fov_col(plot_df, fov_name_col)
                 _channels, _dropped = drop_varying_channels(
                     {"shape": shape_by, "opacity": opacity_by,
                      "subcolor": subcolor_by}, _varied)
@@ -597,8 +588,7 @@ with col2:
                             current_custom_order['compare_groups'] = st.session_state[session_key_cmp]
 
                         fig = feature_comparison_plot(
-                            plot_df, unique_row_id_col=plot_row_id_col,
-                            fov_name_col=plot_fov_name_col, selected_var=selected_var,
+                            plot_df, unique_row_id_col=plot_row_id_col, selected_var=selected_var,
                             color_by=color_by, opacity_by=opacity_by, shape_by=shape_by,
                             separate_by=separate_by, colormap=st.session_state.plot_colormap,
                             effect_size_method=selected_effect_size_method,
@@ -606,7 +596,7 @@ with col2:
                             custom_order=current_custom_order, subcolor_by=subcolor_by,
                             row_id_label=plot_row_id_label, collapse_by=collapse_by,
                             source_df=filtered_df, source_row_id_col=unique_row_id_col,
-                            source_row_id_label=row_id_label, source_fov_name_col=fov_name_col)
+                            source_row_id_label=row_id_label)
 
                     elif method == "Feature Histogram":
                         # Log transform and GMM checkboxes on same row
@@ -636,7 +626,7 @@ with col2:
                 if "2D" in method and selected_x != "Select" and selected_y != "Select":
                     if len(filtered_df) > 0:
                         fig, table_md, gmm_df = feature_2d_distribution_plot(
-                            plot_df, unique_row_id_col=plot_row_id_col, fov_name_col=plot_fov_name_col,
+                            plot_df, unique_row_id_col=plot_row_id_col,
                             selected_x=selected_x, selected_y=selected_y, color_by=color_by,
                             shape_by=shape_by, opacity_by=opacity_by, colormap=st.session_state.plot_colormap,
                             row_id_label=plot_row_id_label, separate_by=separate_by,
@@ -655,7 +645,7 @@ with col2:
                         else:
                             fig, _ = phasor_plot(
                                 filtered_df, unique_row_id_col=unique_row_id_col,
-                                fov_name_col=fov_name_col, selected_channel=selected_channel,
+                                selected_channel=selected_channel,
                                 color_by=color_by, shape_by=shape_by, opacity_by=opacity_by,
                                 colormap=st.session_state.plot_colormap, f=f,
                                 harmonic=selected_harmonic, row_id_label=row_id_label,
@@ -675,7 +665,7 @@ with col2:
                             try:
                                 fig = dimension_reduction_plot(
                                     filtered_df, unique_row_id_col=unique_row_id_col,
-                                    fov_name_col=fov_name_col, selected_features=selected_features,
+                                    selected_features=selected_features,
                                     colored_by=color_by, opacity_by=opacity_by, shape_by=shape_by,
                                     colormap=st.session_state.plot_colormap, method=dr_method,
                                     hyperParam_dict=hyperParam_dict, row_id_label=row_id_label,
@@ -690,7 +680,6 @@ with col2:
                     error_msg, df_classify, sampling_method, apply_class_weight, threshold_method, splits, split_by, n_folds = classifier_options_widget(
                         filtered_df,
                         categorical_cols,
-                        fov_name_col=fov_name_col,
                         selected_features=selected_features,
                         classifier=classification_method,
                         cut_from=cut_from,

@@ -1,6 +1,6 @@
 """Classification explains when no usable categorical feature exists.
-Eligible columns must be present, have multiple values, and not be the FOV or
-identifier. If none qualify, the message cannot ask for an unavailable selection.
+Eligible columns must be present and have multiple values. If none qualify, the
+message cannot ask for an unavailable selection.
 """
 import sys
 from pathlib import Path
@@ -21,7 +21,6 @@ def _no_categorical_script():
     error_msg, *_ = classifier_options_widget(
         df,
         categorical_cols=[],  # dataset has NO categorical feature
-        fov_name_col="image_name",
         selected_features=["f1", "f2"],
         classifier="Random Forest",
     )
@@ -43,7 +42,6 @@ def _has_categorical_script():
     error_msg, *_ = classifier_options_widget(
         df,
         categorical_cols=["treatment"],
-        fov_name_col="image_name",
         selected_features=["f1", "f2"],
         classifier="Random Forest",
     )

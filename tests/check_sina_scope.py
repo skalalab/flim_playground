@@ -22,7 +22,7 @@ from src.vis import feature_comparison  # noqa: E402
 from src.vis.feature_comparison import feature_comparison_plot  # noqa: E402
 
 VAR = "redox_ratio"
-BASE = dict(unique_row_id_col="cell_id", fov_name_col="image_name", selected_var=VAR,
+BASE = dict(unique_row_id_col="cell_id", selected_var=VAR,
             color_by=["experiment"], colormap="tab10")
 
 # Reference plots, and the channels layered on top of each. A channel may change what a
@@ -165,7 +165,7 @@ def render_export(df, channels):
     df.to_csv(csv, index=False)
     state = {
         "csv_filename": csv.name, "unique_row_id_col": "cell_id",
-        "fov_name_col": "image_name", "method": "Feature Comparison",
+        "method": "Feature Comparison",
         "categorical_filters": {}, "numerical_filters": {},
         "color_by": ["experiment"], "opacity_by": None, "shape_by": None,
         "separate_by": None, "subcolor_by": None,

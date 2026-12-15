@@ -75,7 +75,7 @@ def _state(method, category, color_by, mixed_encodings):
     })
     return {
         "method": method, "csv_filename": "data.csv", "unique_row_id_col": "id",
-        "fov_name_col": None, "categorical_cols": ["color", "day", "shape", "opacity"],
+        "categorical_cols": ["color", "day", "shape", "opacity"],
         "categorical_filters": {}, "numerical_filters": [],
         "color_by": color_by, "separate_by": "day" if category is not None else None,
         "shape_by": "shape" if mixed_encodings else None,
@@ -91,7 +91,7 @@ def _run(tmp_path, monkeypatch, state):
     # Replay the same CSV read before asking the real app for expected traces.
     frame = pd.read_csv(csv_path, index_col=False, low_memory=False)
     frame, _, error = check_and_fix_df(
-        frame, state["categorical_cols"], state["unique_row_id_col"], None)
+        frame, state["categorical_cols"], state["unique_row_id_col"])
     assert not error
     script_path = tmp_path / "analysis.py"
     script_path.write_text(generate_script(state), encoding="utf-8")
@@ -111,13 +111,13 @@ def _app_plot(frame, state, *, separated):
     }
     if state["method"] == "2D Feature Distribution":
         figure, _, _ = distribution_2d.feature_2d_distribution_plot(
-            frame.copy(), "id", None, "x", "y", **channels,
+            frame.copy(), "id", "x", "y", **channels,
             analysis_options={
                 "marginal_plot_type": "None", "fit_regression": False,
                 "fit_gmm": False, "log_x": False, "log_y": False,
             })
     else:
-        figure, _ = phasor.phasor_plot(frame.copy(), "id", None, "Ch1", **channels)
+        figure, _ = phasor.phasor_plot(frame.copy(), "id", "Ch1", **channels)
         if separated:
             phasor.select_phasor_category(figure, state["method_params"]["phasor_category"])
     return figure

@@ -489,7 +489,6 @@ def add_interleaved_points_trace(
     opacity_map,
     axis_labels,
     text_col,
-    customdata_col,
     shape_by=None,
     opacity_by=None,
     hovertemplate="<b>%{text}</b>",
@@ -522,9 +521,6 @@ def add_interleaved_points_trace(
         List of [x_label, y_label] for the axes
     text_col : str
         Column name for text/hover labels
-    customdata_col : str or None
-        Column name for customdata, or None when the frame has no FOV column —
-        every trace is then built with customdata=None.
     shape_by : str or None
         Column name used for shape grouping
     opacity_by : str or None
@@ -572,11 +568,6 @@ def add_interleaved_points_trace(
             'opacity_group': np.repeat(
                 np.array([o for _, _, o in chunks], dtype=object), lengths),
         }
-        # Omitted rather than set to None when there is no FOV column: the shuffle
-        # below reindexes every value in this dict with v[order].
-        if customdata_col is not None:
-            points_by_color[color_group]['customdata'] = np.concatenate(
-                [c[customdata_col].to_numpy() for c, _, _ in chunks])
 
     # Shuffle indices once per colour and apply the same permutation to every column.
     for color_group, columns in points_by_color.items():
@@ -637,8 +628,6 @@ def add_interleaved_points_trace(
             x_vals = columns['x'][start_idx:end_idx]
             y_vals = columns['y'][start_idx:end_idx]
             text_vals = columns['text'][start_idx:end_idx]
-            customdata_vals = (columns['customdata'][start_idx:end_idx]
-                               if 'customdata' in columns else None)
 
             # An active shape or opacity channel stays per point, since batches can mix
             # styling subgroups. An inactive one is a single value: Plotly validates a
@@ -660,7 +649,6 @@ def add_interleaved_points_trace(
                     y=y_vals,
                     mode='markers',
                     text=text_vals,
-                    customdata=customdata_vals,
                     hovertemplate=hover_without_trace,
                     name=format_group_label(color_group, len(points_by_color[color_group]['x']), show_counts),
                     legendgroup=str(color_group),  # All batches of same color share legendgroup

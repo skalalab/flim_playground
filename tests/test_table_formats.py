@@ -108,7 +108,7 @@ def test_excel_ids_that_collide_as_strings_are_rejected_before_analysis():
 
     reason = dataset_io.review_blocking_reason(
         df, {"cell_id": "row_id", "Area": "numerical"})
-    fixed, _warning, error = check_and_fix_df(df, [], "cell_id", None)
+    fixed, _warning, error = check_and_fix_df(df, [], "cell_id")
 
     assert "appears 2 times" in reason, reason
     assert "appears 2 times" in error, error
@@ -173,7 +173,7 @@ def test_a_colon_separated_file_passes_the_reader_and_is_judged_downstream():
     df = pd.DataFrame({"cell_id:image_name:treatment": ["a:f1:ctrl"]})
     _warning, error = _diagnose_table(df, {}, "plate.csv")
     assert error == ""
-    _fixed, _w, downstream = check_and_fix_df(df, [], "cell_id", "image_name")
+    _fixed, _w, downstream = check_and_fix_df(df, [], "cell_id")
     assert "cell_id" in downstream
 
 
@@ -850,7 +850,7 @@ def test_a_clean_file_larger_than_the_sample_still_loads():
 def test_a_column_name_cannot_truncate_its_own_warning(name):
     """Column names remain literal when a plain-text warning is rendered as HTML."""
     df = pd.DataFrame({"cell_id": ["c1", "c2"], name: [None, None], "a": [1.5, 1.6]})
-    _fixed, warning, _error = check_and_fix_df(df, [], "cell_id", "image_name")
+    _fixed, warning, _error = check_and_fix_df(df, [], "cell_id")
     assert "<" not in warning or name in warning       # built as plain text
     rendered = _as_html(warning)
     assert html.escape(name) in rendered              # survives escaping
@@ -895,7 +895,7 @@ def test_the_decimal_hint_survives_a_missing_row_id_column(monkeypatch):
     table, _meta, delimiter, scope_warning, read_error = dataset_io.read_table(upload)
     assert read_error == ""
     df, groups, complete, _row_id, warning, error = dataset_io.interpret_frame(
-        table, [], "cell_id", "image_name", scope_warning=scope_warning)
+        table, [], "cell_id", scope_warning=scope_warning)
     dataset_io.render_interpretation(complete, warning, error)
 
     assert (df, groups, complete, delimiter) == (None, None, False, ";")

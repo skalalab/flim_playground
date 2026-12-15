@@ -37,7 +37,7 @@ def run(method, threshold_method="None", sampling="None", class_weight="None"):
     patch_streamlit()
     from src.classify import run_classification
 
-    df, _ = load_app_df(CSV, CATS, "cell_id", "image_name")
+    df, _ = load_app_df(CSV, CATS, "cell_id")
     df = df.dropna(subset=FEATS)
     df["classes"] = df[["cell_line"]].astype(str).agg("_".join, axis=1)
     classes = sorted(df["classes"].unique())

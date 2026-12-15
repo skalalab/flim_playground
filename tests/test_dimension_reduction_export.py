@@ -40,7 +40,7 @@ def _frame():
 def _state(separate_by=(), *, counts=True, method="PCA", focus=None):
     return {
         "method": "Dimension Reduction", "csv_filename": "data.csv",
-        "unique_row_id_col": "id", "fov_name_col": None,
+        "unique_row_id_col": "id",
         "categorical_cols": ["row", "column", "color", "shape", "opacity", "keep"],
         "categorical_filters": {"keep": ["yes"]},
         "numerical_filters": [("feature_a", ">", 0)],
@@ -256,7 +256,7 @@ def test_point_and_legend_diameters_and_label_fonts_match_the_app(
     state.update(point_size=point_size, axis_label_size=24, legend_size=18)
     namespace = _run(tmp_path, monkeypatch, state)
     app = apply_plot_styling(dimension_reduction_plot(
-        _frame().iloc[:6], "id", None, ["feature_a", "feature_b"],
+        _frame().iloc[:6], "id", ["feature_a", "feature_b"],
         colored_by=["color"], shape_by="shape", opacity_by="opacity",
         method="PCA", separate_by=separate_by), point_size, 24, 18)
     for index, ax in enumerate(namespace["fig"].axes, 1):
@@ -397,7 +397,7 @@ def test_export_preserves_global_interleaved_app_draw_order(tmp_path, monkeypatc
     monkeypatch.setattr(dimension_reduction, "get_context_theme_color", lambda: "black")
     monkeypatch.setitem(st.session_state, "plot_show_group_counts", True)
     app = dimension_reduction.dimension_reduction_plot(
-        frame, "id", None, ["feature_a", "feature_b"],
+        frame, "id", ["feature_a", "feature_b"],
         colored_by=["color"], shape_by="shape", opacity_by="opacity",
         method="PCA", separate_by=separate_by,
     )

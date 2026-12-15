@@ -243,7 +243,7 @@ def _compose_phasor_categories(base, df, panels, separate_by, row_id_col,
         for trace, row_positions, keep in batches:
             spec = trace.to_plotly_json()
             spec.pop("type")
-            for field in ("x", "y", "customdata"):
+            for field in ("x", "y"):
                 value = getattr(trace, field)
                 if value is not None:
                     spec[field] = np.asarray(value)[keep]
@@ -300,7 +300,7 @@ def _add_replicate_means(fig, df, panels, collapse_by, group_col, g_col, s_col,
                             line=dict(color="white", width=SUPERPLOT_REPLICATE_LINE_WIDTH))))
 
 
-def phasor_plot(df, unique_row_id_col, fov_name_col, selected_channel, color_by=[], shape_by=None, opacity_by=None, colormap="tab10", f=0.08, harmonic=1, row_id_label="ID", separate_by: str | None = None, collapse_by: str | None = None):
+def phasor_plot(df, unique_row_id_col, selected_channel, color_by=[], shape_by=None, opacity_by=None, colormap="tab10", f=0.08, harmonic=1, row_id_label="ID", separate_by: str | None = None, collapse_by: str | None = None):
     color_by = [color_by] if isinstance(color_by, str) else list(color_by or [])
     # Get theme color once at the start for all theme-aware elements
     theme_color = get_context_theme_color()
@@ -378,8 +378,6 @@ def phasor_plot(df, unique_row_id_col, fov_name_col, selected_channel, color_by=
     grouped_list = list(grouped)
 
     hover = hover_field(row_id_label, "%{text}")
-    if fov_name_col is not None:
-        hover += hover_field(fov_name_col, "%{customdata}")
     hover += hover_field("g", "%{x:.4g}") + hover_field("s", "%{y:.4g}")
 
     # Add all points using interleaved plotting function
@@ -391,7 +389,6 @@ def phasor_plot(df, unique_row_id_col, fov_name_col, selected_channel, color_by=
         opacity_map=opacity_map,
         axis_labels=[g_feature, s_feature],
         text_col=point_id_col,
-        customdata_col=fov_name_col,
         # Label identifiers because they may be generated row numbers.
         hovertemplate=hover,
         show_counts=st.session_state.get("plot_show_group_counts", False)

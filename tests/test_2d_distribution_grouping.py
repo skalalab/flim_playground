@@ -45,7 +45,6 @@ def _run_2d_plot(df, **kwargs):
     return feature_2d_distribution_plot(
         df,
         unique_row_id_col="cell_id",
-        fov_name_col="image_name",
         selected_x="x_feat",
         selected_y="y_feat",
         color_by=["group"],

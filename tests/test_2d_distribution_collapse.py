@@ -125,7 +125,6 @@ def test_every_2d_statistic_uses_the_colored_replicate_means(page, marginal, log
     expected = _means(frame, ["treatment"], logged)
     assert len(seen["data"]) == 8
     assert seen["kwargs"]["row_id_label"] == "dish"
-    assert seen["kwargs"]["fov_name_col"] is None
     assert seen["kwargs"]["shape_by"] == "day"
     assert seen["kwargs"]["opacity_by"] is None
     assert "**Opacity by** is off" not in " ".join(c.value for c in at.caption)
@@ -191,7 +190,6 @@ def test_clearing_2d_collapse_restores_cell_level_analysis(page):
     assert not at.exception
     assert len(seen["data"]) == len(frame.dropna(subset=[X, Y]))
     assert seen["kwargs"]["opacity_by"] is None
-    assert seen["kwargs"]["fov_name_col"] is None
     assert seen["state"]["method_params"]["collapse_by"] is None
 
 
@@ -245,7 +243,7 @@ def test_only_active_merged_decoration_is_disabled_when_collapse_drops_it(page):
 def _export_state(**params):
     return {
         "csv_filename": "data.csv", "unique_row_id_col": "cell_id",
-        "fov_name_col": "image_name", "method": "2D Feature Distribution",
+        "method": "2D Feature Distribution",
         "categorical_cols": CATEGORIES, "color_by": ["treatment"],
         "shape_by": "day", "opacity_by": "image_name", "show_group_counts": True,
         "method_params": {

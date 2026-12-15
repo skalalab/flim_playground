@@ -115,7 +115,7 @@ def _options_app():
         "feature": [float(i) for i in range(12)],
     })
     message, df_classify, *_, split_by, n_folds = classifier_options_widget(
-        frame, ["treatment", "patient", "dish"], fov_name_col=None,
+        frame, ["treatment", "patient", "dish"],
         selected_features=["feature"], classifier="Random Forest")
     st.session_state["_returned"] = (message, list(df_classify.columns) if df_classify is not None else None,
                                      split_by, n_folds)
@@ -185,7 +185,7 @@ def _two_split_columns_app():
         "feature": [float(i) for i in range(24)],
     })
     *_, n_folds = classifier_options_widget(
-        frame, ["treatment", "patient", "site"], fov_name_col=None,
+        frame, ["treatment", "patient", "site"],
         selected_features=["feature"], classifier="Random Forest")
     st.session_state["_n_folds"] = n_folds
 

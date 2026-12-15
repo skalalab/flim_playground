@@ -84,7 +84,7 @@ def test_phasor_reference_and_same_name_data_keep_distinct_styles(
     monkeypatch.setattr(helpers, "WEBGL_POINT_THRESHOLD", 0 if webgl else 100000)
     source = _frame()
     base, result = phasor.phasor_plot(
-        source, "id", None, "ch1", color_by=["treatment"], shape_by="shape", opacity_by="opacity",
+        source, "id", "ch1", color_by=["treatment"], shape_by="shape", opacity_by="opacity",
         separate_by="day" if separated else None)
     pd.testing.assert_frame_equal(result, source)
     categories = ["Day 2", "Day 10"] if separated else [None]

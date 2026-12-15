@@ -434,9 +434,7 @@ def test_the_page_survives_a_slot_left_with_a_single_dot(page):
 # ---------------------------------------------------------------------------
 
 def test_the_hover_names_the_replicate_and_carries_its_count(monkeypatch):
-    """The identifier value includes replicate count while keeping customdata one-
-    dimensional.
-    """
+    """The identifier value includes the replicate count."""
     import contextlib
 
     import streamlit as st
@@ -451,32 +449,13 @@ def test_the_hover_names_the_replicate_and_carries_its_count(monkeypatch):
     collapsed, label_col, _varied = collapse_rows(
         _replicate_frame(), "dish", ["treatment"], "cell_id")
     fig = feature_comparison.feature_comparison_plot(
-        collapsed, label_col, None, FEATURE, color_by=["treatment"], row_id_label="dish")
+        collapsed, label_col, FEATURE, color_by=["treatment"], row_id_label="dish")
 
     points = [t for t in fig.data if getattr(t, "mode", None)]
     assert points, "no point traces"
     assert "<b>dish:</b> %{text}" in points[0].hovertemplate
     assert any("(n=6)" in str(value) for t in points
                for value in (t.text if t.text is not None else []))
-
-
-def test_the_fov_hover_line_survives_a_collapse_by_the_fov_column(monkeypatch):
-    """Collapsing by FOV retains that column for hover because it is constant in each group."""
-    from src.dataset_io import resolve_effective_fov_col
-
-    collapsed, _label, _varied = collapse_rows(
-        _replicate_frame(), "image_name", ["treatment"], "cell_id")
-
-    assert resolve_effective_fov_col(collapsed, "image_name") == "image_name"
-
-
-def test_collapsing_across_fovs_drops_the_fov_hover_line(monkeypatch):
-    from src.dataset_io import resolve_effective_fov_col
-
-    collapsed, _label, _varied = collapse_rows(
-        _replicate_frame(), "dish", ["treatment"], "cell_id")
-
-    assert resolve_effective_fov_col(collapsed, "image_name") is None
 
 
 # ---------------------------------------------------------------------------

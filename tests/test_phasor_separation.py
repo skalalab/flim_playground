@@ -36,7 +36,7 @@ def settings(monkeypatch):
 
 
 def plot(data, **kwargs):
-    return phasor.phasor_plot(data, "id", None, "ch1", color_by=["treatment"],
+    return phasor.phasor_plot(data, "id", "ch1", color_by=["treatment"],
                              shape_by="shape", opacity_by="opacity", **kwargs)
 
 
@@ -51,7 +51,7 @@ def context(fig):
 
 
 def test_category_views_without_shape_or_opacity_keep_one_style_per_trace(settings):
-    fig, _ = phasor.phasor_plot(frame(), "id", None, "ch1", color_by=["treatment"],
+    fig, _ = phasor.phasor_plot(frame(), "id", "ch1", color_by=["treatment"],
                                 separate_by="day")
     for level in fig.layout.meta["phasor_categories"]:
         phasor.select_phasor_category(fig, level)
@@ -152,7 +152,7 @@ def test_color_inputs_and_repeated_identifiers_keep_positional_membership(settin
     data = frame()
     data.index = [0] * len(data)
     data.id = "repeated ID"
-    fig, result = phasor.phasor_plot(data, "id", None, "ch1", color_by=color_by,
+    fig, result = phasor.phasor_plot(data, "id", "ch1", color_by=color_by,
                                    separate_by="day")
     assert len(result) == 60
     for level in ["Day 2", "Day 10", "N/A"]:
@@ -192,14 +192,15 @@ def test_empty_coordinates_raise_clear_error(settings):
 
 @pytest.mark.parametrize("separate_by", [None, "day"])
 @pytest.mark.parametrize("color_by", [[], ["treatment"]])
-def test_phasor_hover_preserves_row_identity_fov_and_previous_annotations(settings, separate_by, color_by):
+def test_phasor_hover_preserves_row_identity_and_previous_annotations(settings, separate_by, color_by):
     data = frame()
     data.index = [0] * len(data)
-    data.id = "repeated ID"
-    data["fov"] = [f"image{i}" for i in range(len(data))]
+    # Unique IDs, so each hover label must belong to its own point; the repeated index
+    # still checks selection by position. Repeated IDs are covered above.
+    data.id = [f"cell <{i}>" for i in range(len(data))]
     data["treatment"] = data.treatment.replace("ctrl", "ctrl <A>")
     data["k_means_cluster"] = "previous labels"
-    fig, result = phasor.phasor_plot(data, "id", "fov", "ch1", color_by=color_by,
+    fig, result = phasor.phasor_plot(data, "id", "ch1", color_by=color_by,
                                    separate_by=separate_by, row_id_label="Cell ID")
     assert result.k_means_cluster.eq("previous labels").all()
     assert "k_means_cluster_2" not in result
@@ -210,11 +211,9 @@ def test_phasor_hover_preserves_row_identity_fov_and_previous_annotations(settin
         phasor.select_phasor_category(fig, category)
         for trace in points(fig):
             assert "<b>Cell ID:</b> %{text}" in trace.hovertemplate
-            assert "<b>fov:</b> %{customdata}" in trace.hovertemplate
             assert "K-Means" not in trace.hovertemplate
-            for x, y, identity, fov in zip(trace.x, trace.y, trace.text, trace.customdata):
-                row = rows[(x, y)]
-                assert (identity, fov) == (row.id, row.fov)
+            for x, y, identity in zip(trace.x, trace.y, trace.text):
+                assert identity == rows[(x, y)].id
 
 
 @pytest.mark.parametrize("separate_by", [None, "day"])

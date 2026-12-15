@@ -37,7 +37,7 @@ def test_shared_modules_never_name_a_method(module):
 
 
 _STATE = {
-    "csv_filename": "data.csv", "delimiter": ",", "unique_row_id_col": "cell_id", "fov_name_col": None,
+    "csv_filename": "data.csv", "delimiter": ",", "unique_row_id_col": "cell_id",
     "categorical_filters": {}, "numerical_filters": [], "color_by": ["treatment"], "opacity_by": "dish",
     "shape_by": "cell_line", "separate_by": None, "subcolor_by": None,
     "categorical_cols": ["treatment", "cell_line", "dish"], "ignored_cols": [], "analysis_columns": None,

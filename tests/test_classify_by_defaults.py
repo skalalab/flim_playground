@@ -26,7 +26,7 @@ def _app(columns):
     frame = pd.DataFrame({column: ["a", "b", "a", "b"] for column in columns})
     frame["feature"] = [1., 2., 3., 4.]
     message, *_ = classifier_options_widget(
-        frame, columns, fov_name_col=None, selected_features=["feature"],
+        frame, columns, selected_features=["feature"],
         classifier="Random Forest",
     )
     if message:

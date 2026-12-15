@@ -138,7 +138,7 @@ def comparison_labels(selected_var, color_by, *, log_y, separate_by, opacity_by,
     return {"title": title, "y": f"log₁₀({pretty_var})" if log_y else pretty_var}
 
 
-def feature_comparison_plot(df, unique_row_id_col, fov_name_col, selected_var, color_by, opacity_by=None, shape_by=None, separate_by=None, colormap="tab10", effect_size_method="None", mean_or_median=None, statistical_test="None", custom_order=None, subcolor_by=None, row_id_label="ID", *, collapse_by=None, source_df=None, source_row_id_col=None, source_row_id_label="ID", source_fov_name_col=None):
+def feature_comparison_plot(df, unique_row_id_col, selected_var, color_by, opacity_by=None, shape_by=None, separate_by=None, colormap="tab10", effect_size_method="None", mean_or_median=None, statistical_test="None", custom_order=None, subcolor_by=None, row_id_label="ID", *, collapse_by=None, source_df=None, source_row_id_col=None, source_row_id_label="ID"):
 
     # Get theme color once at the start for all theme-aware elements
     theme_color = get_context_theme_color()
@@ -161,18 +161,18 @@ def feature_comparison_plot(df, unique_row_id_col, fov_name_col, selected_var, c
         add_boxplot = overlay == "Boxplot"
         connect_means = st.checkbox("Connect means", value=False, key=f"connect_means_{selected_var}_{'_'.join(color_by)}_{separate_by or ''}")
 
-    def read_columns(frame, row_id, fov):
-        wanted = (row_id, fov, selected_var, *color_by, shape_by, opacity_by, separate_by, subcolor_by)
+    def read_columns(frame, row_id):
+        wanted = (row_id, selected_var, *color_by, shape_by, opacity_by, separate_by, subcolor_by)
         return list(dict.fromkeys(column for column in wanted if column in frame.columns))
 
     # A working copy of only the columns the plot reads: copying a whole wide table
     # costs hundreds of MB per rebuild at 1M rows.
-    df = df[read_columns(df, unique_row_id_col, fov_name_col)].copy()
+    df = df[read_columns(df, unique_row_id_col)].copy()
     superplot = overlay == "SuperPlot"
     if superplot:
         if source_df is None:
             raise ValueError("SuperPlot requires the original observations before Collapse by.")
-        source_df = (source_df[read_columns(source_df, source_row_id_col, source_fov_name_col)]
+        source_df = (source_df[read_columns(source_df, source_row_id_col)]
                      .dropna(subset=[selected_var]).reset_index(drop=True))
 
     # Apply log transform if requested (consistent with distribution_2d.py)
@@ -309,10 +309,6 @@ def feature_comparison_plot(df, unique_row_id_col, fov_name_col, selected_var, c
         # column or "ID" for the row numbers invented for a table that has none.
         hovertemplate_parts = [hover_field(pretty_var, "%{y:.3f}")]
         hovertemplate_parts.append(hover_field(row_id_label, "%{text}"))
-        if fov_name_col is not None:
-            point_customdata = group_df[fov_name_col]
-            # Add the corresponding part to the hovertemplate, referencing customdata
-            hovertemplate_parts.append(hover_field(fov_name_col, "%{customdata}"))
         hovertemplate_parts.append("<extra></extra>") # Hide the default trace info box
         final_hovertemplate = "".join(hovertemplate_parts)
 
@@ -334,16 +330,12 @@ def feature_comparison_plot(df, unique_row_id_col, fov_name_col, selected_var, c
 
         # Pool styling subgroups into a shared x band with per-point symbol and opacity.
         bucket = point_buckets.setdefault((separate_group, color_group), {
-            "x": [], "y": [], "text": [], "customdata": [],
+            "x": [], "y": [], "text": [],
             "symbol": [], "opacity": [], "subcolor": [],
         })
         bucket["x"].append(x_jittered)
         bucket["y"].append(y_data)
         bucket["text"].append(group_df[unique_row_id_col].to_numpy())
-        # Only when the frame has a FOV column. The concat below skips a key with no
-        # chunks, so an omitted one simply never reaches the trace.
-        if fov_name_col is not None:
-            bucket["customdata"].append(point_customdata.to_numpy())
         # Constant within a subgroup because they come from the group key, so repeat
         # rather than read one per row. Symbols go per point only for an active Shape
         # channel: Plotly validates a string list entry by entry (0.7 s at 200k points).
@@ -369,7 +361,7 @@ def feature_comparison_plot(df, unique_row_id_col, fov_name_col, selected_var, c
             fig, source_df, selected_var, color_by, separate_by, shape_by, opacity_by,
             subcolor_by, color_map, shape_map, opacity_map, subcolor_of,
             cell_x_position, scatter_cls, point_size, source_row_id_col,
-            source_row_id_label, source_fov_name_col, pretty_var)
+            source_row_id_label, pretty_var)
         summary_cols = [COLOR_GROUP_COL_NAME] + ([separate_by] if separate_by else [])
         summary = summarize_superplot(plotted, selected_var, summary_cols)
         display_df = superplot_display_frame(source_df, summary, selected_var, summary_cols)
@@ -382,10 +374,7 @@ def feature_comparison_plot(df, unique_row_id_col, fov_name_col, selected_var, c
     for (separate_group, color_group), bucket in point_buckets.items():
         columns = {name: np.concatenate(chunks)
                    for name, chunks in bucket.items() if chunks}
-        # `columns` is built with `if chunks`, so the key is simply absent when the
-        # frame has no FOV column.
-        customdata_all = columns.get("customdata")
-        # Absent like customdata without a Shape channel: one symbol for the trace.
+        # Absent without a Shape channel: one symbol for the trace.
         symbols = columns.get("symbol", "circle")
         # Only what both branches share. The matched branch draws a masked subset, so
         # symbol and opacity are passed per call rather than baked in here.
@@ -412,7 +401,6 @@ def feature_comparison_plot(df, unique_row_id_col, fov_name_col, selected_var, c
                 showlegend=show_legend,
                 legendgroup=color_group,
                 text=columns["text"],
-                customdata=customdata_all,
                 **trace_kwargs
             ))
             continue
@@ -439,7 +427,6 @@ def feature_comparison_plot(df, unique_row_id_col, fov_name_col, selected_var, c
                 # colliding with synthetic legend groups during styling.
                 legendgroup=f"subcolor\x1f{value}",
                 text=columns["text"][mask],
-                customdata=None if customdata_all is None else customdata_all[mask],
                 **trace_kwargs
             ))
 
@@ -752,7 +739,7 @@ def add_superplot_observations(fig, source, selected_var, color_by, separate_by,
                               shape_by, opacity_by, subcolor_by, color_map,
                               shape_map, opacity_map, subcolor_map, x_position,
                               scatter_cls, point_size, row_id_col, row_id_label,
-                              fov_name_col, pretty_var, group_col="compare_group"):
+                              pretty_var, group_col="compare_group"):
     """Draw source observations using the main layer's maps and group positions.
 
     The caller owns this source copy. Add its grouping columns for later visual
@@ -764,9 +751,6 @@ def add_superplot_observations(fig, source, selected_var, color_by, separate_by,
     group_cols = [group_col] + ([separate_by] if separate_by else [])
     hover = hover_field(pretty_var, "%{y:.3f}")
     hover += hover_field(row_id_label, "%{text}")
-    has_fov = fov_name_col is not None and fov_name_col in source.columns
-    if has_fov:
-        hover += hover_field(fov_name_col, "%{customdata}")
     hover += "<extra></extra>"
 
     for key, rows in source.groupby(group_cols, sort=False, observed=True):
@@ -782,7 +766,6 @@ def add_superplot_observations(fig, source, selected_var, color_by, separate_by,
         opacities = (rows[opacity_by].map(opacity_map).fillna(1.0).to_numpy(dtype=float)
                      if opacity_by and opacity_map else np.ones(len(rows))) * SUPERPLOT_OBSERVATION_OPACITY_SCALE
         labels = rows[row_id_col].to_numpy() if row_id_col in rows else rows.index.astype(str).to_numpy()
-        fovs = rows[fov_name_col].to_numpy() if has_fov else None
         if subcolor_map:
             levels = rows[subcolor_by].fillna("N/A").astype(str).to_numpy()
             batches = interleave_point_batches({level: np.flatnonzero(levels == level) for level in subcolor_map})
@@ -791,7 +774,6 @@ def add_superplot_observations(fig, source, selected_var, color_by, separate_by,
         for value, mask in batches:
             fig.add_trace(scatter_cls(
                 x=xs[mask], y=values[mask], text=labels[mask],
-                customdata=fovs[mask] if has_fov else None,
                 mode="markers", showlegend=False, name=str(value),
                 legendgroup=f"subcolor\x1f{value}" if subcolor_map else color_group,
                 marker=dict(size=max(SUPERPLOT_OBSERVATION_MIN_SIZE,

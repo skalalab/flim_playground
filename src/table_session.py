@@ -55,7 +55,7 @@ def current_interpretation(state, uploaded_file, generation, args, scope_warning
                     scope_warning)
     if session.decision_key != decision_key:
         interpretation = dataset_io.interpret_frame(
-            raw, args["categorical_cols"], args["unique_row_id_col"], None,
+            raw, args["categorical_cols"], args["unique_row_id_col"],
             ignored_cols=args["ignored_cols"], feature_groups=args["feature_groups"],
             scope_warning=scope_warning)
         session.decision_key, session.interpretation = decision_key, interpretation

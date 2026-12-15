@@ -52,7 +52,7 @@ def histogram():
     patch_streamlit()
     from src.vis.feature_histogram import feature_histogram_plot
 
-    df, _ = load_app_df(CSV, CATS, "cell_id", "image_name")
+    df, _ = load_app_df(CSV, CATS, "cell_id")
     fig = feature_histogram_plot(df.copy(), VAR, ["treatment"], colormap="tab10", log_x=False)
 
     # The app's bin-width widget was never touched, so nothing is in session state and
@@ -86,7 +86,7 @@ def histogram_gmm(intersection):
     patch_streamlit({"Use intersection as threshold": intersection})
     from src.vis.feature_histogram import feature_gmm_plot
 
-    df, _ = load_app_df(CSV, CATS, "cell_id", "image_name")
+    df, _ = load_app_df(CSV, CATS, "cell_id")
     _fig, app_out = feature_gmm_plot(df.copy(), VAR, ["treatment"], colormap="tab10", log_x=False)
 
     state = base_state("Feature Histogram", "inhibitors.csv", CATS, color_by=["treatment"],
@@ -135,20 +135,18 @@ def feature_comparison(separate_by, effect_size, statistical_test="Welch's t-tes
     patch_streamlit()
     from src.vis.feature_comparison import feature_comparison_plot
 
-    df, _ = load_app_df(CSV, CATS, "cell_id", "image_name")
+    df, _ = load_app_df(CSV, CATS, "cell_id")
     # Match the page's replicate collapse before calling the plot function.
     plot_df = df.copy()
-    row_id_col, row_id_label, fov_col = "cell_id", "ID", "image_name"
+    row_id_col, row_id_label = "cell_id", "ID"
     if collapse_by:
         from src.collapse import collapse_rows
-        from src.dataset_io import resolve_effective_fov_col
 
         plot_df, row_id_col, _varied = collapse_rows(
             plot_df, collapse_by, ["treatment", separate_by], "cell_id")
         row_id_label = collapse_by
-        fov_col = resolve_effective_fov_col(plot_df, "image_name")
     fig = feature_comparison_plot(
-        plot_df, unique_row_id_col=row_id_col, fov_name_col=fov_col, selected_var=VAR,
+        plot_df, unique_row_id_col=row_id_col, selected_var=VAR,
         color_by=["treatment"], separate_by=separate_by, colormap="tab10",
         effect_size_method=effect_size, mean_or_median="mean",
         statistical_test=statistical_test, custom_order=None,
@@ -236,9 +234,9 @@ def two_d(marginal, fit_gmm, separate_by=None, focus=None):
     patch_streamlit({"2D Gaussian Mixture Model": fit_gmm, "Marginal Plot Type": marginal})
     from src.vis.distribution_2d import feature_2d_distribution_plot
 
-    df, _ = load_app_df(CSV, CATS, "cell_id", "image_name")
+    df, _ = load_app_df(CSV, CATS, "cell_id")
     fig, _table_md, _app_out = feature_2d_distribution_plot(
-        df.copy(), unique_row_id_col="cell_id", fov_name_col="image_name",
+        df.copy(), unique_row_id_col="cell_id",
         selected_x=VAR, selected_y=VAR2, color_by=["treatment"], colormap="tab10",
         separate_by=separate_by)
     # A click promotes a panel by rearranging the built figure, which is what the
@@ -338,15 +336,14 @@ def dimension_reduction(method, cat_filters=None):
     patch_streamlit()
     from src.vis.dimension_reduction import dimension_reduction_plot
 
-    df, _ = load_app_df(CSV, CATS, "cell_id", "image_name")
+    df, _ = load_app_df(CSV, CATS, "cell_id")
     feats = ["Lifetime fit_nadh: t1", "Lifetime fit_nadh: t2", "Lifetime fit_nadh: a1",
              "Lifetime fit_nadh: tm", "Intensity morphology_nadh: area"]
     hp = ({} if method == "PCA"
           else {"n_neighbors": 15, "min_dist": 0.1} if method == "UMAP"
           else {"perplexity": 30})
     df = apply_filters(df, {"categorical_filters": cat_filters or {}})
-    fig = dimension_reduction_plot(df.copy(), unique_row_id_col="cell_id",
-                                   fov_name_col="image_name", selected_features=feats,
+    fig = dimension_reduction_plot(df.copy(), unique_row_id_col="cell_id", selected_features=feats,
                                    colored_by=["treatment"], colormap="tab10",
                                    method=method, hyperParam_dict=hp)
 
@@ -389,9 +386,9 @@ def promoted_legends():
 
     st.session_state["plot_show_group_counts"] = True
     try:
-        df, _ = load_app_df(CSV, CATS, "cell_id", "image_name")
+        df, _ = load_app_df(CSV, CATS, "cell_id")
         fig, _table_md, _app_out = feature_2d_distribution_plot(
-            df.copy(), unique_row_id_col="cell_id", fov_name_col="image_name",
+            df.copy(), unique_row_id_col="cell_id",
             selected_x=VAR, selected_y=VAR2, color_by=["treatment"], colormap="tab10",
             separate_by="cell_line")
         focus_facet_figure(fig, "MCF7")
@@ -407,8 +404,7 @@ def promoted_legends():
         check("2D (cell_line: MCF7 promoted)", fig, ns["ax_main"])
 
         feats = ["Lifetime fit_nadh: t1", "Lifetime fit_nadh: t2", "Lifetime fit_nadh: a1"]
-        fig = dimension_reduction_plot(df.copy(), unique_row_id_col="cell_id",
-                                       fov_name_col="image_name", selected_features=feats,
+        fig = dimension_reduction_plot(df.copy(), unique_row_id_col="cell_id", selected_features=feats,
                                        colored_by=["treatment"], colormap="tab10",
                                        method="PCA", hyperParam_dict={},
                                        separate_by=["cell_line"])
@@ -433,7 +429,7 @@ def analysis_columns_prune():
     patch_streamlit({"Use intersection as threshold": False})
     from src.vis.feature_histogram import feature_gmm_plot
 
-    df, _ = load_app_df(CSV, narrow, "cell_id", "image_name")
+    df, _ = load_app_df(CSV, narrow, "cell_id")
     dropped = {"cell_line", "dish"}
     R.check("app pruned cell_line/dish", dropped.isdisjoint(df.columns),
             f"kept={sorted(dropped & set(df.columns))}")

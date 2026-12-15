@@ -42,7 +42,7 @@ def test_interleave_order_is_reproducible():
     for _ in range(2):
         fig = go.Figure()
         add_interleaved_points_trace(fig, grouped, color_map, None, None,
-                                     ["X", "Y"], "id", "cd")
+                                     ["X", "Y"], "id")
         orders.append(_point_order(fig))
     assert orders[0] == orders[1], "interleave order must be reproducible across calls"
     # Sanity: it actually shuffled (not identity order) for 60 points.
@@ -55,7 +55,7 @@ def test_interleave_does_not_touch_global_random_state():
     expected = [random.random() for _ in range(5)]
     random.seed(123)
     add_interleaved_points_trace(go.Figure(), grouped, color_map, None, None,
-                                 ["X", "Y"], "id", "cd")
+                                 ["X", "Y"], "id")
     got = [random.random() for _ in range(5)]
     assert got == expected, "function must not consume/reset the global random stream"
 
@@ -70,7 +70,7 @@ def test_points_without_shape_or_opacity_carry_one_style_per_trace():
     grouped, color_map = _grouped()
     fig = go.Figure()
     add_interleaved_points_trace(fig, grouped, color_map, None, None,
-                                 ["X", "Y"], "id", "cd")
+                                 ["X", "Y"], "id")
     traces = _point_traces(fig)
     assert traces
     for tr in traces:
@@ -92,7 +92,7 @@ def test_active_channels_keep_per_point_styles(channels):
                (("A", "s2" if shape_map else None, "o2" if opacity_map else None), second)]
     fig = go.Figure()
     add_interleaved_points_trace(fig, grouped, {"A": "rgba(0,0,0,0.6)"},
-                                 shape_map, opacity_map, ["X", "Y"], "id", "cd")
+                                 shape_map, opacity_map, ["X", "Y"], "id")
     in_first = set(first["id"])
     for tr in _point_traces(fig):
         if shape_map:

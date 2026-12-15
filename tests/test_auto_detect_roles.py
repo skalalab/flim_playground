@@ -96,7 +96,7 @@ def test_coercion_keeps_raw_id_labels_and_interpretation_preserves_rows():
     original = df.copy(deep=True)
     roles, groups, _numeric = dataset_io.build_working_copy(df, id_hints=["cell_id"])
     interpreted, _groups, complete, row_id = dataset_io.interpret_frame(
-        df, [], "cell_id", "", feature_groups=groups)[:4]
+        df, [], "cell_id", feature_groups=groups)[:4]
     assert roles["cell_id"] == ROLE_ROW_ID
     assert complete and row_id == "cell_id"
     assert interpreted["cell_id"].tolist() == ["001", "002", "003"]
@@ -111,7 +111,7 @@ def test_rescued_numeric_strings_keep_the_normal_interpretation_warning(monkeypa
     monkeypatch.setattr(dataset_io, "_render_warning", captured.append)
     monkeypatch.setattr(dataset_io.st, "write", lambda *_: None)
     interpreted, _groups, complete, _id, warning, error = dataset_io.interpret_frame(
-        df, [], "", "", feature_groups={})
+        df, [], "", feature_groups={})
     dataset_io.render_interpretation(complete, warning, error)
     assert complete and interpreted["feature"].isna().sum() == 1
     assert "1 non-numeric value" in captured[0]

@@ -117,7 +117,6 @@ def test_a_user_table_collapses_without_a_designated_fov_column(page):
     box = next(b for b in at.selectbox if b.label == "Collapse by")
     box.set_value("dish").run(timeout=90)
     assert not at.exception, at.exception
-    assert at.session_state.effective_fov_name_col is None
     # The plot actually built on the collapsed frame.
     assert "📊 Plot Styling" in [h.value for h in at.subheader]
 
@@ -164,8 +163,6 @@ def test_the_exported_script_of_a_collapsed_user_table_compiles(page, monkeypatc
     assert state["method_params"]["collapse_by"] == "dish", state["method_params"]
     # The *configured* row id, which this file does have: cell_id.
     assert state["unique_row_id_col"] == "cell_id", state["unique_row_id_col"]
-    # No role names a FOV column on this branch, so none may be baked in.
-    assert state["fov_name_col"] is None, state["fov_name_col"]
     script = real(state)
     compile(script, "analysis.py", "exec")
     assert "collapse_rows" in script, "the collapse never reached the script"

@@ -35,7 +35,6 @@ def _state(filename, delimiter=","):
         "csv_filename": filename,
         "delimiter": delimiter,
         "unique_row_id_col": "cell_id",
-        "fov_name_col": "image_name",
         "method": "Feature Comparison",
         "categorical_filters": {},
         "numerical_filters": [],
@@ -82,7 +81,7 @@ def _app_frame(path, delimiter=","):
     with open(path, "rb") as handle:
         upload = _Upload(handle)
         df, _meta = _read_table_cached.__wrapped__(upload, suffix_of(upload))
-    df, _warning, error = check_and_fix_df(df, ["treatment"], "cell_id", "image_name")
+    df, _warning, error = check_and_fix_df(df, ["treatment"], "cell_id")
     assert error == "", error
     df, _coerce = coerce_majority_numeric_cols(df, {"cell_id", "image_name", "treatment"})
     return df

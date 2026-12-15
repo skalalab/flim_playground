@@ -62,7 +62,7 @@ def test_read_table_reports_a_structural_problem_without_rendering():
 def test_interpret_frame_takes_roles_as_arguments_not_from_config():
     """Roles arrive as arguments, so a UI-picked name works exactly like a saved one."""
     out, groups, complete, row_id = dataset_io.interpret_frame(
-        _frame(), ["treatment"], "cell_id", "")[:4]
+        _frame(), ["treatment"], "cell_id")[:4]
 
     assert complete is True
     assert row_id == "cell_id"
@@ -73,7 +73,7 @@ def test_interpret_frame_takes_roles_as_arguments_not_from_config():
 def test_the_grouping_is_an_argument_like_the_roles():
     """Unsaved working-copy groups reach interpretation through explicit arguments."""
     _out, groups, complete, _row_id = dataset_io.interpret_frame(
-        _frame(), ["treatment"], "cell_id", "",
+        _frame(), ["treatment"], "cell_id",
         feature_groups={"lifetime": ["feat"]})[:4]
 
     assert complete is True
@@ -86,7 +86,7 @@ def test_the_ignored_columns_are_an_argument_too():
                        "feat": [1.0, 2.0], "plate": [3, 4]})
 
     out, groups, _complete, _row_id = dataset_io.interpret_frame(
-        df, ["treatment"], "cell_id", "", ignored_cols=["plate"])[:4]
+        df, ["treatment"], "cell_id", ignored_cols=["plate"])[:4]
 
     assert [col for cols in groups.values() for col in cols] == ["feat"]
     assert "plate" not in out.columns
@@ -95,7 +95,7 @@ def test_the_ignored_columns_are_an_argument_too():
 def test_an_empty_group_map_puts_everything_in_uncategorized():
     """No groups is an answer, and there is nowhere else to look for one."""
     _out, groups, _complete, _row_id = dataset_io.interpret_frame(
-        _frame(), ["treatment"], "cell_id", "", feature_groups={})[:4]
+        _frame(), ["treatment"], "cell_id", feature_groups={})[:4]
 
     assert groups == {"Uncategorized Features": ["feat"]}
 
@@ -103,7 +103,7 @@ def test_an_empty_group_map_puts_everything_in_uncategorized():
 def test_omitting_the_grouping_reads_no_config_at_all():
     """Omitted groups mean no groups, without consulting the active profile or widget modules."""
     _out, groups, _complete, _row_id = dataset_io.interpret_frame(
-        _frame(), ["treatment"], "cell_id", "")[:4]
+        _frame(), ["treatment"], "cell_id")[:4]
 
     assert groups == {"Uncategorized Features": ["feat"]}
     assert not hasattr(dataset_io, "get_all_feature_groups")
@@ -112,7 +112,7 @@ def test_omitting_the_grouping_reads_no_config_at_all():
 def test_interpret_frame_invents_a_row_id_when_none_is_named():
     """A blank name means "number the rows"."""
     out, _groups, complete, row_id = dataset_io.interpret_frame(
-        _frame(), ["treatment"], "", "")[:4]
+        _frame(), ["treatment"], "")[:4]
 
     assert complete is True
     assert row_id == "Row number"
@@ -121,7 +121,7 @@ def test_interpret_frame_invents_a_row_id_when_none_is_named():
 
 def test_interpret_frame_rejects_a_named_row_id_the_frame_lacks():
     out, groups, complete, _row_id = dataset_io.interpret_frame(
-        _frame(), ["treatment"], "missing_id", "")[:4]
+        _frame(), ["treatment"], "missing_id")[:4]
 
     assert complete is False
     assert out is None and groups is None

@@ -22,7 +22,7 @@ from src.vis.feature_comparison import _density_at_points, cohens_d
 def _state(*, overlay="SuperPlot", separate_by="day", logged=False, collapse_by="dish"):
     return {
         "csv_filename": "superplot.csv", "unique_row_id_col": "cell_id",
-        "fov_name_col": None, "method": "Feature Comparison",
+        "method": "Feature Comparison",
         "categorical_filters": {"keep": ["yes"]}, "numerical_filters": [("other", "<", 10)],
         "color_by": ["treatment"], "separate_by": separate_by,
         "shape_by": None, "opacity_by": None, "subcolor_by": None,
@@ -394,7 +394,7 @@ def test_app_and_export_match_both_layers_and_sem_with_custom_section_order(
     retained = _retained(source).reset_index(drop=True)
     primary, label, _ = collapse_rows(retained, "dish", ["treatment", "day"], "cell_id")
     app = feature_comparison.feature_comparison_plot(
-        primary, label, None, "value", ["treatment"], shape_by="shape", opacity_by="opacity",
+        primary, label, "value", ["treatment"], shape_by="shape", opacity_by="opacity",
         separate_by="day", custom_order=custom_order, subcolor_by=subcolor_by,
         row_id_label="dish", collapse_by="dish", source_df=retained,
         source_row_id_col="cell_id", source_row_id_label="cell_id")

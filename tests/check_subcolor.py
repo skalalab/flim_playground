@@ -87,7 +87,7 @@ null_colour = create_subcolor_map(null_df, "d", "g", ["ExpA", "ExpB", "ExpC"])
 check("nulls fold to N/A and still get a colour", "N/A" in null_colour, sorted(null_colour))
 
 print("5. the figure")
-PLOT = dict(unique_row_id_col="cell_id", fov_name_col="fov", selected_var="y",
+PLOT = dict(unique_row_id_col="cell_id", selected_var="y",
             color_by=["g"], colormap="tab10")
 fig = feature_comparison_plot(frame(mixed), subcolor_by="d", **PLOT)
 shown = [t.name for t in fig.data if t.showlegend]
@@ -125,7 +125,7 @@ def exported_legend(spec):
     frame(spec).rename(columns={"fov": "image_name"}).to_csv(csv, index=False)
     state = {
         "csv_filename": csv.name, "unique_row_id_col": "cell_id",
-        "fov_name_col": "image_name", "method": "Feature Comparison",
+        "method": "Feature Comparison",
         "categorical_filters": {}, "numerical_filters": {},
         "color_by": ["g"], "opacity_by": None, "shape_by": None,
         "separate_by": None, "subcolor_by": "d",

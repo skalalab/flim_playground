@@ -56,7 +56,7 @@ def classification_case(request, tmp_path, monkeypatch, capsys):
     source.to_csv(csv_path, index=False)
     # Both analyses start from the same saved bytes, including parsed floats.
     app_frame = pd.read_csv(csv_path, index_col=False, low_memory=False)
-    app_frame, _, error = check_and_fix_df(app_frame, ["target", "patient"], "id", None)
+    app_frame, _, error = check_and_fix_df(app_frame, ["target", "patient"], "id")
     assert not error
     app_frame["classes"] = app_frame["target"]
     if "the rest" in selected_classes:
@@ -71,7 +71,7 @@ def classification_case(request, tmp_path, monkeypatch, capsys):
     assert not error, error
     state = {
         "method": "Classification", "csv_filename": "data.csv",
-        "unique_row_id_col": "id", "fov_name_col": None,
+        "unique_row_id_col": "id",
         "categorical_cols": ["target", "patient"], "axis_label_size": 16, "legend_size": 11,
         "method_params": {
             "selected_features": ["x", "y", "z"], "classification_method": method,
@@ -184,7 +184,7 @@ def test_export_keeps_the_app_matplotlib_default_font():
     """The app draws Classification with Matplotlib's defaults, so its script sets no font."""
     state = {
         "method": "Classification", "csv_filename": "data.csv",
-        "unique_row_id_col": "id", "fov_name_col": None,
+        "unique_row_id_col": "id",
         "categorical_cols": ["target"], "axis_label_size": 16, "legend_size": 11,
         "method_params": {
             "selected_features": ["x", "y", "z"], "classification_method": "Random Forest",

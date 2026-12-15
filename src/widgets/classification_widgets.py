@@ -199,9 +199,9 @@ def columns_holding_every_class(labelled, candidates):
             and labelled.groupby(column)["classes"].nunique().eq(n_classes).all()]
 
 
-def classifier_options_widget(df, categorical_cols, fov_name_col, selected_features, classifier,
+def classifier_options_widget(df, categorical_cols, selected_features, classifier,
                               cut_from=None):
-    available_categories = [category for category in categorical_cols if category in df.columns and df[category].nunique() > 1 and category != fov_name_col]
+    available_categories = [category for category in categorical_cols if category in df.columns and df[category].nunique() > 1]
     # The split controls show only for a valid class choice, and train size and folds
     # take turns in one slot; keep each value while its widget is hidden.
     preserve_analysis_controls(st.session_state, (

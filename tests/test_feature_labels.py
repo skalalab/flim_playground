@@ -137,7 +137,7 @@ def test_2d_distribution_hover_uses_flim_notation():
                          "Lifetime fit_nadh: t1": 380 + j, "Lifetime fit_fad: tm": 600 + j})
     df = pd.DataFrame(rows)
     fig, _, _ = feature_2d_distribution_plot(
-        df, "cell_id", "image_name",
+        df, "cell_id",
         "Lifetime fit_nadh: t1", "Lifetime fit_fad: tm", ["treatment"])
 
     point_tmpl = next(t.hovertemplate for t in fig.data
@@ -174,7 +174,6 @@ def test_feature_comparison_hover_uses_flim_notation():
             rows.append({"cell_id": f"{grp}_{j}", "image_name": "fov1", "group": grp,
                          "Lifetime fit_nadh: t1": 380 + j})
     fig = feature_comparison_plot(pd.DataFrame(rows), unique_row_id_col="cell_id",
-                                  fov_name_col="image_name",
                                   selected_var="Lifetime fit_nadh: t1", color_by=["group"])
     tmpl = next(t.hovertemplate for t in fig.data
                 if getattr(t, "hovertemplate", None) and "%{y:.3f}" in t.hovertemplate)

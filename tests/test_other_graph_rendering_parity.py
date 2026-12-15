@@ -47,12 +47,12 @@ def _case(tmp_path, monkeypatch, method, *, separate=False, focus=False,
     source.to_csv(tmp_path / "data.csv", index=False)
     frame = pd.read_csv(tmp_path / "data.csv", index_col=False, low_memory=False)
     cats = ["day", "group", "shape", "opacity"]
-    frame, _, error = check_and_fix_df(frame, cats, "id", None)
+    frame, _, error = check_and_fix_df(frame, cats, "id")
     assert not error
     separator = "day" if separate else None
     state = {
         "method": method, "csv_filename": "data.csv",
-        "unique_row_id_col": "id", "fov_name_col": None,
+        "unique_row_id_col": "id",
         "categorical_cols": cats, "color_by": ["group"],
         "shape_by": "shape", "opacity_by": "opacity", "separate_by": separator,
         "point_size": 9, "axis_label_size": 18, "legend_size": 11,
@@ -78,7 +78,7 @@ def _case(tmp_path, monkeypatch, method, *, separate=False, focus=False,
                   "gmm_min_weight_threshold": .1,
                   "facet_focus": "Day 10" if focus else None}
         app, _, _ = distribution_2d.feature_2d_distribution_plot(
-            frame, "id", None, "x", "y", color_by=["group"],
+            frame, "id", "x", "y", color_by=["group"],
             shape_by="shape", opacity_by="opacity", colormap=colormap,
             separate_by=separator, analysis_options={
                 "marginal_plot_type": marginal, "fit_regression": regression,
@@ -88,7 +88,7 @@ def _case(tmp_path, monkeypatch, method, *, separate=False, focus=False,
         params = {"selected_channel": "Ch1", "phasor_harmonic": 1,
                   "phasor_f": .08, "phasor_category": "Day 10" if separate else None}
         app, _ = phasor.phasor_plot(
-            frame, "id", None, "Ch1", color_by=["group"],
+            frame, "id", "Ch1", color_by=["group"],
             shape_by="shape", opacity_by="opacity", colormap=colormap,
             separate_by=separator)
         phasor.select_phasor_category(app, params["phasor_category"])
@@ -97,7 +97,7 @@ def _case(tmp_path, monkeypatch, method, *, separate=False, focus=False,
         params = {"selected_features": ["x", "y"], "dr_method": "PCA",
                   "facet_focus": ("Day 10",) if focus else None}
         app = dimension_reduction.dimension_reduction_plot(
-            frame, "id", None, ["x", "y"], colored_by=["group"],
+            frame, "id", ["x", "y"], colored_by=["group"],
             shape_by="shape", opacity_by="opacity", colormap=colormap,
             method="PCA", separate_by=state["separate_by"])
         focus_facet_figure(app, params["facet_focus"])

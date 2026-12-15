@@ -81,13 +81,13 @@ def _module_constants_read_by(func):
 def _state(filename="data.csv"):
     return {
         "csv_filename": filename, "delimiter": ",", "unique_row_id_col": "cell_id",
-        "fov_name_col": "image_name", "method": "Feature Comparison",
+        "method": "Feature Comparison",
         "categorical_filters": {}, "numerical_filters": [], "color_by": ["treatment"],
         "opacity_by": None, "shape_by": None, "separate_by": None, "subcolor_by": None,
         "point_size": 5, "axis_label_size": 12, "legend_size": 10, "colormap": "tab10",
         "categorical_cols": ["treatment"],
-        # get_features() keeps the row id, every present categorical (the FOV column
-        # among them) and every recognised feature.
+        # get_features() keeps the row id, every present categorical and every
+        # recognised feature.
         "analysis_columns": ["cell_id", "image_name", "treatment", "Lifetime fit_ch1: T1"],
         "method_params": {"selected_var": "Lifetime fit_ch1: T1",
                           "effect_size_method": "None", "statistical_test": "None"},

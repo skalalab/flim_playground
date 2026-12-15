@@ -24,7 +24,6 @@ def _state(*, separate_by="day", marginal="gaussian fit",
     return {
         "csv_filename": "distribution.csv",
         "unique_row_id_col": "cell_id",
-        "fov_name_col": "image_name",
         "method": "2D Feature Distribution",
         "categorical_filters": {},
         "numerical_filters": [],

@@ -148,7 +148,7 @@ def _run_exported_script(tmp_path, monkeypatch, table, **state):
     import matplotlib.pyplot as plt
     from src.export_script import generate_script
 
-    state = {"csv_filename": "synth.csv", "unique_row_id_col": "cell_id", "fov_name_col": None,
+    state = {"csv_filename": "synth.csv", "unique_row_id_col": "cell_id",
              "method": "Feature Histogram", "categorical_filters": {}, "numerical_filters": [],
              "color_by": [], "opacity_by": None, "shape_by": None, "separate_by": None,
              "point_size": 5, "axis_label_size": 12, "legend_size": 10, "colormap": "tab10",

@@ -651,15 +651,6 @@ def _render_reject(error_msg, warning_msg=""):
     st.write(f"Therefore, we cannot extract data from your uploaded file {sad_emoji}")
 
 
-def resolve_effective_fov_col(df, fov_name_col):
-    """Return the configured FOV column if present, otherwise None.
-
-    Call after check_and_fix_df, which can remove an all-empty FOV column.
-    """
-    if df is None or not fov_name_col:
-        return None
-    return fov_name_col if fov_name_col in df.columns else None
-
 
 def resolve_row_id_col(df, unique_row_id_col):
     """Return (df, row_id_col), inserting string row numbers when no ID is named.
@@ -720,7 +711,7 @@ def read_table(uploaded_file):
     return df, read_meta, delimiter, scope_warning, ""
 
 
-def interpret_frame(df, categorical_cols, unique_row_id_col, fov_name_col,
+def interpret_frame(df, categorical_cols, unique_row_id_col,
                     ignored_cols=None, feature_groups=None, scope_warning=""):
     """Validate and prepare a parsed frame using the supplied column roles and groups.
 
@@ -731,7 +722,7 @@ def interpret_frame(df, categorical_cols, unique_row_id_col, fov_name_col,
     """
     # Kept for the hint below: check_and_fix_df returns None when it fails.
     table = df
-    df, warning_msg, error_msg = check_and_fix_df(df, categorical_cols, unique_row_id_col, fov_name_col)
+    df, warning_msg, error_msg = check_and_fix_df(df, categorical_cols, unique_row_id_col)
     # Include sheet-scope warnings as context for interpretation errors.
     warning_msg = scope_warning + warning_msg
     if error_msg != "":
@@ -1004,7 +995,6 @@ def get_features(df, categorical_cols, unique_row_id_col, ignored_cols=None, fea
 
     # Keep the identifier once even if extraction settings also list it as
     # categorical; duplicate selection would make df[name] return a DataFrame.
-    # A present FOV column is retained through categorical_cols.
     avilable_categorical_cols = [col for col in categorical_cols
                                  if col in df.columns and col != unique_row_id_col]
     columns_to_keep = [unique_row_id_col] + avilable_categorical_cols + all_numerical_features_cols
@@ -1034,7 +1024,7 @@ def get_features(df, categorical_cols, unique_row_id_col, ignored_cols=None, fea
 
     return df, feature_groups_dict, warning_msg, error_msg
 
-def check_and_fix_df(df, categorical_cols, unique_row_id_col, fov_name_col):
+def check_and_fix_df(df, categorical_cols, unique_row_id_col):
     """Remove empty columns, validate a named row ID, and normalize categorical labels.
 
     Return (df, warnings, error), with df=None on rejection. A blank identifier
@@ -1091,11 +1081,6 @@ def check_and_fix_df(df, categorical_cols, unique_row_id_col, fov_name_col):
             return None, warning_msg, error_msg
 
         df[unique_row_id_col] = row_ids
-    # Include a configured FOV in categorical normalization when present.
-    # Do this here as well as in callers because exported scripts inline this helper.
-    if fov_name_col and fov_name_col not in categorical_cols:
-        categorical_cols = list(categorical_cols) + [fov_name_col]
-
     # Match exact headers and preserve their original spelling.
     for col in df.columns:
         if col in categorical_cols:

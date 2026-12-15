@@ -30,7 +30,7 @@ def _frame():
 def _state(separate_by, *, marginal="gaussian fit", fit=True, focus=None):
     return {
         "method": "2D Feature Distribution", "csv_filename": "data.csv",
-        "unique_row_id_col": "id", "fov_name_col": None,
+        "unique_row_id_col": "id",
         "categorical_cols": ["day", "treatment", "shape", "opacity"],
         "color_by": ["treatment"], "shape_by": "shape", "opacity_by": "opacity",
         "separate_by": separate_by, "show_group_counts": True,

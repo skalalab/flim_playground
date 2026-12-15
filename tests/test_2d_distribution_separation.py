@@ -43,7 +43,7 @@ def plot(data, **kwargs):
                            fit_regression=True, fit_gmm=True,
                            max_components=2, min_weight_threshold=.1))
     return distribution_2d.feature_2d_distribution_plot(
-        data, "id", None, "x", "y", color_by=["treatment"],
+        data, "id", "x", "y", color_by=["treatment"],
         shape_by="shape", opacity_by="opacity", separate_by="day", **kwargs)
 
 
@@ -77,7 +77,7 @@ def settings():
 
 def test_panels_without_shape_or_opacity_keep_one_style_per_trace():
     fig, _, _ = distribution_2d.feature_2d_distribution_plot(
-        frame(), "id", None, "x", "y", color_by=["treatment"], separate_by="day",
+        frame(), "id", "x", "y", color_by=["treatment"], separate_by="day",
         analysis_options={"log_x": False, "log_y": False,
                           "marginal_plot_type": "gaussian fit", "fit_regression": False,
                           "fit_gmm": False, "max_components": 2, "min_weight_threshold": .1})
@@ -313,14 +313,14 @@ def test_webgl_overlays_use_the_foreground_renderer(monkeypatch):
 @pytest.mark.parametrize("separator", [["day"], "absent", "treatment"])
 def test_invalid_separator_rejected(separator):
     with pytest.raises(ValueError, match="Separate by"):
-        distribution_2d.feature_2d_distribution_plot(frame(), "id", None, "x", "y",
+        distribution_2d.feature_2d_distribution_plot(frame(), "id", "x", "y",
                                            color_by=["treatment"], separate_by=separator,
                                            analysis_options={})
 
 
 def test_marginal_none_removes_the_strip_axes_and_fills_the_frame():
     fig, _, _ = distribution_2d.feature_2d_distribution_plot(
-        frame(), "id", None, "x", "y", color_by=["treatment"],
+        frame(), "id", "x", "y", color_by=["treatment"],
         analysis_options=dict(log_x=False, log_y=False, marginal_plot_type="None",
                               fit_regression=False, fit_gmm=False,
                               max_components=2, min_weight_threshold=.1))

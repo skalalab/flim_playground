@@ -66,7 +66,7 @@ def test_model_outputs_preserve_previously_exported_columns(method, legacy, sepa
     if method == "histogram":
         result = prepare_histogram(data, "x", separate_by=separate_by, apply_gmm=True, max_components=2)["df"]
     else:
-        _, _, result = feature_2d_distribution_plot(data, "id", None, "x", "y", separate_by=separate_by,
+        _, _, result = feature_2d_distribution_plot(data, "id", "x", "y", separate_by=separate_by,
             analysis_options={"fit_gmm": True, "max_components": 2})
     assert result[legacy].eq("previous").all()
     assert result[f"{legacy}_2"].notna().all()
@@ -78,5 +78,5 @@ def test_phasor_retains_all_complete_rows_without_adding_an_export_column():
     data = pd.DataFrame({"id": list("abcde"), "group": ["fit"] * 4 + ["skip"],
         "Lifetime fit free_ch1: G(1st)": [.1, .11, .8, .81, .5],
         "Lifetime fit free_ch1: S(1st)": [.1, .11, .3, .31, .2]}, index=[0] * 5)
-    _, result = phasor_plot(data, "id", None, "ch1", color_by=["group"])
+    _, result = phasor_plot(data, "id", "ch1", color_by=["group"])
     pd.testing.assert_frame_equal(result, data)

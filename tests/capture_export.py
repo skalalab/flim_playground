@@ -36,7 +36,7 @@ def render(name):
     from src.export_script import generate_script
     method, chans, extra = CASES[name]
     state = {"csv_filename": "data_cap.csv", "unique_row_id_col": "cell_id",
-             "fov_name_col": "image_name", "method": method,
+             "method": method,
              "categorical_filters": {}, "numerical_filters": {}, "color_by": ["experiment"],
              "opacity_by": None, "shape_by": None, "separate_by": None, "subcolor_by": None,
              "categorical_cols": ["experiment", "sh_col", "op_col", "patient_id"],

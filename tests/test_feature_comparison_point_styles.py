@@ -50,11 +50,11 @@ def _render(controls, overlay, **channels):
         primary, row_id, _ = collapse_rows(cells, "dish", ["treatment"], "cell_id")
         batch_of.update(zip(primary[row_id].astype(str), primary["batch"]))
         fig = feature_comparison.feature_comparison_plot(
-            primary, row_id, None, "value", ["treatment"], collapse_by="dish",
+            primary, row_id, "value", ["treatment"], collapse_by="dish",
             source_df=cells, source_row_id_col="cell_id", **channels)
     else:
         fig = feature_comparison.feature_comparison_plot(
-            cells, "cell_id", None, "value", ["treatment"], **channels)
+            cells, "cell_id", "value", ["treatment"], **channels)
     return fig, batch_of
 
 

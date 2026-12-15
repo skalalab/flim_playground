@@ -26,7 +26,6 @@ def _base_state(method, **overrides):
     state = {
         "csv_filename": "synth.csv",
         "unique_row_id_col": "cell_id",
-        "fov_name_col": "image_name",
         "method": method,
         "categorical_filters": {},
         "numerical_filters": [],
@@ -1278,7 +1277,7 @@ def test_a_blank_fov_cell_becomes_an_na_level_on_the_axis(tmp_path, monkeypatch)
     for i in range(10):
         rows.append({"cell_id": f"c{i}", "image_name": None, "treatment": "A", "feature_a": float(i)})
     df = pd.DataFrame(rows)
-    state = _base_state("Feature Comparison", categorical_cols=["treatment"],
+    state = _base_state("Feature Comparison", categorical_cols=["treatment", "image_name"],
                         color_by=["image_name"],
                         method_params=_feature_comparison_params())
     script = generate_script(state)
@@ -1582,7 +1581,7 @@ def _app_feature_comparison_fig(df, monkeypatch, separate_by="day"):
     monkeypatch.setattr(feature_comparison, "get_context_theme_color", lambda: "black")
 
     return feature_comparison.feature_comparison_plot(
-        df, "cell_id", "image_name", "feature_a",
+        df, "cell_id", "feature_a",
         color_by=["treatment"], separate_by=separate_by,
     )
 
@@ -1642,7 +1641,7 @@ def _app_section_annotations(df, monkeypatch, axis_label_size=24):
     monkeypatch.setattr(feature_comparison, "get_context_theme_color", lambda: "black")
 
     fig = feature_comparison.feature_comparison_plot(
-        df, "cell_id", "image_name", "feature_a",
+        df, "cell_id", "feature_a",
         color_by=["treatment"], separate_by="day",
     )
     headers = [a for a in fig.layout.annotations if a.yref == "paper"]
@@ -1716,7 +1715,7 @@ def test_app_section_header_is_theme_aware(tmp_path, monkeypatch):
     monkeypatch.setattr(feature_comparison, "get_context_theme_color", lambda: "white")
     monkeypatch.setattr(st, "session_state", {"plot_axis_label_size": 24}, raising=False)
     fig = feature_comparison.feature_comparison_plot(
-        df, "cell_id", "image_name", "feature_a",
+        df, "cell_id", "feature_a",
         color_by=["treatment"], separate_by="day")
     dark = [a for a in fig.layout.annotations if a.yref == "paper"]
     assert all(a.font.color == "white" for a in dark)
@@ -2016,7 +2015,7 @@ def test_feature_comparison_legend_counts_match_the_app(tmp_path, monkeypatch, s
     df = _counts_df(_COUNTS)
     _stub_streamlit_for_plots(monkeypatch, show_counts)
     app_fig = feature_comparison.feature_comparison_plot(
-        df.copy(), "cell_id", "image_name", "feature_a", color_by=["treatment"])
+        df.copy(), "cell_id", "feature_a", color_by=["treatment"])
     state = _base_state("Feature Comparison", categorical_cols=["treatment"],
                         color_by=["treatment"], show_group_counts=show_counts,
                         method_params=_feature_comparison_params())
@@ -2034,7 +2033,7 @@ def test_separate_by_legend_counts_are_group_totals_not_section_subtotals(
     df = _counts_df(_COUNTS)
     _stub_streamlit_for_plots(monkeypatch, show_counts)
     app_fig = feature_comparison.feature_comparison_plot(
-        df.copy(), "cell_id", "image_name", "feature_a",
+        df.copy(), "cell_id", "feature_a",
         color_by=["treatment"], separate_by="cell_line")
     state = _base_state("Feature Comparison", categorical_cols=["treatment", "cell_line"],
                         color_by=["treatment"], separate_by="cell_line",
@@ -2102,7 +2101,7 @@ def test_2d_legend_counts_match_the_app(tmp_path, monkeypatch, show_counts):
     df = _counts_df(_COUNTS)
     _stub_streamlit_for_plots(monkeypatch, show_counts)
     app_fig, _, _ = distribution_2d.feature_2d_distribution_plot(
-        df.copy(), "cell_id", "image_name", "feature_a", "feature_b",
+        df.copy(), "cell_id", "feature_a", "feature_b",
         color_by=["treatment"], marginal_plot_type="gaussian fit")
     state = _base_state("2D Feature Distribution", categorical_cols=["treatment"],
                         color_by=["treatment"], show_group_counts=show_counts,
@@ -2124,7 +2123,7 @@ def test_phasor_legend_counts_match_the_app(tmp_path, monkeypatch, show_counts):
     df = _phasor_df()
     df.loc[df.index[:4], "Lifetime fit free_Ch1: G(1st)"] = np.nan
     _stub_streamlit_for_plots(monkeypatch, show_counts)
-    app_fig, _ = phasor.phasor_plot(df.copy(), "cell_id", "image_name", "Ch1",
+    app_fig, _ = phasor.phasor_plot(df.copy(), "cell_id", "Ch1",
                                    color_by=["treatment"], f=0.08, harmonic=1)
     ns = _run_script(tmp_path, _phasor_state(1, show_group_counts=show_counts), df, monkeypatch)
     exported = _export_legend_labels(ns["ax"])
@@ -2140,7 +2139,7 @@ def test_dimension_reduction_legend_counts_match_the_app(tmp_path, monkeypatch, 
     df = _counts_df(_COUNTS)
     _stub_streamlit_for_plots(monkeypatch, show_counts)
     app_fig = dimension_reduction.dimension_reduction_plot(
-        df.copy(), "cell_id", "image_name", ["feature_a", "feature_b"],
+        df.copy(), "cell_id", ["feature_a", "feature_b"],
         colored_by=["treatment"], method="PCA")
     state = _base_state("Dimension Reduction", categorical_cols=["treatment"],
                         color_by=["treatment"], show_group_counts=show_counts,
@@ -2314,7 +2313,7 @@ def _app_feature_comparison_fig_collapsed(collapsed, label_col, monkeypatch):
     monkeypatch.setattr(st, "checkbox", lambda label, value=False, **kw: value)
     monkeypatch.setattr(feature_comparison, "get_context_theme_color", lambda: "black")
     return feature_comparison.feature_comparison_plot(
-        collapsed, label_col, None, "feature_a", color_by=["treatment"],
+        collapsed, label_col, "feature_a", color_by=["treatment"],
         row_id_label="dish")
 
 

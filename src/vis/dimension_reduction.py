@@ -99,7 +99,7 @@ def dimension_reduction(X, n_components=2, method="UMAP", hyperParam_dict={}, ra
     with _DR_LOCK:
         return reduce_dimensions(X, method, hyperParam_dict, n_components, random_state)
 
-def dimension_reduction_plot(df, unique_row_id_col, fov_name_col, selected_features, colored_by=None, opacity_by=None, shape_by=None, colormap="tab10", method="UMAP", hyperParam_dict=None, row_id_label="ID", separate_by=None):
+def dimension_reduction_plot(df, unique_row_id_col, selected_features, colored_by=None, opacity_by=None, shape_by=None, colormap="tab10", method="UMAP", hyperParam_dict=None, row_id_label="ID", separate_by=None):
     """Show one global embedding beside optional categorical highlight maps."""
     # Only measurements determine the cache key. Display controls and metadata do
     # not move coordinates, and category levels come from complete observations.
@@ -146,12 +146,10 @@ def dimension_reduction_plot(df, unique_row_id_col, fov_name_col, selected_featu
     # This retains per-point encodings and draw order, with one shared legend.
     overview = go.Figure()
     hover = hover_field(row_id_label, "%{text}")
-    if fov_name_col is not None:
-        hover += hover_field(fov_name_col, "%{customdata}")
     add_interleaved_points_trace(
         fig=overview, grouped=grouped, color_map=color_map, shape_map=shape_map,
         opacity_map=opacity_map, axis_labels=axis_columns, text_col=row_column,
-        customdata_col=fov_name_col, hovertemplate=hover, show_counts=show_counts,
+        hovertemplate=hover, show_counts=show_counts,
     )
     displayed_points = len(df) * (1 + len(groups["panels"]))
     scatter_cls = point_trace_class(displayed_points)
@@ -207,7 +205,7 @@ def dimension_reduction_plot(df, unique_row_id_col, fov_name_col, selected_featu
             spec = trace.to_plotly_json()
             spec.pop("type")
             # Read original arrays: to_plotly_json may serialize numeric arrays.
-            for field in ("x", "y", "customdata"):
+            for field in ("x", "y"):
                 value = getattr(trace, field)
                 if value is not None:
                     spec[field] = np.asarray(value)[keep]

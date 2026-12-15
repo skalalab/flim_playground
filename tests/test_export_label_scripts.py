@@ -55,7 +55,7 @@ def _state(method, separate_by):
     }
     return {
         "method": method, "csv_filename": "source.csv",
-        "unique_row_id_col": "cell_id", "fov_name_col": None,
+        "unique_row_id_col": "cell_id",
         "color_by": ["treatment"], "separate_by": separate_by,
         "categorical_cols": ["day", "treatment"],
         "method_params": params[method],

@@ -37,7 +37,7 @@ def _render(source, controls, **kwargs):
         primary, row_id, _ = collapse_rows(source, "dish", ["treatment", "batch"], "id")
         extra = dict(collapse_by="dish", source_df=source, source_row_id_col="id")
     fig = feature_comparison.feature_comparison_plot(
-        primary, row_id, None, "value", ["treatment"], separate_by="batch", **extra, **kwargs)
+        primary, row_id, "value", ["treatment"], separate_by="batch", **extra, **kwargs)
     return fig, primary, row_id
 
 
@@ -106,7 +106,7 @@ def _filtered_app():
     color, opacity, shape, separate, subcolor, collapse = visual_encoding_channels_widget(
         filtered, ["batch", "treatment"], separate_by_available=True,
         subcolor_available=True, collapse_available=True)
-    fig = feature_comparison_plot(filtered, "id", None, "value", color, opacity_by=opacity,
+    fig = feature_comparison_plot(filtered, "id", "value", color, opacity_by=opacity,
                                  shape_by=shape, separate_by=separate, subcolor_by=subcolor)
     st.session_state["filtered_pairs"] = sorted(set(zip(filtered.batch, filtered.treatment)))
     st.session_state["group_slots"] = list(fig.layout.xaxis.ticktext)

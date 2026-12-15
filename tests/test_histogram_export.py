@@ -19,7 +19,7 @@ def _state(*, separate_by="day", color_by=None, gmm=False,
            logged=False, intersection=False, width=None, max_components=2):
     return {
         "csv_filename": "histogram.csv", "unique_row_id_col": "cell_id",
-        "fov_name_col": None, "method": "Feature Histogram",
+        "method": "Feature Histogram",
         "categorical_filters": {}, "numerical_filters": [],
         "color_by": ["treatment"] if color_by is None else color_by,
         "separate_by": separate_by, "shape_by": None, "opacity_by": None,

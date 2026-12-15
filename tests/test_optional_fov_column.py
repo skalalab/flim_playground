@@ -17,7 +17,7 @@ def test_a_numeric_fov_column_is_a_label_not_a_duplicated_feature():
     cats = ["well"]
 
     df = pd.DataFrame({"row": ["a", "b"], "well": [1, 2], "feat": [0.1, 0.2]})
-    fixed, _warning, error = dataset_io.check_and_fix_df(df, cats, "row", "well")
+    fixed, _warning, error = dataset_io.check_and_fix_df(df, cats, "row")
     assert error == ""
     out, groups, _w, _e = dataset_io.get_features(fixed, cats, "row")
 
@@ -49,26 +49,11 @@ def test_get_features_keeps_a_present_fov_column_exactly_once():
     assert list(out.columns).count("image_name") == 1
 
 
-def test_resolve_effective_fov_col():
-    df = pd.DataFrame({"cell_id": ["a"], "image_name": ["f"]})
-    assert dataset_io.resolve_effective_fov_col(df, "image_name") == "image_name"
-    assert dataset_io.resolve_effective_fov_col(df, "missing") is None
-    assert dataset_io.resolve_effective_fov_col(df, "") is None
-    assert dataset_io.resolve_effective_fov_col(None, "image_name") is None
-
-
-def test_an_absent_fov_column_is_not_invented():
-    df = pd.DataFrame({"cell_id": ["a_1", "b_2"], "feat": [1.0, 2.0]})
-    fixed, _warning, error = dataset_io.check_and_fix_df(df, [], "cell_id", "image_name")
-    assert error == ""
-    assert "image_name" not in fixed.columns
-
-
 def test_blank_fov_cells_read_na_like_every_other_categorical():
     df = pd.DataFrame({"cell_id": ["a", "b"], "image_name": ["f1", None],
                        "feat": [1.0, 2.0]})
     fixed, _warning, _error = dataset_io.check_and_fix_df(
-        df, ["image_name"], "cell_id", "image_name")
+        df, ["image_name"], "cell_id")
     assert fixed["image_name"].tolist() == ["f1", "N/A"]
 
 
@@ -77,65 +62,10 @@ def test_a_fov_column_blank_in_every_row_is_dropped_and_named():
     df = pd.DataFrame({"cell_id": ["a", "b"], "image_name": [None, None],
                        "feat": [1.0, 2.0]})
     fixed, warning, error = dataset_io.check_and_fix_df(
-        df, ["image_name"], "cell_id", "image_name")
+        df, ["image_name"], "cell_id")
     assert error == ""
     assert "image_name" not in fixed.columns
     assert "image_name" in warning and "all empty" in warning
-
-
-def test_the_fov_column_is_stringified_even_if_the_caller_omits_it():
-    """The export-inlined loader deduplicates categorical names independently of config accessors."""
-    df = pd.DataFrame({"cell_id": ["a", "b"], "well": [1, 2], "feat": [1.0, 2.0]})
-    fixed, _warning, _error = dataset_io.check_and_fix_df(df, [], "cell_id", "well")
-    assert fixed["well"].tolist() == ["1", "2"]
-
-
-def test_a_blank_configured_fov_name_creates_no_column():
-    """A blank configured FOV name names no column."""
-    df = pd.DataFrame({"row": ["a", "b"], "feat": [1.0, 2.0]})
-    fixed, _warning, error = dataset_io.check_and_fix_df(df, [], "row", "")
-    assert error == ""
-    assert list(fixed.columns) == ["row", "feat"]
-
-
-def test_an_all_empty_fov_column_is_dropped_before_it_is_resolved():
-    """Resolve the effective FOV after normalization removes all-empty columns."""
-    df = pd.DataFrame({"cell_id": ["a", "b"], "image_name": [None, None],
-                       "feat": [1.0, 2.0]})
-    # Before: the configured name is present, so a naive check would say it exists.
-    assert dataset_io.resolve_effective_fov_col(df, "image_name") == "image_name"
-
-    fixed, _warning, _error = dataset_io.check_and_fix_df(
-        df, [], "cell_id", "image_name")
-    # After: the column was all-empty and dropped, so the analysis has no FOV.
-    assert "image_name" not in fixed.columns
-    assert dataset_io.resolve_effective_fov_col(fixed, "image_name") is None
-
-
-def test_user_table_branch_stays_silent_about_a_missing_fov_column(monkeypatch):
-    """A user table silently ignores a configured FOV name absent from its columns.
-    Exercise read_table, interpret_frame and render_interpretation, the path through review.
-    """
-    from tests.test_table_formats import _uploaded_file
-
-    rendered = []
-    monkeypatch.setattr(dataset_io.st, "markdown", lambda msg, **k: rendered.append(msg))
-    monkeypatch.setattr(dataset_io.st, "write", lambda msg, **k: rendered.append(msg))
-
-    raw = b"wine_id,treatment,Lifetime fit_ch1: T1\na,ctrl,0.40\nb,drug,0.55\n"
-    upload = _uploaded_file(raw, "no_fov.csv")
-    table, _meta, _delimiter, scope_warning, error = dataset_io.read_table(upload)
-    assert error == ""
-    df, _groups, complete, _row_id, warning, error = dataset_io.interpret_frame(
-        table, ["treatment"], "wine_id", "image_name", feature_groups={},
-        scope_warning=scope_warning)
-    dataset_io.render_interpretation(complete, warning, error)
-
-    assert complete is True
-    assert "image_name" not in df.columns
-    shown = " ".join(rendered)
-    assert "was not found" not in shown
-    assert "left out of hover text" not in shown
 
 
 def test_a_column_the_numeric_rule_rejects_is_named_not_silently_dropped():
@@ -199,7 +129,7 @@ def test_point_traces_build_without_a_customdata_column():
     add_interleaved_points_trace(
         fig=fig, grouped=grouped, color_map={"g": "#1f77b4"},
         shape_map=None, opacity_map=None, axis_labels=["x", "y"],
-        text_col="cell_id", customdata_col=None,
+        text_col="cell_id",
         hovertemplate="<b>%{text}</b>",
     )
     assert len(fig.data) >= 1
@@ -207,7 +137,7 @@ def test_point_traces_build_without_a_customdata_column():
 
 
 def test_the_point_plots_render_without_a_fov_column():
-    """Every plot omits FOV hover references when no FOV column is resolved."""
+    """Point plots carry no FOV hover line and no customdata."""
     from src.vis.distribution_2d import feature_2d_distribution_plot
     from src.vis.feature_comparison import feature_comparison_plot
 
@@ -219,7 +149,7 @@ def test_the_point_plots_render_without_a_fov_column():
     })
 
     fig = feature_comparison_plot(
-        df, unique_row_id_col="cell_id", fov_name_col=None,
+        df, unique_row_id_col="cell_id",
         selected_var="Lifetime fit_ch1: T1", color_by=["treatment"])
     assert fig is not None
     # Plotly displays dangling customdata references literally, so inspect hover
@@ -231,7 +161,7 @@ def test_the_point_plots_render_without_a_fov_column():
         assert "<b>Image:</b>" not in hovertemplate
 
     fig2, _table, _gmm = feature_2d_distribution_plot(
-        df, unique_row_id_col="cell_id", fov_name_col=None,
+        df, unique_row_id_col="cell_id",
         selected_x="Lifetime fit_ch1: T1", selected_y="Lifetime fit_ch1: T2",
         color_by=["treatment"])
     assert fig2 is not None
@@ -240,25 +170,6 @@ def test_the_point_plots_render_without_a_fov_column():
         hovertemplate = trace.hovertemplate or ""
         assert "<b>fov:</b>" not in hovertemplate
         assert "<b>Image:</b>" not in hovertemplate
-
-
-def test_the_generated_script_bakes_a_none_fov_column():
-    from src.export_script import generate_script
-
-    state = {
-        "csv_filename": "data.csv", "delimiter": ",", "unique_row_id_col": "cell_id",
-        "fov_name_col": None, "method": "Feature Comparison",
-        "categorical_filters": {}, "numerical_filters": [], "color_by": ["treatment"],
-        "opacity_by": None, "shape_by": None, "separate_by": None, "subcolor_by": None,
-        "point_size": 5, "axis_label_size": 12, "legend_size": 10, "colormap": "tab10",
-        "categorical_cols": ["treatment"],
-        "analysis_columns": ["cell_id", "treatment", "Lifetime fit_ch1: T1"],
-        "method_params": {"selected_var": "Lifetime fit_ch1: T1",
-                          "effect_size_method": "None", "statistical_test": "None"},
-    }
-    script = generate_script(state)
-    assert "FOV_NAME_COL = None" in script
-    assert "image_name" not in script
 
 
 def test_fresh_visit_shows_phasor_plot(monkeypatch):
@@ -387,5 +298,4 @@ def test_extraction_shaped_table_has_ordinary_fov_category_and_needs_no_rerun(mo
     assert not at.exception
     assert rerun_calls == []
     assert at.radio[1].options == ["Feature Comparison", "Feature Histogram"]
-    assert at.session_state["effective_fov_name_col"] is None
     assert at.session_state._review_roles["image_name"] == "categorical"

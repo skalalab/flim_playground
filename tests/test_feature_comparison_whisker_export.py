@@ -32,7 +32,7 @@ def _headless(monkeypatch):
 def _state(*, separated=False, logged=False, collapsed=False, encoded=False, color_by=None):
     return {
         "method": "Feature Comparison", "csv_filename": "data.csv",
-        "unique_row_id_col": "id", "fov_name_col": None,
+        "unique_row_id_col": "id",
         "categorical_cols": ["treatment", "day", "dish", "shape", "opacity", "keep"],
         "categorical_filters": {"keep": ["yes"]}, "numerical_filters": [],
         "color_by": ["treatment"] if color_by is None else color_by,
@@ -53,7 +53,7 @@ def _state(*, separated=False, logged=False, collapsed=False, encoded=False, col
 def _run(tmp_path, monkeypatch, source, state):
     source.to_csv(tmp_path / "data.csv", index=False)
     frame = pd.read_csv(tmp_path / "data.csv", index_col=False, low_memory=False)
-    frame, _, error = check_and_fix_df(frame, state["categorical_cols"], "id", None)
+    frame, _, error = check_and_fix_df(frame, state["categorical_cols"], "id")
     assert not error
     primary = frame[frame["keep"] == "yes"].dropna(subset=["value"]).copy()
     row_id = "id"
@@ -64,7 +64,7 @@ def _run(tmp_path, monkeypatch, source, state):
     monkeypatch.setattr(st, "checkbox", lambda label, value=False, **kwargs:
                         state["method_params"]["log_y"] if label == "Log Y" else value)
     app = feature_comparison.feature_comparison_plot(
-        primary, row_id, None, "value", state["color_by"],
+        primary, row_id, "value", state["color_by"],
         separate_by=state["separate_by"], shape_by=state["shape_by"],
         opacity_by=state["opacity_by"], collapse_by=collapse_by)
     script_path = tmp_path / "analysis.py"

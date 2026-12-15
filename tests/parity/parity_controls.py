@@ -214,7 +214,7 @@ def _state(method, ctrl, mp):
 
 def _load(ctrl):
     df, _ = load_app_df(ctrl.get("csv_path", CSV), ctrl.get("cats", CATS),
-                        "cell_id", "image_name")
+                        "cell_id")
     ctrl["analysis_columns"] = list(df.columns)
     # As on the page: created columns join the frame after the analysis columns are
     # captured and before the filters.
@@ -269,19 +269,17 @@ def run_fc(ctrl, tag):
     # Match the page: collapse before logging or plotting, then disable encoding
     # channels whose columns varied within a collapsed group.
     collapse_by = ctrl.get("collapse_by")
-    row_id_col, row_id_label, fov_col = "cell_id", "ID", "image_name"
+    row_id_col, row_id_label = "cell_id", "ID"
     shape_by, opacity_by = ctrl.get("shape_by"), ctrl.get("opacity_by")
     subcolor_by = ctrl.get("subcolor_by")
     if collapse_by:
         from src.collapse import collapse_rows
-        from src.dataset_io import resolve_effective_fov_col
         from src.widgets.encoding_state import drop_varying_channels
 
         plot_df, row_id_col, varied = collapse_rows(
             plot_df, collapse_by,
             [*ctrl.get("color_by", ["treatment"]), ctrl.get("separate_by")], "cell_id")
         row_id_label = collapse_by
-        fov_col = resolve_effective_fov_col(plot_df, "image_name")
         channels, _dropped = drop_varying_channels(
             {"shape": shape_by, "opacity": opacity_by, "subcolor": subcolor_by}, varied)
         shape_by, opacity_by, subcolor_by = (
@@ -290,7 +288,7 @@ def run_fc(ctrl, tag):
     if log_y:
         plot_df[VAR] = np.log10(plot_df[VAR] + 1e-6)
     fig = feature_comparison_plot(
-        plot_df, unique_row_id_col=row_id_col, fov_name_col=fov_col, selected_var=VAR,
+        plot_df, unique_row_id_col=row_id_col, selected_var=VAR,
         color_by=ctrl.get("color_by", ["treatment"]),
         opacity_by=opacity_by, shape_by=shape_by,
         separate_by=ctrl.get("separate_by"), colormap=ctrl.get("colormap", "tab10"),
@@ -330,7 +328,7 @@ def run_2d(ctrl, tag):
 
     df = _load(ctrl)
     fig, _md, _out = feature_2d_distribution_plot(
-        df.copy(), unique_row_id_col="cell_id", fov_name_col="image_name",
+        df.copy(), unique_row_id_col="cell_id",
         selected_x=VAR, selected_y=VAR2,
         color_by=ctrl.get("color_by", ["treatment"]),
         shape_by=ctrl.get("shape_by"), opacity_by=ctrl.get("opacity_by"),
@@ -353,7 +351,7 @@ def run_phasor(ctrl, tag):
     from src.vis.phasor import phasor_plot
 
     df = _load(ctrl)
-    fig, _out = phasor_plot(df.copy(), "cell_id", "image_name", "nadh",
+    fig, _out = phasor_plot(df.copy(), "cell_id", "nadh",
                             color_by=ctrl.get("color_by", ["treatment"]),
                             shape_by=ctrl.get("shape_by"), opacity_by=ctrl.get("opacity_by"),
                             colormap=ctrl.get("colormap", "tab10"),
@@ -374,8 +372,7 @@ def run_dr(ctrl, tag):
     df = _load(ctrl)
     method = ctrl.get("dr_method", "PCA")
     hp = ctrl.get("hyperParam_dict", {})
-    fig = dimension_reduction_plot(df.copy(), unique_row_id_col="cell_id",
-                                   fov_name_col="image_name", selected_features=FEATS,
+    fig = dimension_reduction_plot(df.copy(), unique_row_id_col="cell_id", selected_features=FEATS,
                                    colored_by=ctrl.get("color_by", ["treatment"]),
                                    opacity_by=ctrl.get("opacity_by"),
                                    shape_by=ctrl.get("shape_by"),
@@ -847,7 +844,7 @@ def filter_controls():
     from src.widgets.filter_widgets import filters_widget
 
     collect_cat, collect_num = page_collectors()
-    full, _ = load_app_df(CSV, CATS, "cell_id", "image_name")
+    full, _ = load_app_df(CSV, CATS, "cell_id")
 
     cases = [
         ("no filter (All)", {}, []),

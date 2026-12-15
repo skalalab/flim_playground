@@ -56,7 +56,7 @@ def drawn(traces):
 
 def test_means_sit_over_their_cells_one_per_replicate_and_color():
     data = frame()
-    fig, _ = phasor.phasor_plot(data, "id", None, "ch1", color_by=["treatment"],
+    fig, _ = phasor.phasor_plot(data, "id", "ch1", color_by=["treatment"],
                                 collapse_by="image")
     means = replicates(fig)
     np.testing.assert_allclose(drawn(means), expected(data, ["image", "treatment"]))
@@ -73,7 +73,7 @@ def test_means_sit_over_their_cells_one_per_replicate_and_color():
 
 def test_separated_view_shows_only_the_selected_categorys_means():
     data = frame()
-    fig, _ = phasor.phasor_plot(data, "id", None, "ch1", color_by=["treatment"],
+    fig, _ = phasor.phasor_plot(data, "id", "ch1", color_by=["treatment"],
                                 separate_by="day", collapse_by="image")
     for day in ["Day 1", "Day 2"]:
         phasor.select_phasor_category(fig, day)
@@ -82,13 +82,13 @@ def test_separated_view_shows_only_the_selected_categorys_means():
 
 
 def test_no_collapse_draws_no_means():
-    fig, _ = phasor.phasor_plot(frame(), "id", None, "ch1", color_by=["treatment"])
+    fig, _ = phasor.phasor_plot(frame(), "id", "ch1", color_by=["treatment"])
     assert not replicates(fig)
 
 
 def _state(**overrides):
     state = {
-        "csv_filename": "phasor.csv", "unique_row_id_col": "id", "fov_name_col": None,
+        "csv_filename": "phasor.csv", "unique_row_id_col": "id",
         "method": "Phasor Plot", "categorical_filters": {}, "numerical_filters": [],
         "color_by": ["treatment"], "opacity_by": None, "shape_by": None,
         "separate_by": None, "point_size": 5, "axis_label_size": 12, "legend_size": 10,

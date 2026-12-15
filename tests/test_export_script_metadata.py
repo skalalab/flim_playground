@@ -33,7 +33,7 @@ def _state(method, **method_params):
     params.update(method_params)
     return {
         "method": method, "csv_filename": "data.csv",
-        "unique_row_id_col": "cell_id", "fov_name_col": "image_name",
+        "unique_row_id_col": "cell_id",
         "categorical_cols": ["treatment"], "color_by": ["treatment"],
         "categorical_filters": {}, "numerical_filters": [],
         "method_params": params,

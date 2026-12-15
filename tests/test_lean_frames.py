@@ -18,7 +18,7 @@ def _table(rows, extra):
 
 def _figure(frame, **kwargs):
     # JSON, not to_dict: the figure holds arrays, which a dict comparison cannot test for truth.
-    return fc.feature_comparison_plot(frame, unique_row_id_col="id", fov_name_col=None, selected_var="v",
+    return fc.feature_comparison_plot(frame, unique_row_id_col="id", selected_var="v",
                                       color_by=["g"], source_df=frame, source_row_id_col="id", **kwargs).to_json()
 
 

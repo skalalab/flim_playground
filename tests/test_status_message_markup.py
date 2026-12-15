@@ -265,7 +265,7 @@ def test_the_pearson_line_spans_its_group():
     })
 
     _fig, statistics, _ = feature_2d_distribution_plot(
-        df, unique_row_id_col="cell_id", fov_name_col=None, selected_x="x", selected_y="y",
+        df, unique_row_id_col="cell_id", selected_x="x", selected_y="y",
         color_by=["arm"])
 
     assert f"**{code_span(EMOJI_VALUE)}:** Pearson r" in statistics, statistics

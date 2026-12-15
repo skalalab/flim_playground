@@ -32,7 +32,7 @@ def _frame():
 def test_a_blank_row_id_is_not_an_error():
     """No identifier configured is a valid table."""
     df = _frame().drop(columns=["flower_id"])
-    fixed, _warning, error = dataset_io.check_and_fix_df(df, ["species"], "", None)
+    fixed, _warning, error = dataset_io.check_and_fix_df(df, ["species"], "")
     assert error == ""
     assert list(fixed.columns) == ["species", "Sepal length"]
 
@@ -41,7 +41,7 @@ def test_a_none_row_id_is_not_an_error():
     """`None` reaches here from an exported script's baked literal, "" from the config
     text box. Both mean the same thing."""
     df = _frame().drop(columns=["flower_id"])
-    _fixed, _warning, error = dataset_io.check_and_fix_df(df, ["species"], None, None)
+    _fixed, _warning, error = dataset_io.check_and_fix_df(df, ["species"], None)
     assert error == ""
 
 
@@ -49,7 +49,7 @@ def test_a_named_but_missing_row_id_is_still_an_error():
     """Naming a column the file lacks is a mistake, not a choice -- only a blank name
     means "this table has no identifier"."""
     df = _frame().drop(columns=["flower_id"])
-    fixed, _warning, error = dataset_io.check_and_fix_df(df, ["species"], "flower_id", None)
+    fixed, _warning, error = dataset_io.check_and_fix_df(df, ["species"], "flower_id")
     assert "flower_id column is missing" in error
     assert fixed is None
 
@@ -60,7 +60,7 @@ def test_a_repeated_row_id_is_refused_rather_than_repaired():
     """
     df = _frame()
     df["flower_id"] = ["a", "a", "c", "d"]
-    fixed, _warning, error = dataset_io.check_and_fix_df(df, ["species"], "flower_id", None)
+    fixed, _warning, error = dataset_io.check_and_fix_df(df, ["species"], "flower_id")
     assert fixed is None
     assert "flower_id" in error and "'a' appears 2 times" in error, error
 
@@ -76,7 +76,7 @@ def test_row_ids_that_collide_as_strings_are_refused(ids):
 
     gate_error = dataset_io.review_blocking_reason(df, roles)
     fixed, _warning, loader_error = dataset_io.check_and_fix_df(
-        df, ["species"], "flower_id", None)
+        df, ["species"], "flower_id")
 
     assert "appears 2 times" in gate_error, gate_error
     assert "appears 2 times" in loader_error, loader_error
@@ -90,7 +90,7 @@ def test_unique_mixed_type_row_ids_keep_their_labels():
 
     assert dataset_io.review_blocking_reason(df, roles) == ""
     fixed, _warning, error = dataset_io.check_and_fix_df(
-        df, ["species"], "flower_id", None)
+        df, ["species"], "flower_id")
 
     assert error == ""
     assert fixed.flower_id.tolist() == ["1", "01", "c", "d"]
@@ -101,7 +101,7 @@ def test_a_row_id_blank_in_some_rows_is_refused():
     """Reject missing identifiers before string conversion could turn them into "nan" labels."""
     df = _frame()
     df["flower_id"] = ["a", None, "c", None]
-    fixed, _warning, error = dataset_io.check_and_fix_df(df, ["species"], "flower_id", None)
+    fixed, _warning, error = dataset_io.check_and_fix_df(df, ["species"], "flower_id")
     assert fixed is None
     assert "blank in 2 of 4 rows" in error, error
 
@@ -123,7 +123,7 @@ def test_the_loader_and_the_review_gate_agree_on_what_an_identifier_is():
         df = _frame()
         df["flower_id"] = ids
         roles = {"flower_id": ROLE_ROW_ID, "Sepal length": ROLE_NUMERICAL}
-        loader_refused = dataset_io.check_and_fix_df(df, [], "flower_id", None)[2] != ""
+        loader_refused = dataset_io.check_and_fix_df(df, [], "flower_id")[2] != ""
         gate_refused = review_blocking_reason(df, roles) != ""
         assert loader_refused == gate_refused, f"{name}: loader {loader_refused}, gate {gate_refused}"
 
@@ -132,7 +132,7 @@ def test_a_blank_row_id_skips_deduplication_entirely():
     """Row numbers cannot repeat, so nothing is dropped -- including rows that are
     identical in every column the file actually has."""
     df = pd.DataFrame({"species": ["setosa"] * 3, "Sepal length": [5.1, 5.1, 5.1]})
-    fixed, warning, error = dataset_io.check_and_fix_df(df, ["species"], "", None)
+    fixed, warning, error = dataset_io.check_and_fix_df(df, ["species"], "")
     assert error == ""
     assert len(fixed) == 3
     assert "duplicate" not in warning
@@ -210,7 +210,7 @@ def _read_and_interpret(raw, row_id):
     table, _meta, _delimiter, scope_warning, error = dataset_io.read_table(
         _uploaded_file(raw, "iris.csv"))
     assert error == ""
-    return dataset_io.interpret_frame(table, ["species"], row_id, None, feature_groups={},
+    return dataset_io.interpret_frame(table, ["species"], row_id, feature_groups={},
                                       scope_warning=scope_warning)
 
 
@@ -254,22 +254,22 @@ def _figure(result):
     return result if isinstance(result, go.Figure) else result[0]
 
 
-def _feature_comparison(label, fov="image_name"):
+def _feature_comparison(label):
     return _figure(feature_comparison_plot(
-        _plot_frame(), unique_row_id_col="cell_id", fov_name_col=fov,
+        _plot_frame(), unique_row_id_col="cell_id",
         selected_var="Sepal length", color_by=["species"], row_id_label=label))
 
 
-def _2d(label, fov="image_name"):
+def _2d(label):
     return _figure(feature_2d_distribution_plot(
-        _plot_frame(), unique_row_id_col="cell_id", fov_name_col=fov,
+        _plot_frame(), unique_row_id_col="cell_id",
         selected_x="Sepal length", selected_y="Sepal width",
         color_by=["species"], row_id_label=label))
 
 
 def _dimension_reduction(label):
     return _figure(dimension_reduction_plot(
-        _plot_frame(), unique_row_id_col="cell_id", fov_name_col="image_name",
+        _plot_frame(), unique_row_id_col="cell_id",
         selected_features=["Sepal length", "Sepal width"], colored_by=["species"],
         method="PCA", row_id_label=label))
 
@@ -279,7 +279,7 @@ def _phasor(label):
     df["Lifetime fit free_ch1: G(1st)"] = [0.4, 0.5, 0.6, 0.45]
     df["Lifetime fit free_ch1: S(1st)"] = [0.3, 0.35, 0.4, 0.3]
     return _figure(phasor_plot(
-        df, unique_row_id_col="cell_id", fov_name_col="image_name",
+        df, unique_row_id_col="cell_id",
         selected_channel="ch1", color_by=["species"], row_id_label=label))
 
 
@@ -310,19 +310,9 @@ def test_point_helpers_accept_an_explicit_cell_id_label():
         assert all("<b>Cell ID:</b> %{text}" in t for t in templates), plot.__name__
 
 
-def test_the_fov_line_reads_the_fov_columns_name():
-    """One column, one label: the FOV line reads the FOV column's own name in both
-    modules."""
+def test_point_hover_has_no_fov_line():
     for plot in (_feature_comparison, _2d):
         templates = _hover_templates(plot("cell_id"))
-        assert templates, plot.__name__
-        assert all("<b>image_name:</b> %{customdata}" in t for t in templates), plot.__name__
-        assert not any("<b>fov:</b>" in t or "<b>Image:</b>" in t for t in templates)
-
-
-def test_no_fov_column_leaves_the_fov_line_out():
-    for plot in (_feature_comparison, _2d):
-        templates = _hover_templates(plot("cell_id", fov=None))
         assert templates, plot.__name__
         assert not any("customdata" in t for t in templates), plot.__name__
 
@@ -340,7 +330,7 @@ def test_a_feature_column_carrying_markup_is_escaped_too():
     axis-value lines go through hover_field as well."""
     df = _plot_frame().rename(columns={"Sepal length": "a<b"})
     fig = _figure(feature_comparison_plot(
-        df, unique_row_id_col="cell_id", fov_name_col="image_name",
+        df, unique_row_id_col="cell_id",
         selected_var="a<b", color_by=["species"], row_id_label="flower_id"))
     templates = _hover_templates(fig)
     assert templates
@@ -394,7 +384,7 @@ def test_an_exported_script_reinvents_the_row_id_and_runs(tmp_path):
         "5.1,3.5,setosa\n4.9,3.0,setosa\n6.3,3.3,virginica\n5.8,2.7,virginica\n", encoding="utf-8")
     state = {
         "csv_filename": "iris.csv", "delimiter": ",",
-        "unique_row_id_col": "", "fov_name_col": None,
+        "unique_row_id_col": "",
         "method": "Feature Comparison",
         "categorical_filters": {}, "numerical_filters": [],
         "color_by": ["species"], "opacity_by": None, "shape_by": None,

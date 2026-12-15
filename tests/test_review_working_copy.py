@@ -409,7 +409,7 @@ def test_an_empty_row_id_column_is_blocked_at_the_gate_not_two_screens_later():
     df = pd.DataFrame({"cell_id": [None, None], "treatment": ["a", "b"], "Area": [1.0, 2.0]})
     roles = {"cell_id": ROLE_ROW_ID, "treatment": ROLE_CATEGORICAL, "Area": ROLE_NUMERICAL}
 
-    assert check_and_fix_df(df, ["treatment"], "cell_id", "")[2] != ""
+    assert check_and_fix_df(df, ["treatment"], "cell_id")[2] != ""
     reason = review_blocking_reason(df, roles)
     assert "cell_id" in reason and "Row ID" in reason
 
@@ -425,7 +425,7 @@ def test_a_row_id_that_repeats_is_blocked_where_the_dropdown_is():
     roles = {"cell_id": ROLE_ROW_ID, "image_name": ROLE_CATEGORICAL,
              "Area": ROLE_NUMERICAL}
 
-    frame, _warning, error = check_and_fix_df(df, ["image_name"], "cell_id", "")
+    frame, _warning, error = check_and_fix_df(df, ["image_name"], "cell_id")
     assert frame is None and "cell_id" in error
 
     reason = review_blocking_reason(df, roles)

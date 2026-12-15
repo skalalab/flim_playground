@@ -34,7 +34,7 @@ def export(tmp_path, monkeypatch):
     pd.DataFrame(rows).to_csv(tmp_path / "cells.csv", index=False)
     state = {
         "csv_filename": "cells.csv", "delimiter": ",", "unique_row_id_col": "cell_id",
-        "fov_name_col": None, "method": "Feature Comparison",
+        "method": "Feature Comparison",
         "categorical_filters": {}, "numerical_filters": [], "color_by": ["treatment"],
         "separate_by": "cell_line", "shape_by": None, "opacity_by": None, "subcolor_by": None,
         "point_size": 5, "axis_label_size": 20, "legend_size": LEGEND_SIZE,

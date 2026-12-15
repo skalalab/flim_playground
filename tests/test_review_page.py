@@ -104,19 +104,7 @@ def test_a_user_table_never_has_a_designated_fov_column(page, tmp_path):
     at = _run({}, path=tmp_path / "analysis_config.toml")
     at = _pick(at, AUTO_DETECT)
     _by_key(at, "button", "review_use").click().run(timeout=90)
-    assert at.session_state.effective_fov_name_col is None
     assert at.session_state._review_roles["image_name"] == "categorical"
-
-
-def test_a_legacy_profiles_fov_name_never_leaks_into_a_file_that_did_not_match_it(page, tmp_path):
-    """An unmatched legacy profile cannot designate a field-of-view column for this file.
-    """
-    at = _run({"other": {"fov_name_col": "image_name", "categorical_cols": ["image_name"],
-                         "all_numerical_features": ["something_else"]}},
-              current="other", path=tmp_path / "analysis_config.toml")
-    at = _pick(at, AUTO_DETECT)
-    _by_key(at, "button", "review_use").click().run(timeout=90)
-    assert at.session_state.effective_fov_name_col is None
 
 
 @pytest.mark.parametrize("grouped", [False, True], ids=["ungrouped", "custom-groups"])
@@ -1307,7 +1295,6 @@ def test_actual_page_temporary_review_exports_same_uploaded_bytes(
     assert state["color_by"] == ["image_name"]
     assert state["method_params"]["collapse_by"] == ("batch" if collapse else None), state["method_params"]
     assert state["unique_row_id_col"] == ("" if generated else "sample_id")
-    assert state["fov_name_col"] is None
     assert state["ignored_cols"] == (["cell_id", "sample_id", "discard"] if generated else ["cell_id", "discard"])
     assert state["delimiter"] == ";"
     assert state["categorical_cols"] == ["image_name", "batch"]
