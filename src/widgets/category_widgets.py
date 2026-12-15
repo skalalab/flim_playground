@@ -47,7 +47,6 @@ def map_categories_to_labels_widget(available_categories, combined_df, delimiter
 
     cat_label_map = {}
 
-    # Render multiselect widgets in columns (n_per_row)
     n_per_row = 3
     num_categories = len(chosen_categories)
 
@@ -58,10 +57,8 @@ def map_categories_to_labels_widget(available_categories, combined_df, delimiter
             start_idx = row * n_per_row
             end_idx = min(start_idx + n_per_row, num_categories)
 
-            # Create columns for this row
             cols = st.columns(end_idx - start_idx)
 
-            # Add multiselect widgets to this row
             for i, cat_idx in enumerate(range(start_idx, end_idx)):
                 cat = chosen_categories[cat_idx]
 
@@ -80,15 +77,13 @@ def map_categories_to_labels_widget(available_categories, combined_df, delimiter
     if len(unique_fov_values) <= 5:
         preview_fov_values = unique_fov_values
     else:
-        # use only the first 5 unique values
         preview_fov_values = unique_fov_values[:5]
 
-    # filter the dataframe to only include one row for each selected unique fov_name_col value
     preview_df = combined_df[combined_df[fov_name_col].isin(preview_fov_values)].drop_duplicates(subset=[fov_name_col])[[fov_name_col]].copy()
 
     # Build each preview label from the selected FOV-name slots.
     for cat in chosen_categories:
-        if cat_label_map[cat]:  # Only if user has selected slots for this category
+        if cat_label_map[cat]:
             if delimiter == "":
                 preview_df[cat] = preview_df[fov_name_col]  # no parsing when delimiter absent
             else:
@@ -96,17 +91,15 @@ def map_categories_to_labels_widget(available_categories, combined_df, delimiter
                     lambda x: delimiter.join([x.split(delimiter)[i] for i in cat_label_map[cat]])
                 )
         else:
-            preview_df[cat] = ""  # Empty string if no slots selected
+            preview_df[cat] = ""
 
     st.write("**Preview of category mapping:**")
     st.write(preview_df)
 
-    # let user confirm the mapping
     on_screen = (df_folder_path, delimiter, cat_label_map)
     if st.button("Confirm category mapping & export the combined dataset"):
-        # use the cat_label_map to map the categories to the combined df
         for cat in chosen_categories:
-            if cat_label_map[cat]:  # Only if user has selected slots for this category
+            if cat_label_map[cat]:
                 if delimiter == "":
                     combined_df[cat] = combined_df[fov_name_col]  # no parsing when delimiter absent
                 else:
@@ -114,8 +107,7 @@ def map_categories_to_labels_widget(available_categories, combined_df, delimiter
                         lambda x: delimiter.join([x.split(delimiter)[i] for i in cat_label_map[cat]])
                     )
             else:
-                combined_df[cat] = ""  # Empty string if no slots selected
-        # export the combined df
+                combined_df[cat] = ""
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         combined_df_path = f"{df_folder_path}/{timestamp}_combined.csv"
         combined_df.to_csv(combined_df_path, index=False)
@@ -162,7 +154,6 @@ def find_available_dfs_widget(df_folder_path, delimiter):
         return []
 
     path = Path(df_folder_path)
-    # Find all CSV files recursively
     all_csv_files = [str(file) for file in path.rglob("*.csv")]
 
     # Skip previously combined data and metadata files.
@@ -184,7 +175,6 @@ def find_available_dfs_widget(df_folder_path, delimiter):
             if df[unique_cell_id_col].duplicated().any():
                 st.warning(_dup_values_msg(unique_cell_id_col, file))
                 continue
-            # check if the unique_row_id_col has value in all rows
             if df[unique_cell_id_col].isna().any():
                 st.warning(f"The {unique_cell_id_col} column in {file} has NaN values. Please check the {unique_cell_id_col} column.")
                 continue
@@ -249,7 +239,6 @@ def check_and_merge_df_widget(available_dfs):
     for i, nxt in enumerate(available_dfs[1:], start=1):
         st.write(f"Merging dataset {i+1} ({nxt}) into the combined dataset. ")
         nxt_df = pd.read_csv(nxt)
-        # remove all empty columns
         nxt_df = nxt_df.dropna(axis=1, how='all')
         only_left  = combined.columns.difference(nxt_df.columns)
         only_right = nxt_df.columns.difference(combined.columns)

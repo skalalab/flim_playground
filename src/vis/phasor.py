@@ -1,9 +1,8 @@
 """Phasor plot: reference geometry, category selection and the Plotly figure.
 
-The pure half (`phasor_reference_geometry`, `phasor_columns`, `resolve_phasor_category`,
-`_phasor_panel_rows`) is shared with standalone export and embedded with
-inspect.getsource(); `phasor_plot` draws it in the app, with faint context points for the
-categories not selected.
+The pure half (`phasor_reference_geometry`, `phasor_columns`, `resolve_phasor_category`)
+is shared with standalone export and embedded with inspect.getsource(); `phasor_plot`
+draws it in the app, with faint context points for the categories not selected.
 """
 import numpy as np
 import plotly.graph_objects as go
@@ -54,7 +53,6 @@ def _create_phasor_background(fig, theme_color, f=0.08, harmonic=1):
     ``phasor.phasor_from_signal``). The n-th harmonic phasor is evaluated at
     n·ω, so the reference geometry must use n·2πf as well.
     """
-    # Plot the curve
     geometry = phasor_reference_geometry(f, harmonic)
 
     fig.add_trace(go.Scatter(
@@ -63,7 +61,7 @@ def _create_phasor_background(fig, theme_color, f=0.08, harmonic=1):
         mode='lines',
         line=dict(color=theme_color),
         name='Curve', 
-        hoverinfo='skip',# Hide the hover info for this trace
+        hoverinfo='skip',
         showlegend=False
     ))
 
@@ -89,7 +87,6 @@ def _create_phasor_background(fig, theme_color, f=0.08, harmonic=1):
         showlegend=False
     ))
 
-    # Add axis annotations
     # S axis annotation at 0.5
     fig.add_annotation(
         x=-0.02,
@@ -133,11 +130,10 @@ def _create_phasor_background(fig, theme_color, f=0.08, harmonic=1):
         marker=dict(size=7, color=theme_color),
         name='Lifetime Markers',
         meta=dict(is_lifetime_reference=True),
-        hoverinfo='skip', # Hide the hover info for this trace,
+        hoverinfo='skip',
         showlegend=False
     ))
 
-    # Annotate the points
     lifetime_labels = geometry['lifetime_labels']
     labels = len(lifetime_labels)
     label_coords = list(zip(geometry['label_x'], geometry['label_y']))
@@ -163,11 +159,6 @@ def _create_phasor_background(fig, theme_color, f=0.08, harmonic=1):
         font=dict(size=15, color=theme_color),
         xanchor='left'
     )
-
-
-def _phasor_panel_rows(df, separate_by=None, color_by=None):
-    """Compatibility entry point for Phasor's shared category memberships."""
-    return category_panel_rows(df, separate_by, color_by)
 
 
 def phasor_columns(channel, harmonic):
@@ -302,17 +293,14 @@ def _add_replicate_means(fig, df, panels, collapse_by, group_col, g_col, s_col,
 
 def phasor_plot(df, unique_row_id_col, selected_channel, color_by=[], shape_by=None, opacity_by=None, colormap="tab10", f=0.08, harmonic=1, row_id_label="ID", separate_by: str | None = None, collapse_by: str | None = None):
     color_by = [color_by] if isinstance(color_by, str) else list(color_by or [])
-    # Get theme color once at the start for all theme-aware elements
     theme_color = get_context_theme_color()
 
-    # Create the figure
     fig = go.Figure()
 
     g_feature, s_feature, harmonic_str = phasor_columns(selected_channel, harmonic)
 
-    # drop rows with NaN values in the g_feature and s_feature columns
     df = df[df[g_feature].notna() & df[s_feature].notna()].copy()
-    panels = _phasor_panel_rows(df, separate_by, color_by)
+    panels = category_panel_rows(df, separate_by, color_by)
     if df.empty:
         raise ValueError("No complete G/S observations remain for Phasor Plot.")
     # Keep metadata in the returned data, normalizing only the rendering copy.
@@ -354,7 +342,6 @@ def phasor_plot(df, unique_row_id_col, selected_channel, color_by=[], shape_by=N
     # Create phasor background (semicircle, axes, annotations, lifetime markers)
     _create_phasor_background(fig, theme_color, f, harmonic)
 
-    # plot the phasor coordinates
     GROUP_COL_NAME = 'unique_color_group'
     while GROUP_COL_NAME in df.columns:
         GROUP_COL_NAME += "_"
@@ -364,7 +351,6 @@ def phasor_plot(df, unique_row_id_col, selected_channel, color_by=[], shape_by=N
         while point_id_col in df.columns:
             point_id_col += "_"
         df[point_id_col] = np.arange(len(df))
-    # Use the unified helper for color, shape, opacity
     grouped, color_map, shape_map, opacity_map, group_keys = get_point_visual_mappings(
         df,
         color_by=color_by,
@@ -380,7 +366,6 @@ def phasor_plot(df, unique_row_id_col, selected_channel, color_by=[], shape_by=N
     hover = hover_field(row_id_label, "%{text}")
     hover += hover_field("g", "%{x:.4g}") + hover_field("s", "%{y:.4g}")
 
-    # Add all points using interleaved plotting function
     point_cls = add_interleaved_points_trace(
         fig=fig,
         grouped=grouped_list,

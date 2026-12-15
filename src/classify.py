@@ -59,7 +59,6 @@ def plot_roc_curve(y_test, y_score, axis_label_size=12, legend_size=12, metrics=
     result = calculate_roc_curve(num_classes, y_test, y_score, classes=classes)
     fig, ax = plt.subplots()
     
-    # Define colors for different classes (use a colormap for multi-class)
     if num_classes <= 10:
         colors = plt.cm.tab10(np.linspace(0, 1, num_classes))
     else:
@@ -70,13 +69,11 @@ def plot_roc_curve(y_test, y_score, axis_label_size=12, legend_size=12, metrics=
         # Show which class the ROC represents
         ax.plot(fpr, tpr, label=f"{positive_class} (AUC = {roc_auc:.2f})", color=colors[0])
         
-        # Plot operating point if metrics are provided
         if metrics is not None and 'per_class' in metrics:
             # Per-class metrics use string keys; this ROC represents class 0.
             pos_class_str = str(positive_class)
             if pos_class_str in metrics['per_class']:
                 cls_metrics = metrics['per_class'][pos_class_str]
-                # FPR = 1 - Specificity
                 op_fpr = 1 - cls_metrics['specificity']
                 op_tpr = cls_metrics['recall']
                 
@@ -94,7 +91,6 @@ def plot_roc_curve(y_test, y_score, axis_label_size=12, legend_size=12, metrics=
         if threshold_value is not None:
             threshold_array = np.asarray(threshold_value)
         
-        # Plot ROC curves for each class
         for i in range(num_classes):
             # Build label with AUC and normalization factor if available
             if threshold_array is not None and len(threshold_array) == num_classes and threshold_array[i] is not None:
@@ -103,12 +99,10 @@ def plot_roc_curve(y_test, y_score, axis_label_size=12, legend_size=12, metrics=
                 label = f"{classes[i]} (AUC={roc_auc[i]:.2f})"
             ax.plot(fpr[i], tpr[i], label=label, color=colors[i])
 
-            # Plot actual operating point from metrics
             if metrics is not None and 'per_class' in metrics:
                 class_str = str(classes[i])
                 if class_str in metrics['per_class']:
                     cls_metrics = metrics['per_class'][class_str]
-                    # FPR = 1 - Specificity
                     op_fpr = 1 - cls_metrics['specificity']
                     op_tpr = cls_metrics['recall']
                     
@@ -127,15 +121,9 @@ def plot_roc_curve(y_test, y_score, axis_label_size=12, legend_size=12, metrics=
     return fig
 
 def plot_confusion_matrix(y_test, y_pred, axis_label_size=12, legend_size=12):
-    """
-    Plot confusion matrix.
-    Computes confusion matrix separately for plotting.
-    
-    Args:
-        y_test: True labels
-        y_pred: Predicted labels
-        axis_label_size: Font size for axis labels
-        legend_size: Font size for legend/text
+    """Plot the confusion matrix, computed separately for plotting.
+
+    ``legend_size`` sizes the cell counts and tick labels.
     """
     classes = np.unique(y_test)
     cm = confusion_matrix(y_test, y_pred, labels=classes)
@@ -174,78 +162,54 @@ def plot_feature_importance(classifier, feature_names, axis_label_size=12, bar_l
     return fig
 
 def calculate_metrics(y_test, y_pred):
-    """
-    Calculate classification metrics from one shared confusion matrix.
-    
-    Args:
-        y_test: True labels
-        y_pred: Predicted labels
+    """Calculate classification metrics from one shared confusion matrix.
 
-    Returns:
-        dict: Dictionary containing overall accuracy, per-class metrics, and confusion matrix
+    Return ``accuracy``, ``balanced_accuracy``, ``per_class`` (keyed by the class as a
+    string), ``confusion_matrix`` and ``classes``.
     """
-    # Get classes and calculate confusion matrix once
     classes, support_per_class = np.unique(y_test, return_counts=True)
     cm = confusion_matrix(y_test, y_pred, labels=classes)
     
     num_classes = len(classes)
     total_samples = np.sum(cm)
     
-    # Initialize arrays for per-class metrics
     precision_per_class = np.zeros(num_classes)
     recall_per_class = np.zeros(num_classes)
     specificity_per_class = np.zeros(num_classes)
     youdens_j_per_class = np.zeros(num_classes)
     f1_per_class = np.zeros(num_classes)
     
-    # Calculate all metrics from confusion matrix
     for i in range(num_classes):
-        # True Positives: diagonal element
         tp = cm[i, i]
-        
-        # False Positives: sum of column i minus TP
         fp = np.sum(cm[:, i]) - tp
-        
-        # False Negatives: sum of row i minus TP
         fn = np.sum(cm[i, :]) - tp
-        
-        # True Negatives: all samples minus TP, FP, FN
         tn = total_samples - (tp + fp + fn)
         
-        # Precision = TP / (TP + FP)
         if (tp + fp) > 0:
             precision_per_class[i] = tp / (tp + fp)
         else:
             precision_per_class[i] = 0.0
         
-        # Recall (Sensitivity) = TP / (TP + FN)
         if (tp + fn) > 0:
             recall_per_class[i] = tp / (tp + fn)
         else:
             recall_per_class[i] = 0.0
         
-        # Specificity (TNR) = TN / (TN + FP)
         if (tn + fp) > 0:
             specificity_per_class[i] = tn / (tn + fp)
         else:
             specificity_per_class[i] = 0.0
         
-        # Youden's J = Sensitivity + Specificity - 1 = Recall + Specificity - 1
         youdens_j_per_class[i] = recall_per_class[i] + specificity_per_class[i] - 1.0
         
-        # F1 Score = 2 * (Precision * Recall) / (Precision + Recall)
         if (precision_per_class[i] + recall_per_class[i]) > 0:
             f1_per_class[i] = 2 * (precision_per_class[i] * recall_per_class[i]) / (precision_per_class[i] + recall_per_class[i])
         else:
             f1_per_class[i] = 0.0
     
-    # Overall accuracy = sum of diagonal / total samples
     accuracy = np.trace(cm) / total_samples if total_samples > 0 else 0.0
-    
-    # Overall balanced accuracy = average of recall across all classes
     overall_balanced_accuracy = np.mean(recall_per_class)
     
-    # Create dictionary with per-class metrics
     per_class_metrics = {}
     for i, cls in enumerate(classes):
         per_class_metrics[str(cls)] = {
@@ -474,12 +438,10 @@ def _fit_predict(classifier, threshold_method, sampling_method, X_train, y_train
         tuned = TunedThresholdClassifierCV(
             deepcopy(estimator), scoring=scoring, random_state=random_state,
         ).fit(X_train, y_train, groups)
-        # Binary: best_threshold_; multi-class: best_thresholds_.
         thresholds = tuned.best_threshold_ if tuned.n_classes_ == 2 else tuned.best_thresholds_
         fitted, y_pred, y_score = tuned.estimator, tuned.predict(X_test), tuned.predict_proba(X_test)
     else:
         fitted = estimator.fit(X_train, y_train)
-        # Default threshold (0.5) for binary classification.
         thresholds = 0.5 if threshold_method == "None" and len(np.unique(y_train)) == 2 else None
         y_pred, y_score = fitted.predict(X_test), fitted.predict_proba(X_test)
     return (fitted if sampler is None else fitted["classifier"]), y_pred, y_score, thresholds
@@ -598,7 +560,6 @@ def run_classification(df, method, splits, sampling_method, class_weight, thresh
     except Exception as e:
         return f"Error training {method}: {e}", None
 
-    # Calculate comprehensive metrics
     metrics = calculate_metrics(y_test, y_pred)
     
     return "", {

@@ -45,7 +45,6 @@ def get_offset(decay_curve):
     total_bins = len(decay_curve)
     tail_start_bin = int(total_bins * tail_bins_percentile / 100)
 
-    # Mean of the last 10% of bins
     tail_segment = decay_curve[tail_start_bin:]
     tail_mean = np.mean(tail_segment)
 
@@ -110,7 +109,6 @@ def extract_texture_features_from_arrays(intensity_image, mask, fov_name, featur
 def get_intensity_texture_features(metadata, channel_name, fov_col_name, mask, input_type):
     feature_prefix = f"Intensity texture_{channel_name}: "
     fov_name = metadata[fov_col_name]
-    # get the intensity image from the metadata
     if input_type == "Intensity (2D)":
         try:
             intensity_image = load_image(metadata[f"{channel_name}_Intensity (2D)"], int(metadata.get(f"{channel_name}_channel", -1)))
@@ -136,7 +134,6 @@ def get_intensity_texture_features(metadata, channel_name, fov_col_name, mask, i
     return "", single_cell_texture_features_fov
 
 def get_intensity_morphology_features(metadata, channel_name, fov_col_name, mask):
-    # get mask morphology features
     feature_prefix = f"Intensity morphology_{channel_name}: "
     mask_morphology_features = ["area", "perimeter", "solidity", "eccentricity", "major_axis_length", "minor_axis_length", "circularity"]
 
@@ -377,7 +374,6 @@ def extract_spcimage_fit_results(metadata, channel_name, num_components, fov_col
         intensity_images[f"{fit_feature_prefix}tm"] = tm
         intensity_images[f"{fit_feature_prefix}tm_iw"] = tm_iw
 
-    # Get unique region labels from the mask (excluding background label 0)
     unique_labels = np.unique(mask)
     unique_labels = unique_labels[unique_labels != 0]
 
@@ -387,7 +383,6 @@ def extract_spcimage_fit_results(metadata, channel_name, num_components, fov_col
     image_name = metadata[fov_colname]
     single_cell_features_img = {}
 
-    # Calculate mean intensity for each region and each intensity image
     for region_label in unique_labels:
         cell_id = f"{image_name}_{region_label}"
         single_cell_features_img[cell_id] = {}
@@ -396,7 +391,6 @@ def extract_spcimage_fit_results(metadata, channel_name, num_components, fov_col
             region_mask = (mask == region_label)
             region_intensities = intensity_image[region_mask]
             mean_intensity = np.ma.average(region_intensities)
-            # Convert masked array to regular array with NaN for masked values
             mean_intensity = np.nan if np.ma.is_masked(mean_intensity) else float(mean_intensity)
             single_cell_features_img[cell_id][prop_name] = mean_intensity
 
@@ -407,19 +401,11 @@ def extract_spcimage_fit_results(metadata, channel_name, num_components, fov_col
     return "", single_cell_fit_features_fov
 
 def extract_fit_results(channel_name, decay_curves, results, num_components, shifted_irf, time_axis, start, end, fixed_lifetimes=None):
-    """
-    Return channel fit warnings and per-cell feature dictionaries.
+    """Return ``(warning_msg, {cell_id: features})`` for one channel's fit.
 
-    Args:
-        channel_name: channel label used in feature-column names
-        decay_curves: dict of cell_id -> decay curve
-        results: fitting result dictionary from fit_curves
-        num_components: number of fitting components
-        shifted_irf: the shifted IRF used for fitting
-        time_axis: time axis array
-        start: start time gate index
-        end: end time gate index
-        fixed_lifetimes: dict of fixed lifetime values
+    ``decay_curves`` maps cell_id to curve, in the order ``results`` (fit_curves' output)
+    holds them. ``start`` and ``end`` are time-gate indices; ``shifted_irf`` is the IRF the
+    fit used.
     """
     single_cell_features_fov = {}
     fit_feature_prefix = f"Lifetime fit_{channel_name}: "
@@ -452,7 +438,6 @@ def extract_fit_results(channel_name, decay_curves, results, num_components, shi
         if num_components == 2:
             single_cell_features_fov[cell_id][f"{channel_name}_amp2"] = results["amp2"][i]
             single_cell_features_fov[cell_id][f"{fit_feature_prefix}t2"] = results["t2"][i] * 1000  # Convert to ps
-            # Calculate alpha values
             amp1, amp2 = results["amp1"][i], results["amp2"][i]
             total_amp = amp1 + amp2
             # Fractions and derived lifetimes require a finite, nonzero total amplitude.
@@ -479,7 +464,6 @@ def extract_fit_results(channel_name, decay_curves, results, num_components, shi
             single_cell_features_fov[cell_id][f"{fit_feature_prefix}t2"] = results["t2"][i] * 1000  # Convert to ps
             single_cell_features_fov[cell_id][f"{channel_name}_amp3"] = results["amp3"][i]
             single_cell_features_fov[cell_id][f"{fit_feature_prefix}t3"] = results["t3"][i] * 1000  # Convert to ps
-            # Calculate alpha values for 3 components
             amp1, amp2, amp3 = results["amp1"][i], results["amp2"][i], results["amp3"][i]
             total_amp = amp1 + amp2 + amp3
             # Fractions and derived lifetimes require a finite, nonzero total amplitude.
@@ -568,7 +552,6 @@ def extract_fit_free_results(channel_name, decay_curves, laser_rate, duration, c
             return f"Error calculating the phasor of fluorescence lifetime standard: {e}", pd.DataFrame()
     else:
         if shifted_irf is not None:
-            # calculate the phasor of irf
             g_irf, s_irf = get_raw_phasor(shifted_irf, h=1,  w=w, time_axis=time_axis, full_period=full_period)
             g_irf_2nd, s_irf_2nd = get_raw_phasor(shifted_irf, h=2,  w=w, time_axis=time_axis, full_period=full_period)
         else:
@@ -583,7 +566,6 @@ def extract_fit_free_results(channel_name, decay_curves, laser_rate, duration, c
         elif background_method == "Pre-rise median":
             decay_curve = decay_curve - get_prerise_offset(decay_curve)
 
-        # Calculate raw phasor coordinates.
         g_raw, s_raw = get_raw_phasor(decay_curve, h=1, w=w, time_axis=time_axis, full_period=full_period)
         g_raw_2nd, s_raw_2nd = get_raw_phasor(decay_curve, h=2, w=w, time_axis=time_axis, full_period=full_period)
 
@@ -629,7 +611,6 @@ def extract_lifetime_features(metadata, channel_name, input_type, fit, fit_free,
     if "prefitted" not in input_type or fit_free:
         time_bins = metadata["time_bins"]
         duration = metadata["duration"]
-        # get the decay curves and irf
         error_msg, decay_curves = get_decay_curves(metadata, input_type, channel_name, time_bins, shift=False)
         if error_msg != "":
             return error_msg, pd.DataFrame()
@@ -665,7 +646,7 @@ def extract_lifetime_features(metadata, channel_name, input_type, fit, fit_free,
             except Exception as e:
                 return f"Error: Fitting algorithm or start or end not found for {channel_name}: {e}", pd.DataFrame()
             need_to_fit = True
-        else: # prefitted
+        else:
             error_msg, single_cell_fit_features_fov = extract_spcimage_fit_results(metadata, channel_name, num_components, fov_col_name)
             if error_msg != "":
                 return error_msg, pd.DataFrame()
@@ -684,9 +665,8 @@ def extract_lifetime_features(metadata, channel_name, input_type, fit, fit_free,
         warning_msg, single_cell_fit_features_fov = extract_fit_results(channel_name, decay_curves, results, num_components, shifted_irf, time_axis, start, end, fixed_lifetimes)
         if warning_msg != "":
             st.warning(warning_msg)
-        # convert to dataframe
         single_cell_fit_features_fov = pd.DataFrame.from_dict(single_cell_fit_features_fov, orient='index')
-    channel_container.empty()  # Remove both text and progress bar when done
+    channel_container.empty()
     if fit_free:
         try:
             laser_rate = metadata["laser_rate"]
@@ -763,7 +743,6 @@ def _fov_extraction_cached(metadata, metadata_dict, input_files):
     fov_col_name = metadata_dict["fov_name_col"]
     fov_name = metadata[fov_col_name]
     unique_cell_id_colname = metadata_dict["unique_cell_id_col"]
-    # Collect DataFrames from each channel
     fov_feature_dfs = []
     extracted_morphology_masks = []
 
@@ -843,7 +822,6 @@ def _fov_extraction_cached(metadata, metadata_dict, input_files):
         else:
             return f"Error: Unknown imaging modality '{imaging_modality}' for {channel_name}", pd.DataFrame()
 
-    # Combine all channel DataFrames in one operation
     single_cell_features_fov = pd.concat(fov_feature_dfs, axis=1) if fov_feature_dfs else pd.DataFrame()
     if not single_cell_features_fov.empty:
         single_cell_features_fov[fov_col_name] = fov_name

@@ -30,7 +30,6 @@ def resource_path(relative_path):
 
 def setup_environment():
     """Setup environment variables for Streamlit"""
-    # Disable Streamlit's usage statistics and telemetry
     os.environ['STREAMLIT_BROWSER_GATHER_USAGE_STATS'] = 'false'
     os.environ['STREAMLIT_GATHER_USAGE_STATS'] = 'false'
 
@@ -119,7 +118,6 @@ def monitor_browser_windows(port, shutdown_event):
     """Shut down after the last app session disconnects for the grace period."""
     print("Starting browser monitoring...")
 
-    # Wait for server to start
     max_wait = 20
     waited = 0
     while waited < max_wait and not shutdown_event.is_set():
@@ -197,10 +195,8 @@ def run_streamlit_app(main_script):
         print("The application will open in your default web browser.")
         print(f"App will auto-close {BROWSER_IDLE_TIMEOUT} seconds after all app tabs are closed.")
 
-        # Import streamlit and set up arguments
         from streamlit.web import cli as stcli
 
-        # Set up the arguments for streamlit with proper bundled app config
         sys.argv = [
             "streamlit",
             "run",
@@ -226,24 +222,21 @@ def run_streamlit_app(main_script):
         def open_browser():
             print("Waiting for server to start...")
 
-            # Wait for server to actually be ready
-            max_wait = 15  # Maximum 15 seconds
+            max_wait = 15
             waited = 0
             while waited < max_wait:
                 if check_server_running(port):
                     break
-                time.sleep(0.5)  # Check every half second
+                time.sleep(0.5)
                 waited += 0.5
 
             url = f"http://localhost:{port}"
             print(f"Opening browser to: {url}")
             webbrowser.open(url)
 
-        # Start browser opening thread
         browser_thread = threading.Thread(target=open_browser, daemon=True)
         browser_thread.start()
 
-        # Start browser window monitoring
         monitor_thread = threading.Thread(
             target=monitor_browser_windows,
             args=(port, shutdown_event),
@@ -251,12 +244,10 @@ def run_streamlit_app(main_script):
         )
         monitor_thread.start()
 
-        # Run streamlit
         print("Starting Streamlit server...")
         try:
             stcli.main()
         finally:
-            # Cleanup on exit
             shutdown_event.set()
             print("Server stopped, initiating cleanup...")
             aggressive_shutdown()
@@ -287,7 +278,6 @@ def main():
         from src.updater import start_check
         start_check()
 
-        # Run the Streamlit application
         run_streamlit_app(main_script)
 
     except Exception as e:

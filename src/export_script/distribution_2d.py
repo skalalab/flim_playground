@@ -440,7 +440,7 @@ def _imports(state: dict) -> list[str]:
     mp = state.get("method_params", {})
     extra = ["from scipy.stats import gaussian_kde"]
     # distribution_ranges() widens the shared bounds with a chi2 radius in
-    # every layout, so chi2 is no longer tied to separation or GMM.
+    # every layout, so chi2 is always imported.
     extra.append("from scipy.stats import chi2")
     # Pearson r + p is reported for every color group (like the app), so import
     # it unconditionally; only the regression line itself is gated.

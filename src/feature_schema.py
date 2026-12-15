@@ -88,17 +88,12 @@ def _fit_uncategorized_suffixes(num_components, prefitted=False):
 def predict_feature_columns(channel_names, selected_extractors, num_components, input_types=None):
     """Predict the categorized feature columns a profile will produce.
 
-    Args:
-        channel_names: iterable of channel display names.
-        selected_extractors: dict ``{channel_name: [extractor, ...]}``.
-        num_components: dict ``{channel_name: int}`` (only read for 'Lifetime fit').
-        input_types: optional dict ``{channel_name: input_type}``. Only consulted to
-            narrow 'Intensity texture' on a 'Decay (2D)' channel to ``intensity_sum``.
-            A 2D CSV has no image or mask. Omitting input_types, or supplying a
-            non-2D input type, yields the full suffix list.
-
-    Returns:
-        Ordered list of unique ``"{Extractor}_{channel}: {suffix}"`` column names.
+    ``selected_extractors`` is ``{channel_name: [extractor, ...]}`` and ``num_components``
+    is ``{channel_name: int}`` (only read for 'Lifetime fit'). ``input_types``
+    (``{channel_name: input_type}``) only narrows 'Intensity texture' on a 'Decay (2D)'
+    channel to ``intensity_sum``, because a 2D CSV has no image or mask; without it every
+    suffix is listed. Return an ordered list of unique
+    ``"{Extractor}_{channel}: {suffix}"`` column names.
     """
     input_types = input_types or {}
     columns = []
@@ -122,10 +117,8 @@ def predict_uncategorized_columns(channel_names, selected_extractors, num_compon
     """Predict the uncategorized (extractor-prefix-less) columns a profile will produce.
 
     Same arguments as :func:`predict_feature_columns`. ``input_types`` affects
-    'Lifetime fit': SPCImage inputs emit only ``a{n}`` when n >= 2.
-
-    Returns:
-        Ordered list of unique ``"{channel}_{suffix}"`` column names.
+    'Lifetime fit': SPCImage inputs emit only ``a{n}`` when n >= 2. Return an ordered
+    list of unique ``"{channel}_{suffix}"`` column names.
     """
     input_types = input_types or {}
     columns = []

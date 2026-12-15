@@ -359,14 +359,6 @@ def get_imaging_modality(channel_keys: list) -> dict:
         imaging_modality[channel_key] = cfg.get(channel_key, {}).get("imaging_modality", "FLIM")
     return imaging_modality
 
-def get_available_feature_extractors(input_type: str) -> list:
-    cfg = _load_active_profile_cfg()
-    return cfg.get(input_type, {}).get("available_feature_extractors", [])
-
-def get_file_types(input_type: str) -> list:
-    cfg = _load_active_profile_cfg()
-    return cfg.get(input_type, {}).get("file_types", [])
-
 def get_all_feature_extractors() -> list:
     cfg = _load_active_profile_cfg()
     return cfg.get("all_feature_extractors", [])

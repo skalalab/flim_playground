@@ -5,11 +5,11 @@ Streamlit-free and free of project imports (numpy / scipy / scikit-image only), 
 cleaned ``qpi_calibration.py`` and ``qpi_single_cell_measurements.py`` (Tentellino, Desa,
 Sheinmann): ``exclusion_region`` (their ``expand_mask_by_area``) and the inpainting method
 follow the lab. Differences are marked ``DIFFERS FROM LAB`` where
-they occur: the polynomial estimator (design D14, a
+they occur: the polynomial estimator (a
 two-sided 2.5 x MAD clip iterated to convergence instead of plain least squares on every
 tenth pixel), the unit convention (OPD in micrometres; mass per pixel = OPD_um x pixel
 area / alpha, in pg) and signed sums with NaN for undefined small-sample statistics
-(design D13, spec section 8) instead of ``np.abs`` and 0 / 1 fallbacks.
+instead of ``np.abs`` and 0 / 1 fallbacks.
 """
 import math
 
@@ -85,7 +85,7 @@ def _design_matrix(x, y, degree):
 
 
 def _clipped_polynomial_surface(image, fit_region, degree, k=2.5, max_rounds=10):
-    """DIFFERS FROM LAB (design D14): iterative two-sided robust-clip least squares.
+    """DIFFERS FROM LAB: iterative two-sided robust-clip least squares.
 
     Residuals are taken over the finite fit region every round; the scale is 1.4826 x MAD
     around their median, never a standard deviation and never over the kept subset (a
@@ -135,7 +135,7 @@ def correct_background(image_um, mask, settings, foreground=None):
     takes its place, which leaves cells the segmentation skipped in the background.
 
     ``settings`` = ``{"method", "degree", "expand_pct"}``. ``method`` "none" subtracts a
-    zero surface, "polynomial" the D14 surface fitted outside the exclusion region,
+    zero surface, "polynomial" the clipped polynomial surface fitted outside the exclusion region,
     "inpainting" the lab's biharmonic fill of the exclusion region smoothed with a
     Gaussian of sigma 5. ``info`` is ``{"kept_fraction", "rounds"}`` (1.0 / 0 when nothing
     is clipped).

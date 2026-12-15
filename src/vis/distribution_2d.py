@@ -128,7 +128,6 @@ def _plot_gmm_ellipse(fig, mean_x, mean_y, cov, color, name_prefix, i, scatter_c
     """Helper function to plot GMM ellipses."""
     angle, width, height = gmm_ellipse_params(cov)
 
-    # Generate ellipse points
     theta = np.linspace(0, 2*np.pi, 100)
     ellipse_x = (width/2) * np.cos(theta)
     ellipse_y = (height/2) * np.sin(theta)
@@ -147,7 +146,7 @@ def _plot_gmm_ellipse(fig, mean_x, mean_y, cov, color, name_prefix, i, scatter_c
         line=dict(color=color, width=2, dash='dash'),
         name=f'{name_prefix} GMM {i+1}',
         showlegend=False,  # Don't clutter legend with ellipses
-        hoverinfo='skip'   # Don't show hover for ellipse lines
+        hoverinfo='skip'
     ))
 
 def distribution_controls(selected_x, selected_y, marginal_plot_type='None'):

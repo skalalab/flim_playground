@@ -28,7 +28,7 @@ from src.fit_helper import forward_pass, irf_fwhm_bins, irf_shift, upsample_irf
 F_FLOOR = 1e-12  # the floor fit_helper.nll_poisson puts under the model before taking the log
 OUT_EXTRA = 5    # cost, evaluations, status, photons, peak
 TAU_STEP = 3.0   # the most one step may multiply or divide a lifetime by
-CELL = {"tol": 1e-10, "max_evals": 1000}  # as tight as the Nelder-Mead it replaced
+CELL = {"tol": 1e-10, "max_evals": 1000}  # per start, for each cell
 SCAN = {"tol": 1e-10, "max_evals": 200}   # per start, at each shift step
 
 

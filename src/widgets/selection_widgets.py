@@ -15,19 +15,18 @@ This module contains functions to create single and multiple selection widgets.
 
 def reset_other_menus(selected_menu, menus):
     selected_value = st.session_state.get(selected_menu, "Select")
-    if selected_value != "Select":  # Only reset if the selection is not "Select"
+    if selected_value != "Select":
         for menu in menus:
             if menu != selected_menu:
                 st.session_state[menu] = "Select"
         st.session_state.selected_menu = selected_menu
 
 
-def feature_display_to_column(feature_list, feature_group, data_extraction=True):
+def feature_display_to_column(feature_list, feature_group):
     """Split at the first _, . or : when the group identifies the shared prefix.
 
-    The legacy source flag is retained for callers; labels depend solely on the
-    group's current columns. Mixed/renamed groups and empty, duplicate or reserved
-    suffixes retain full names so real columns remain selectable.
+    Mixed/renamed groups and empty, duplicate or reserved suffixes retain full names
+    so real columns remain selectable.
     """
     parts = [re.split(r"[_.:]\s*", col, maxsplit=1) for col in feature_list]
     if (parts and all(len(part) == 2 for part in parts)
@@ -40,8 +39,8 @@ def feature_display_to_column(feature_list, feature_group, data_extraction=True)
     return {col: col for col in feature_list}
 
 
-def resolve_pending_selection(feature_groups_dict, key_prefix, data_extraction=True,
-                              session_state=None, excluded_feature=None):
+def resolve_pending_selection(feature_groups_dict, key_prefix, session_state=None,
+                              excluded_feature=None):
     """Return an axis's selected column before rendering, or "Select" if invalid.
 
     Read each group's keyed selection to choose the grid or expander layout.
@@ -54,13 +53,13 @@ def resolve_pending_selection(feature_groups_dict, key_prefix, data_extraction=T
         if stored == "Select":
             continue
         display_to_col = feature_display_to_column(
-            feature_list, feature_group, data_extraction)
+            feature_list, feature_group)
         if stored in display_to_col and display_to_col[stored] != excluded_feature:
             return display_to_col[stored]
     return "Select"
 
-def single_feature_select_widget(feature_groups_dict, data_extraction=True, n_per_row=2,
-                                 key_prefix="", excluded_feature=None):
+def single_feature_select_widget(feature_groups_dict, n_per_row=2, key_prefix="",
+                                 excluded_feature=None):
     """Render mutually exclusive feature pickers with ``n_per_row`` groups per row."""
 
     menus = []
@@ -70,11 +69,9 @@ def single_feature_select_widget(feature_groups_dict, data_extraction=True, n_pe
     selected_var = "Select"
     feature_groups = list(feature_groups_dict.keys())
 
-    # Calculate number of rows needed
     num_groups = len(feature_groups)
     num_rows = (num_groups + n_per_row - 1) // n_per_row  # Ceiling division
 
-    # Create rows of columns
     for row in range(num_rows):
         start_idx = row * n_per_row
         end_idx = min(start_idx + n_per_row, num_groups)
@@ -83,13 +80,12 @@ def single_feature_select_widget(feature_groups_dict, data_extraction=True, n_pe
         # dropdowns line up when one label takes two lines.
         row_container = st.container(horizontal=True, vertical_alignment="bottom")
 
-        # Add menus to this row
         for i, col_idx in enumerate(range(start_idx, end_idx)):
             feature_group = feature_groups[col_idx]
             menu_key = f"{key_prefix}_menu_{feature_group}"
             # Group labels may differ from column prefixes; use the column mapping.
             display_to_col = feature_display_to_column(
-                feature_groups_dict[feature_group], feature_group, data_extraction)
+                feature_groups_dict[feature_group], feature_group)
             display_list = [label for label, column in display_to_col.items()
                             if column != excluded_feature]
             with row_container:
@@ -102,14 +98,13 @@ def single_feature_select_widget(feature_groups_dict, data_extraction=True, n_pe
                     args=(menu_key, menus)
                 )
 
-                # If this menu has a non-Select value, it becomes our selected_var
                 if current_selection != "Select":
                     selected_var = display_to_col[current_selection]
 
     return selected_var
 
-def _axis_select_block(feature_groups_dict, axis_name, key_prefix, data_extraction=True,
-                       n_per_row=2, excluded_feature=None):
+def _axis_select_block(feature_groups_dict, axis_name, key_prefix, n_per_row=2,
+                       excluded_feature=None):
     """Render an axis picker and return its selected column, or "Select".
 
     Show an unselected grid inline; place a selected grid in an expander named
@@ -117,45 +112,42 @@ def _axis_select_block(feature_groups_dict, axis_name, key_prefix, data_extracti
     initial state, so a fresh container is needed to close it after a change.
     """
     pending = resolve_pending_selection(
-        feature_groups_dict, key_prefix, data_extraction,
-        excluded_feature=excluded_feature)
+        feature_groups_dict, key_prefix, excluded_feature=excluded_feature)
 
     if pending == "Select":
         st.write(f"**Select the {axis_name}-axis feature:** ")
         return single_feature_select_widget(
-            feature_groups_dict, data_extraction=data_extraction,
-            n_per_row=n_per_row, key_prefix=key_prefix, excluded_feature=excluded_feature)
+            feature_groups_dict, n_per_row=n_per_row, key_prefix=key_prefix,
+            excluded_feature=excluded_feature)
 
     with st.expander(f"{axis_name.upper()}-axis — {pending}", expanded=False):
         return single_feature_select_widget(
-            feature_groups_dict, data_extraction=data_extraction,
-            n_per_row=n_per_row, key_prefix=key_prefix, excluded_feature=excluded_feature)
+            feature_groups_dict, n_per_row=n_per_row, key_prefix=key_prefix,
+            excluded_feature=excluded_feature)
 
 
-def twod_single_feature_select_widget(feature_groups_dict, data_extraction=True, n_per_row=2):
+def twod_single_feature_select_widget(feature_groups_dict, n_per_row=2):
     selected_x = _axis_select_block(
-        feature_groups_dict, "x", "2d_x", data_extraction, n_per_row)
+        feature_groups_dict, "x", "2d_x", n_per_row)
 
     if selected_x != "Select":
         # Keep labels based on complete groups; exclude x only from y's options.
         selected_y = _axis_select_block(
-            feature_groups_dict, "y", "2d_y", data_extraction, n_per_row,
+            feature_groups_dict, "y", "2d_y", n_per_row,
             excluded_feature=selected_x)
     else:
         selected_y = "Select"
 
     return selected_x, selected_y
 
-def multi_feature_select_widget(feature_groups_dict, data_extraction=True, n_per_row=2):
+def multi_feature_select_widget(feature_groups_dict, n_per_row=2):
 
     selected_features = []
     feature_groups = list(feature_groups_dict.keys())
 
-    # Calculate number of rows needed
     num_groups = len(feature_groups)
     num_rows = (num_groups + n_per_row - 1) // n_per_row  # Ceiling division
 
-    # Create rows of columns
     for row in range(num_rows):
         start_idx = row * n_per_row
         end_idx = min(start_idx + n_per_row, num_groups)
@@ -164,12 +156,11 @@ def multi_feature_select_widget(feature_groups_dict, data_extraction=True, n_per
         # dropdowns line up when one label takes two lines.
         row_container = st.container(horizontal=True, vertical_alignment="bottom")
 
-        # Add multiselect widgets to this row
         for i, col_idx in enumerate(range(start_idx, end_idx)):
             feature_group = feature_groups[col_idx]
             # Resolve display labels through the same mapping as the single picker.
             display_to_col = feature_display_to_column(
-                feature_groups_dict[feature_group], feature_group, data_extraction)
+                feature_groups_dict[feature_group], feature_group)
             feature_list = list(display_to_col.keys())
             key = f"ms_{feature_group}"
 

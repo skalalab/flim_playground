@@ -8,7 +8,6 @@ from src.file_io import get_decay_curves, get_irf
 def guess_shift(irf, curves, fit_free=False):
     # Fit-free analysis uses per-curve shifts; fitting starts from their median.
     def align_irf(irf, curve):
-        # Cross-correlation to find the optimal shift
         correlation = np.correlate(curve, irf, mode='full')
         shift = np.argmax(correlation) - (len(irf) - 1)
         return shift
@@ -45,12 +44,11 @@ def choose_shift_fit(metadata_df, duration, time_bins, num_components, fitting_a
         return error_msg, None
     shift_guess = guess_shift(irf, decay_curves.values())
     sample_decays = list(decay_curves.values())
-    # get the shift progress bar
     st.info(f"Estimating shifts for {channel_name} channel using {len(decay_curves)} sample curves...")
     shift_progress = st.progress(0)
     shift_progress_callback = create_progress_callback(shift_progress)
     results = fit_curves(duration, time_bins, sample_decays, irf, num_components, fitting_algo, fit_shift=True, shift_guess=shift_guess, start=start, end=end, fixed_lifetimes=fixed_lifetimes, _progress_callback=shift_progress_callback)
-    shift_progress.empty()  # Remove progress bar when done
+    shift_progress.empty()
     results["decay_curves"] = sample_decays
     results["decay_id"] = list(decay_curves.keys())
     results["irf"] = irf

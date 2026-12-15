@@ -109,7 +109,6 @@ def load_data_suffix_widget(input_types, selected_channels, selected_ch_num_comp
     # message (blank line between items so st.error renders them on separate rows).
     error_msg = "\n\n".join(f"{line} {sad_emoji}" for line in dict.fromkeys(error_lines))
 
-    # flatten the actual_file_suffix dictionary
     actual_file_suffix_dict = {}
     for channel_name, file_suffix_dict in actual_file_suffix.items():
         for file_type, file_suffix in file_suffix_dict.items():
@@ -185,19 +184,16 @@ def load_list_data_from_folder_widget(folder_path, file_suffix, num_cols=3, refe
         st.warning(f"No files found in folder: **{folder_path}**.")
         return {}
 
-    # Build lookup dictionaries for fast access
     files_by_name = {}  # exact filename -> list of file paths
     files_by_suffix = {}  # suffix -> list of file paths
 
     for file_path in all_files:
         filename = os.path.basename(file_path)
 
-        # Index by exact filename
         if filename not in files_by_name:
             files_by_name[filename] = []
         files_by_name[filename].append(file_path)
 
-        # Index by suffix for each suffix we care about
         for suffix in set(file_suffix.values()) | set(reference_suffixes):
             if filename.endswith(suffix):
                 if suffix not in files_by_suffix:
@@ -262,14 +258,13 @@ def load_list_data_from_folder_widget(folder_path, file_suffix, num_cols=3, refe
 
                 if len(matched_files) != 1:
                     if len(matched_files) > 1:
-                        duplicate_keys.append(key) # more than one file found
+                        duplicate_keys.append(key)
                     else:
-                        missing_keys.append(key) # no matching file found
+                        missing_keys.append(key)
                 else:
                     image_group[key] = matched_files[0]
 
 
-            # create the card
             with cols[col_idx]:
                 with st.container(border=True):
                     st.markdown(f"**{image_name}**")
@@ -299,7 +294,6 @@ def preview_metadata_widget(metadata_df, num_cols=3):
     """
     Display the feature groups to be extracted.
     """
-    # if there are more than num_cols rows, write the first num_cols rows, else write all rows
     if len(metadata_df) > num_cols:
         st.write(metadata_df.head(num_cols))
     else:
@@ -485,7 +479,6 @@ def check_raw_decay_data(fov_df, channel_name):
     if len(scan.shape_list) == 0:
         return f"Error: No {channel_name} decay files to check.", [], None, None, None
 
-    # check for the consistency of the shape, a tuple
     if len(set(scan.shape_list)) > 1:
         return _files_by_group_msg(
             f"Inconsistent decay data shapes found for {channel_name} decay: \n",
@@ -499,7 +492,7 @@ def check_raw_decay_data(fov_df, channel_name):
             scan.laser_rep_time_to_files,
         ), [], None, None, None
 
-    # get the first shape: CYXT or YXT
+    # CYXT or YXT
     shape = scan.shape_list[0]
     laser_rep_time = scan.laser_rep_time_list[0]
     if len(shape) in (3, 4):  # every FOV shares this shape, so each mask must match its (Y, X)
@@ -878,7 +871,7 @@ def check_assign_channel_widget(fov_df, selected_channels, flim_decay_input_type
     error_msg = ""
     time_bins_list = []
     laser_rep_time_list = []
-    fov_dimensions = {}  # imaging modality -> [(dims, channel_name)]; grids are compared within a modality only (D17)
+    fov_dimensions = {}  # imaging modality -> [(dims, channel_name)]; grids are compared within a modality only
     checked_decay_channels = []  # 3/4D channels whose decay files passed the raw-data check
     num_cols = len(selected_channels)
     cols = st.columns(num_cols)

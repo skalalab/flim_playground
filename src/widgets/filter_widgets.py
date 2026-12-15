@@ -187,12 +187,10 @@ def filters_widget(df, categorical_cols):
 
     numerical_cols = [col for col in df.columns if pd.api.types.is_numeric_dtype(df[col])]
     if numerical_cols:
-        # Layout for numerical filter controls
         # Use a while loop to allow for multiple filters
 
         i = 0
         while True:
-            # Layout for the current filter row
             num_col1, num_col2, num_col3, num_col4 = st.columns([1, 0.5, 1, 0.5])
 
             with num_col1:
@@ -214,7 +212,6 @@ def filters_widget(df, categorical_cols):
                 f_max = float(final_filtered_df[feature].max())
                 f_mean = float(final_filtered_df[feature].mean())
 
-                # Handle case where min == max (single value)
                 if f_min == f_max:
                     f_min -= 0.01
                     f_max += 0.01

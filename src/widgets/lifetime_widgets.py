@@ -48,18 +48,17 @@ def display_shift_data_widget(results, channel_name, choose_shift_method, time_a
             customdata=plot_df["decay_id"],
             hovertemplate="<b>Shift</b>: %{y}<br>%{hovertext}<extra></extra>",
         ))
-        # Set hover label colors based on theme
         hover_bgcolor = "rgba(50, 50, 50, 0.9)" if color == "white" else "rgba(255, 255, 255, 0.9)"
         fig.update_layout(
             title=dict(
                 text=f"Shifts for {channel_name} channel",
-                x=0.5,  # Center the title horizontally
-                xanchor='center',  # Anchor the title to its center point
+                x=0.5,
+                xanchor='center',
                 font=dict(color=color)
             ),
             yaxis_title="Shift (bins)",
             showlegend=False, # Hide legend for single trace
-            hovermode='closest', # Enable hover mode
+            hovermode='closest',
             hoverlabel=dict(
                 bgcolor=hover_bgcolor,
                 font=dict(color=color),
@@ -99,13 +98,12 @@ def display_shift_data_widget(results, channel_name, choose_shift_method, time_a
 
     with cols[1]:
         if event and event.selection and event.selection.points:
-            p = event.selection.points[0]         # Display the first selected point.
+            p = event.selection.points[0]
 
             idx = p["point_index"]                # row index back into plot_df
             clicked_shift_identifier = plot_df.iloc[idx]["decay_id"]
 
             st.session_state["clicked_shift_plot"] = clicked_shift_identifier
-            # plot the decay curve with the fitted line
             fig2 = go.Figure()
             # Calculate bin numbers for hover display
             try:
@@ -161,7 +159,6 @@ def display_shift_data_widget(results, channel_name, choose_shift_method, time_a
                 hoverinfo='skip'
             ))
 
-            # Add annotations with fitting parameters and statistics
             annotation_text = f"<b>Shift: {shift_data:.2f}</b><br>"
             annotation_text += f"<b>t1: {t1_data * 1000:.2f} ps</b><br>"
             if num_components > 1:
@@ -174,7 +171,6 @@ def display_shift_data_widget(results, channel_name, choose_shift_method, time_a
                 annotation_text += f"<b>t3: {t3_data * 1000:.2f} ps</b><br>"
             annotation_text += f"<b>NLL: {nll:.2f}</b><br>"
             annotation_text += f"<b>χ²: {chiq:.2f}</b>"
-            # Set annotation colors based on theme
             annotation_bgcolor = "rgba(50, 50, 50, 0.8)" if color == "white" else "rgba(255, 255, 255, 0.8)"
             fig2.add_annotation(
                     text=annotation_text,
@@ -320,10 +316,8 @@ def fit_options_widget(metadata_dict):
     """
     Fit options widget for Streamlit app.
     """
-    # Create columns for layout
     cols_per_row = 2
 
-    # First row - metric
     cols1 = st.columns(cols_per_row)
     with cols1[0]:
         fitting_algo = st.selectbox(
@@ -335,11 +329,9 @@ def fit_options_widget(metadata_dict):
         )
 
 
-    # Handle channel-specific number of components
     channel_components = {}
     channels_fit = metadata_dict["Lifetime fit"]
 
-    # Create additional rows for channel components
     if channels_fit:
         st.write("**Number of components:**")
         num_channels = len(channels_fit)
@@ -363,10 +355,8 @@ def fit_options_widget(metadata_dict):
                         key=f"{channel_name}_num_components"
                     )
 
-    # Update metadata_dict with results
     metadata_dict["fitting_algo"] = fitting_algo
 
-    # Update channel-specific components
     for channel_name in channels_fit:
         metadata_dict[channel_name]["num_components"] = channel_components[channel_name]
         start, end = start_end_widget(

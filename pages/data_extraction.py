@@ -173,11 +173,9 @@ def prepare_fov_dataframe(fovs, selected_channels, selected_ch_num_components, c
     """Prepare FOV dataframe with channel information"""
     fov_df = pd.DataFrame.from_dict(fovs, orient="index")
 
-    # Set index name and reset to column
     fov_df.index.name = ctx.fov_name_col
     fov_df.reset_index(inplace=True)
 
-    # Add channel information
     for channel_key, channel_name in selected_channels.items():
         fov_df[f"{channel_name}_input_type"] = ctx.input_types[channel_key]
         fov_df[f"{channel_name}_imaging_modality"] = ctx.imaging_modalities[channel_key]
@@ -233,7 +231,6 @@ def finalize_fov_processing(fov_df, selected_channels, decay_input_type, imaging
     success, or ``(error_msg, fov_df)`` at the first failing step. Rendering the
     error message is the caller's responsibility.
     """
-    # Check and assign channels
     error_msg, fov_df = check_assign_channel_widget(
         fov_df, selected_channels,
         flim_decay_input_type=decay_input_type,
@@ -541,7 +538,6 @@ def render_categorical_step(col1, col2, ctx):
     delimiter = "_"
     available_dfs = []
     with col1:
-        # Categorical features extraction
         df_folder_path = st.text_input("Copy the folder path here", help="The folder should contain all the csv files that you want to assign categories to.")
         delimiter = st.text_input("Field of View Name Delimiter", "_", max_chars=2, help="The delimiter used to split the fov_name column.")
         if df_folder_path != "":
@@ -588,7 +584,6 @@ if not ctx.channel_names:
 
 col1, col2 = st.columns([0.4, 1])
 with col1:
-    # first select the step to perform
     selected_step = st.radio(
         "Select a step to extract single-object features",
         STEPS,

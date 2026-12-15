@@ -70,7 +70,7 @@ GROUP_HELP = ("Each group becomes one dropdown in the feature pickers, so featur
 _DOUBTS_STYLE = ("<style>.st-key-review_doubts{background:rgba(255,227,18,.1);"
                  "border-radius:.5rem;padding:.75rem 1rem}"
                  ".st-key-review_doubt_lines{max-height:26rem;overflow-y:auto}</style>")
-# Section headings screen readers can jump to, drawn like the bold lines they replaced.
+# Section headings screen readers can jump to, drawn as bold lines.
 # st.html, because Streamlit gives Markdown headings an invisible link that takes focus.
 _HEADING = ("<h2 style='font-size:1rem;font-weight:700;line-height:1.6;padding:0;"
             "margin:0'>{}</h2>")
@@ -116,9 +116,6 @@ _REOPEN = "review_reopen"
 _BULK_ROLES = (ROLE_CATEGORICAL, ROLE_NUMERICAL, ROLE_IGNORE)
 # Reassigned before every render, so its tick always reflects the row ticks.
 _SELECT_ALL = "review_select_all"
-# Buttons above the rows that end their run with st.rerun().
-_BAR_BUTTONS = ("review_apply_role", "review_apply_group", "review_add_group",
-                "review_group_rename", "review_group_delete")
 # Row label, dropdown, button, New group, ✏️. Both rows use all five slots, because
 # Streamlit spreads gaps by column count: rows of 6 and 5 columns drift 2px apart.
 # Measured in the ~900px editor column of a 1440px window: every slot stays on one
@@ -210,7 +207,7 @@ def _blocking_reason(df, roles):
 
 
 def _preview(df, col, numeric):
-    """column_preview, remembered for the file: every row's preview rescanned its column each rerun."""
+    """column_preview, remembered for the file so a rerun does not rescan every column."""
     previews = st.session_state.setdefault("_review_previews", {})
     if (col, numeric) not in previews:
         previews[(col, numeric)] = column_preview(df[col], numeric=numeric)
@@ -780,12 +777,6 @@ def _bulk_bar(df):
     st.session_state[key] = held if held in options else NO_GROUP
 
     picked = _picked_columns(df)
-    # st.rerun() counts as a finished run, so a button here would drop the rows'
-    # unrendered ticks. Reassert them in that run only, so other runs never resend
-    # tick values over a click still in flight; the change then clears its own.
-    if any(st.session_state.get(key) for key in _BAR_BUTTONS):
-        for col in picked:
-            st.session_state[_pick_key(col)] = True
     # Leave the Row ID out so one bulk change cannot remove the identifier by accident.
     eligible = [col for col in df.columns if roles.get(col) != ROLE_ROW_ID]
     st.session_state[_SELECT_ALL] = bool(eligible) and set(eligible) <= set(picked)

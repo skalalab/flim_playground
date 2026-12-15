@@ -4,7 +4,6 @@ from pathlib import Path
 import plotly.graph_objects as go
 import streamlit as st
 
-# Add the project root to the Python path
 sys.path.append(str(Path(__file__).resolve().parents[1]))
 from src.analysis_config import (
     working_copy_arguments,
@@ -187,7 +186,6 @@ def _distribution_options(selected_x, selected_y):
 
 def _export_script_button(method, uploaded_file, categorical_cols, color_by, opacity_by, shape_by, separate_by, subcolor_by, delimiter=",", **extra_params):
     """Render the export-as-script download button with full state collection."""
-    # Shared state
     state = {
         "csv_filename": uploaded_file.name if uploaded_file else "data.csv",
         # Reuse the detected separator without reading the upload again.
@@ -216,13 +214,11 @@ def _export_script_button(method, uploaded_file, categorical_cols, color_by, opa
         "show_group_counts": st.session_state.get("plot_show_group_counts", False),
     }
 
-    # Method-specific params
     mp = {}
     if method == "Feature Comparison":
         sv = extra_params.get("selected_var") or st.session_state.get("_fc_selected_var")
         es_method = extra_params.get("effect_size_method", st.session_state.get("_fc_effect_size", "None"))
         key_suffix = f"_{sv}_{'_'.join(color_by)}_{separate_by or ''}" if sv else ""
-        # Capture custom x-axis order from session state
         custom_order = {}
         if st.session_state.vis_df is not None and sv:
             from src.widgets.visualization_widgets import get_visual_group_keys
@@ -299,7 +295,6 @@ def _export_script_button(method, uploaded_file, categorical_cols, color_by, opa
             "facet_focus": extra_params.get("facet_focus"),
         }
     elif method == "Classification":
-        # Read classify_by from the classification widget's session state
         classify_by = list(st.session_state.get("classify_by_multiselect", []))
         mp = {
             "selected_features": extra_params.get("selected_features", []),
@@ -519,7 +514,6 @@ with col2:
         # draws those means over its cells instead of replacing them.
         collapse_available = method in ["Feature Comparison", "2D Feature Distribution", "Phasor Plot"]
         fig = None
-        # check if the df is empty after filtering
         if not filtered_df.empty:
             color_by, opacity_by, shape_by, separate_by, subcolor_by, collapse_by = visual_encoding_channels_widget(
                 filtered_df, categorical_cols, color_based=color_based,
@@ -573,7 +567,6 @@ with col2:
 
             if method in univar_methods and selected_var != "Select":
                 if len(filtered_df) > 0:
-                    # Plot the filtered dataframe
                     if method == "Feature Comparison":
                         # Share saved group-order keys with the controls below the plot.
                         session_key_sep, session_key_cmp = get_visual_group_keys(plot_df, selected_var, color_by, separate_by)
@@ -596,7 +589,6 @@ with col2:
                             source_row_id_label=row_id_label)
 
                     elif method == "Feature Histogram":
-                        # Log transform and GMM checkboxes on same row
                         col_log, col_gmm = st.columns([0.15, 0.85])
                         with col_log:
                             log_x = st.checkbox("Log X", value=False, key=f"log_x_hist_{selected_var}")
@@ -606,7 +598,7 @@ with col2:
                             Choose the one in which all the components are at least of x% weight and has the lowest BIC score. \
                             The default x% is 10%.")
 
-                        # Apply log transform if requested (consistent with distribution_2d.py)
+                        # Log transform consistent with distribution_2d.py.
                         if log_x:
                             plot_df, _skipped_log = log10_columns(plot_df, [selected_var])
                             if _skipped_log:
@@ -655,7 +647,6 @@ with col2:
                     if len(selected_features) < 2:
                         st.write("Please select at least two features for dimension reduction methods like PCA or UMAP.")
                     else:
-                        # drop rows with NaN values in the selected_features columns
                         filtered_df = filtered_df[filtered_df[selected_features].notna().all(axis=1)]
 
                         if len(filtered_df) > 0:
@@ -813,7 +804,6 @@ with col2:
                                 return render_histogram_summaries(fig, component_editor=editor)
                         else:
                             render_histogram_summaries(fig)
-                    # 1. Data export (if applicable)
                     derived_export, export_names_valid = None, True
                     if data_export_ready:
                         has_assignments = label_column in export_frame and export_frame[label_column].notna().any()
@@ -839,10 +829,9 @@ with col2:
                                                    mime="text/csv", key=f"derived_data_{method}",
                                                    disabled=not export_names_valid)
                     if method == "Feature Comparison":
-                        # Widgets for reordering below
                         reorder_x_axis_widget(filtered_df, selected_var, color_by, separate_by)
 
-                    # 2. Plot styling. Widgets write to session state via key=, so
+                    # Plot styling widgets write to session state via key=, so
                     # Streamlit reruns on change.
                     st.subheader("📊 Plot Styling")
                     show_colormap = len(color_by) > 0
@@ -850,7 +839,6 @@ with col2:
                                        show_count_toggle=show_colormap or method == "Feature Histogram" or (
                                            method in ("Dimension Reduction", "Phasor Plot", "2D Feature Distribution") and bool(separate_by)))
 
-                    # 3. Export as Python Script
                     _extra = {"derived_export": derived_export, "export_names_valid": export_names_valid}
                     if method in univar_methods:
                         _extra["selected_var"] = selected_var

@@ -44,7 +44,6 @@ def reduce_dimensions(X, method="UMAP", hyperParam_dict=None, n_components=2, ra
     hyperParam_dict = hyperParam_dict or {}
     parallel = hyperParam_dict.get('parallel', False)
     exp_var = None
-    # Standardize features before dimensionality reduction.
     X_std = StandardScaler().fit_transform(X)
     if method == "PCA":
         # Seeded like UMAP/t-SNE below: svd_solver="auto" can pick the randomized

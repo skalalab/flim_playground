@@ -140,9 +140,7 @@ def comparison_labels(selected_var, color_by, *, log_y, separate_by, opacity_by,
 
 def feature_comparison_plot(df, unique_row_id_col, selected_var, color_by, opacity_by=None, shape_by=None, separate_by=None, colormap="tab10", effect_size_method="None", mean_or_median=None, statistical_test="None", custom_order=None, subcolor_by=None, row_id_label="ID", *, collapse_by=None, source_df=None, source_row_id_col=None, source_row_id_label="ID"):
 
-    # Get theme color once at the start for all theme-aware elements
     theme_color = get_context_theme_color()
-    # Pretty FLIM label (Greek notation) reused for hover, title, and y-axis
     pretty_var = format_feature_label(selected_var)
 
     # Parent columns add margins to their first/last checkbox, even inside this row.
@@ -175,7 +173,7 @@ def feature_comparison_plot(df, unique_row_id_col, selected_var, color_by, opaci
         source_df = (source_df[read_columns(source_df, source_row_id_col)]
                      .dropna(subset=[selected_var]).reset_index(drop=True))
 
-    # Apply log transform if requested (consistent with distribution_2d.py)
+    # Log transform consistent with distribution_2d.py.
     if log_y:
         if (df[selected_var] <= 0).any() or (superplot and (source_df[selected_var] <= 0).any()):
             st.error(log_negative_error(selected_var))
@@ -233,7 +231,6 @@ def feature_comparison_plot(df, unique_row_id_col, selected_var, color_by, opaci
         separate_sections_info = layout["sections"]
 
     # Sort grouped_list based on the custom order to ensure legend matches x-axis
-    # Sort keys: (separate_group index, color_group index)
     def group_sort_key(item):
         g_key, _ = item
         color_g = g_key[0]
@@ -289,7 +286,6 @@ def feature_comparison_plot(df, unique_row_id_col, selected_var, color_by, opaci
     point_buckets = {}
 
     for group_key, group_df in grouped_list:
-        # Always unpack group_key by position
         color_group = group_key[0]
         shape_group = group_key[1]
         opacity_group = group_key[2]
@@ -299,12 +295,10 @@ def feature_comparison_plot(df, unique_row_id_col, selected_var, color_by, opaci
         if color_group not in compare_groups:
             continue
 
-        # Drop rows where the variable to plot is NaN
         group_df = group_df.dropna(subset=[selected_var])
         if group_df.empty:
             continue
 
-        # --- Prepare Hover Information ---
         # Every label is the column's own name -- for the identifier, the configured
         # column or "ID" for the row numbers invented for a table that has none.
         hovertemplate_parts = [hover_field(pretty_var, "%{y:.3f}")]
@@ -312,7 +306,6 @@ def feature_comparison_plot(df, unique_row_id_col, selected_var, color_by, opaci
         hovertemplate_parts.append("<extra></extra>") # Hide the default trace info box
         final_hovertemplate = "".join(hovertemplate_parts)
 
-        # --- Determine x-position and visual properties ---
         # Same skip as the jitter pass: a subgroup with no x position is not accumulated.
         if cell_x_position(separate_group, color_group) is None:
             continue
@@ -344,7 +337,6 @@ def feature_comparison_plot(df, unique_row_id_col, selected_var, color_by, opaci
         if shape_map:
             bucket["symbol"].append(np.repeat(marker_symbol, len(y_data)))
         bucket["opacity"].append(np.repeat(marker_opacity, len(y_data)))
-        # Allocate value arrays only when subcolor is active.
         if subcolor_of:
             bucket["subcolor"].append(group_df[subcolor_by].fillna("N/A").astype(str).to_numpy())
 
@@ -435,14 +427,11 @@ def feature_comparison_plot(df, unique_row_id_col, selected_var, color_by, opaci
         # Keep them below the boxes at zorder=10.
         mean_line_kwargs = {} if scatter_cls is go.Scattergl else {'zorder': 2}
         if separate_groups:
-            # Create a line for each separate group
             for section_info in separate_sections_info:
                 section_group_name = section_info['group']
 
-                # These are the color groups that exist in this section
                 section_color_groups = [combo[1] for combo in section_info['combinations']]
 
-                # Get the relevant data for this section
                 section_df = df[df[separate_by] == section_group_name]
 
                 means_to_plot = []
@@ -471,7 +460,7 @@ def feature_comparison_plot(df, unique_row_id_col, selected_var, color_by, opaci
                         showlegend=True,
                         **mean_line_kwargs
                     ))
-        else: # No separate_by
+        else:
             means_to_plot = []
             for color_group in compare_groups:
                 x_pos = x_positions.get(color_group)
@@ -499,10 +488,8 @@ def feature_comparison_plot(df, unique_row_id_col, selected_var, color_by, opaci
                     **mean_line_kwargs
                 ))
 
-    # --- 2. Add legend traces for opacity and shape mappings ---
     add_point_legend_traces(fig, shape_map, opacity_map, shape_by=shape_by, opacity_by=opacity_by)
 
-    # --- 3. Add vertical dashed lines between separate sections ---
     for line_x in layout["dividers"]:
         fig.add_vline(x=line_x, line_dash="dash", line_color=theme_color, line_width=2)
 
@@ -511,7 +498,6 @@ def feature_comparison_plot(df, unique_row_id_col, selected_var, color_by, opaci
                                opacity_by=opacity_by, shape_by=shape_by, subcolor_by=subcolor_by)
     full_title = labels["title"]
 
-    # Configure x-axis labels and layout
     if separate_groups:
         # Section headers are annotations directly under the axis line; the group tick
         # labels are pushed below them by ticklabelstandoff. The header slot is one line
@@ -525,7 +511,7 @@ def feature_comparison_plot(df, unique_row_id_col, selected_var, color_by, opaci
         # slant uphill, matching Matplotlib's rotation=45 with right alignment.
         tick_angle = 0 if longest_tick_label <= 4 else -45
         for section_info in separate_sections_info:
-            if section_info['combinations']:  # Only add annotation if section has data
+            if section_info['combinations']:
                 fig.add_annotation(
                     x=section_info['center'],
                     y=0,  # Bottom of the plot area
@@ -555,7 +541,6 @@ def feature_comparison_plot(df, unique_row_id_col, selected_var, color_by, opaci
             automargin=True,
         )
     else:
-        # Standard x-axis configuration
         xaxis_config = dict(
             tickvals=layout["tick_positions"],
             ticktext=layout["tick_labels"],
@@ -565,7 +550,6 @@ def feature_comparison_plot(df, unique_row_id_col, selected_var, color_by, opaci
             automargin=True,
         )
 
-    # --- Loop 2: Boxplots (on top of points) ---
     # One box per (section, colour group) from that cell's pooled rows — not per
     # shape/opacity subgroup, which would stack several boxes on one x position.
     if add_boxplot:
@@ -583,9 +567,8 @@ def feature_comparison_plot(df, unique_row_id_col, selected_var, color_by, opaci
             q1, median, q3 = stats["q1"], stats["median"], stats["q3"]
             lower_fence, upper_fence, mean_val = stats["lower_fence"], stats["upper_fence"], stats["mean"]
 
-            # Add Box trace (Mean as dashed line, Median as solid line)
             fig.add_trace(go.Box(
-                x=[x_position], # Align with x-position
+                x=[x_position],
                 q1=[q1],
                 median=[median],
                 q3=[q3],
@@ -594,12 +577,12 @@ def feature_comparison_plot(df, unique_row_id_col, selected_var, color_by, opaci
                 mean=[mean_val],
                 name=trace_name,
                 marker_color=marker_color,
-                fillcolor='rgba(0,0,0,0)', # Transparent fill
-                line=dict(color=theme_color, width=3), # Theme-aware color outlines
-                boxpoints=False, # Hide points in box trace
+                fillcolor='rgba(0,0,0,0)',
+                line=dict(color=theme_color, width=3),
+                boxpoints=False,
                 boxmean=True, # Show mean as dashed line
                 showlegend=False,
-                hoverinfo='y', # Show stats on hover
+                hoverinfo='y',
                 zorder=10
             ))
 
@@ -622,11 +605,10 @@ def feature_comparison_plot(df, unique_row_id_col, selected_var, color_by, opaci
             tickfont=dict(color=theme_color)
         ),
         showlegend=True,
-        hovermode='closest', # Hover behavior
+        hovermode='closest',
         margin=dict(l=50, r=20, t=50, b=bottom_margin), # Floor; xaxis.automargin grows it
     )
 
-    # --- 4. Add statistical annotations ---
     if compare_pairs != [] and ((effect_size_method != "None" and mean_or_median is not None) or (statistical_test != "None")):
         if separate_groups:
             # Get user selection for statistical comparisons once (to avoid duplicate widget keys)
@@ -648,30 +630,25 @@ def feature_comparison_plot(df, unique_row_id_col, selected_var, color_by, opaci
                     key=f"cohens_d_thresh_{threshold_key_suffix}",
                 )
 
-            if selected_pairs:  # Only proceed if user selected some pairs
+            if selected_pairs:
                 # Calculate global data range ONCE for consistent spacing across all sections
                 global_min_y = display_df[selected_var].min(skipna=True)
                 global_max_y = display_df[selected_var].max(skipna=True)
                 global_data_range = (global_min_y, global_max_y)
 
-                # Apply statistical annotations within each separate section
                 for section_info in separate_sections_info:
-                    if len(section_info['combinations']) > 1:  # Need at least 2 groups for comparison
-                        # Extract just the color groups that exist in this section
+                    if len(section_info['combinations']) > 1:
                         section_color_groups = [combo[1] for combo in section_info['combinations']]
                         section_compare_pairs = list(combinations(section_color_groups, 2))
 
-                        # Filter to only include pairs that user selected and exist in this section
                         filtered_section_pairs = []
                         for pair in section_compare_pairs:
                             if pair in selected_pairs or tuple(reversed(pair)) in selected_pairs:
                                 filtered_section_pairs.append(pair)
 
                         if filtered_section_pairs:
-                            # Filter the dataframe to only include this separate_by group
                             section_df = df[df[separate_by] == section_info['group']].copy()
 
-                            # Create position mapping for this section
                             section_position_map = {}
                             actual_positions = []
                             for combo in section_info['combinations']:
@@ -680,7 +657,6 @@ def feature_comparison_plot(df, unique_row_id_col, selected_var, color_by, opaci
                                 section_position_map[color_group] = actual_x
                                 actual_positions.append(actual_x)
 
-                            # Apply annotations for this section with actual positions
                             _add_effect_size_annotations(
                                 fig=fig,
                                 df=section_df,
@@ -700,7 +676,6 @@ def feature_comparison_plot(df, unique_row_id_col, selected_var, color_by, opaci
                                 display_df=display_df[display_df[separate_by] == section_info['group']]
                             )
         else:
-            # Standard statistical annotations when no separate_by
             _add_effect_size_annotations(
                 fig=fig,
                 df=df,
@@ -716,7 +691,6 @@ def feature_comparison_plot(df, unique_row_id_col, selected_var, color_by, opaci
                 display_df=display_df
             )
 
-    # Drop the temporary group column if it exists
     if COLOR_GROUP_COL_NAME in df.columns:
         df.drop(columns=[COLOR_GROUP_COL_NAME], inplace=True)
     return fig
@@ -828,10 +802,9 @@ def glass_delta(group1, group2, mean_or_median):
         return np.nan
     if mean_or_median == "Mean": 
         diff = np.mean(group2) - np.mean(group1)
-        group1_sd = np.std(group1, ddof=1)  # Using Bessel's correction with ddof=1
+        group1_sd = np.std(group1, ddof=1)
     else:
         diff = np.median(group2) - np.median(group1)
-        # use MAD (median_absolute_deviation)
         # scale: normal: divides by 0.67449 → multiplies by 1.4826 internally
         group1_sd = median_abs_deviation(group1, scale='normal')
 
@@ -842,7 +815,6 @@ def glass_delta(group1, group2, mean_or_median):
 
 def cohens_d(group1, group2, mean_or_median):
     """Compute absolute Cohen's d (|d|) for two independent samples."""
-    # sample sizes
     n1, n2 = len(group1), len(group2)
 
     # Each group needs at least two samples for its sample variance,
@@ -851,11 +823,8 @@ def cohens_d(group1, group2, mean_or_median):
         return np.nan
 
     if mean_or_median == "Mean": 
-        # mean difference
         diff = np.mean(group1) - np.mean(group2)
-         # unbiased sample variances
         s1_2, s2_2 = np.var(group1, ddof=1), np.var(group2, ddof=1)
-        # pooled standard deviation
         pooled_sd = np.sqrt(((n1 - 1)*s1_2 + (n2 - 1)*s2_2) / (n1 + n2 - 2))
     else:
         diff = np.median(group1) - np.median(group2)
@@ -868,9 +837,7 @@ def cohens_d(group1, group2, mean_or_median):
 
 
 def _calculate_effect_size(group1_data, group2_data, method: str, mean_or_median):
-    """
-    Calculates the effect size between two groups using the specified method.
-    """
+    """Effect size of one pair, or None when either group is empty."""
     if group1_data.empty or group2_data.empty:
         return None
     if method == "Glass's Delta":
@@ -904,16 +871,9 @@ def bracket_positioning_metrics(data_range):
 def _compute_bracket_position(x_start, x_end, region_max_y, positioning_metrics, drawn_annotations_list):
     """Compute bracket y-position with collision detection. Framework-agnostic (pure math).
 
-    Args:
-        x_start, x_end: Horizontal span of the bracket.
-        region_max_y: Maximum y value in the spanned data region.
-        positioning_metrics: Dict with offset_from_data_abs, vertical_spacing_abs,
-            bracket_vertical_length_abs, text_offset_from_bracket_abs,
-            text_height_allowance_for_collision_abs.
-        drawn_annotations_list: List of previously drawn annotations (modified in-place).
-
-    Returns:
-        (y_bracket_top, y_text_center, bracket_length).
+    ``positioning_metrics`` comes from ``bracket_positioning_metrics``. The placed bracket
+    is appended to ``drawn_annotations_list`` in place. Returns
+    ``(y_bracket_top, y_text_center, bracket_length)``.
     """
     offset_abs = positioning_metrics['offset_from_data_abs']
     spacing_abs = positioning_metrics['vertical_spacing_abs']
@@ -1024,24 +984,19 @@ def _draw_plotly_bracket(fig, bracket, annotation_color):
 
 
 def _add_effect_size_annotations(fig, df, selected_var, compare_groups, group_col_name, all_possible_pairs, annotation_color, effect_size_method="None", mean_or_median=None, position_map=None, selected_pairs=None, threshold=None, statistical_test: str = "None", global_data_range=None, section_label=None, display_df=None):
-    """
-    Adds effect size annotations to the figure.
-    Manages selection of pairs, calculation of effect sizes, and calls annotation plotting.
-    
-    Args:
-        position_map: Optional dict mapping group names to actual x-positions for separate sections
-        selected_pairs: Optional pre-selected pairs to avoid showing the widget again
-        threshold: Optional pre-set threshold to avoid showing the widget again
-        global_data_range: Optional tuple (global_min, global_max) for consistent spacing across sections
-        section_label: Optional separate_by section name, so the thin-group notice below
-            can say which section it is talking about (this runs once per section)
+    """Add effect-size and p-value brackets for the selected pairs.
+
+    ``position_map`` maps groups to their x positions in a separated section (default:
+    list order). ``selected_pairs`` and ``threshold`` are None to show their widgets here;
+    pass them to avoid showing the widgets again. ``global_data_range`` is
+    ``(global_min, global_max)``, for consistent spacing across sections. ``section_label``
+    names the separate_by section in the thin-group notice, since this runs once per section.
     """
     # Geometry may include observation/summary overlays; samples always come from df.
     annotation_df = df if display_df is None else display_df
     if not all_possible_pairs:
         return
 
-    # Only show widget if pairs aren't pre-selected
     if selected_pairs is None:
         selected_pairs = comparison_pair_widget(all_possible_pairs)
 
@@ -1088,7 +1043,6 @@ def _add_effect_size_annotations(fig, df, selected_var, compare_groups, group_co
     if data_range_y == 0:  # Avoid zero spacing when every value is the same
         data_range_y = 1
 
-    # --- Threshold input based on selected method ---
     if effect_size_method != "None" and threshold is None:
         threshold = 0.0
         threshold_key_suffix = selected_var

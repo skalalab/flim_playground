@@ -2,18 +2,11 @@ import numpy as np
 from skimage import morphology
 
 def granularity(cell_image, n):
-    """
-    Calculate the granularity of the image using morphological opening
-    
-    Parameters:
-    - cell_image: 2D numpy array (cell ROI intensity image)
-    - n: int (radius of disk structuring element)
-    
-    Returns:
-    - granularity value: percentage of intensity removed by opening
+    """Granularity: the percentage of a cell ROI's intensity removed by a morphological opening.
+
+    ``n`` is the radius of the disk structuring element.
     """
     
-    # Create circular structuring element of size n
     if n == 1:
         # For size 1, use a simple 3x3 cross
         selem = np.array([[0, 1, 0], 
@@ -26,31 +19,23 @@ def granularity(cell_image, n):
     # Apply morphological opening (erosion followed by dilation) to remove bright objects of radius n
     opened_image = morphology.opening(cell_image, selem)
     
-    # Calculate intensity difference
     intensity_removed = cell_image - opened_image
     
-    # Calculate total intensity in masked region
     total_intensity = np.sum(cell_image)
     
     # Avoid division by zero
     if total_intensity == 0:
         return 0.0
     
-    # Calculate percentage of intensity removed
     granularity_value = (np.sum(intensity_removed) / total_intensity) * 100
     
     return granularity_value
 
 def radial_distribution(cell_image, ring_number):
-    """
-    Calculate the radial distribution mean fraction for a specific ring
-    
-    Parameters:
-    - cell_image: 2D numpy array (intensity image)
-    - ring_number: int (1-4, where 1 is innermost, 4 is outermost)
-    
-    Returns:
-    - mean_fraction: fraction of total intensity in the specified ring
+    """Radial distribution: the fraction of total intensity in one of four equal-width
+    rings around the centroid.
+
+    ``ring_number`` runs from 1 (innermost) to 4 (outermost).
     """
     # Find the centroid of the mask
     mask = cell_image > 0
@@ -68,7 +53,6 @@ def radial_distribution(cell_image, ring_number):
     # Divide into 4 equal rings based on distance
     ring_thickness = max_distance / 4.0
     
-    # Define ring boundaries
     ring_min = (ring_number - 1) * ring_thickness
     ring_max = ring_number * ring_thickness
     
@@ -79,17 +63,14 @@ def radial_distribution(cell_image, ring_number):
     else:
         in_ring = (distances_masked >= ring_min) & (distances_masked < ring_max)
     
-    # Calculate intensity in this ring using only masked pixel coordinates
     ring_intensity = np.sum(cell_image[y_coords[in_ring], x_coords[in_ring]])
     
-    # Calculate total intensity in the entire cell
     total_intensity = np.sum(cell_image)
     
     # Avoid division by zero
     if total_intensity == 0:
         return 0.0
     
-    # Calculate fraction of total intensity in this ring
     mean_fraction = ring_intensity / total_intensity
     
     return mean_fraction

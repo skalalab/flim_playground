@@ -263,7 +263,6 @@ def classifier_options_widget(df, categorical_cols, selected_features, classifie
     elif len(selected_features) == 0:
         return f"Please select features. {sad_emoji}", None, None, None, None, None, None, None
     else: 
-        # Check if the number of classes would generate too many combinations
         max_combinations = 2000  # Reasonable limit for UI performance
         total_combinations = 2 ** len(classes) - 1  # Total possible non-empty combinations
         
@@ -285,7 +284,6 @@ def classifier_options_widget(df, categorical_cols, selected_features, classifie
             selected_option_text = st.selectbox("Select a way to classify", classification_options_text, key="analysis_control_class_combination")
         selected_option = classification_options[classification_options_text.index(selected_option_text)]
 
-        # handle the case of 1 class vs rest
         if "the rest" in selected_option:
             df_classify = df[selected_features+['classes']]
             df_classify.loc[:,'classes'] = df_classify['classes'].apply(lambda x: x if x == selected_option[0] else "the rest")
@@ -437,7 +435,6 @@ def classification_plot_widget(results, classification_method, threshold_method)
     axis_label_size = st.session_state.get("plot_axis_label_size", DEFAULT_AXIS_LABEL_FONT_SIZE)
     legend_size = st.session_state.get("plot_legend_size", DEFAULT_LEGEND_FONT_SIZE)
 
-    # Now generate the plots with the selected styles
     cols = st.columns(2)
     with cols[0]:
         show(plot_roc_curve(y_test, y_score, axis_label_size=axis_label_size,

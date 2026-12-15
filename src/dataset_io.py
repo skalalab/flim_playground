@@ -296,8 +296,8 @@ def _read_table_cached(uploaded_file, suffix):
             # first built rows x the widest row (an 84 KB file cost 800 MB).
             df = pd.DataFrame()
             if ragged:
-                # What the parser's own error used to be sorted into; an odd number of
-                # quotation marks is reported before the uneven row it usually causes.
+                # An odd number of quotation marks is reported before the uneven row it
+                # usually causes.
                 parse_error = "unbalanced_quote" if _odd_quotes(uploaded_file) else "unreadable"
         else:
             try:
@@ -770,7 +770,7 @@ def get_feature_groups_user_defined(cols, all_feature_groups):
                     feature_groups_dict[feature_group] = []
                 feature_groups_dict[feature_group].append(col)
                 found_group = True
-                break  # Column found in this group, no need to check other groups
+                break
 
         if not found_group:
             feature_groups_dict["Uncategorized Features"].append(col)

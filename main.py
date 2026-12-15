@@ -398,7 +398,6 @@ def main():
             for file_type in cfg[input_type]["file_types"]:
                 if file_type == "Decay" and "prefitted" in input_type and len(selected_feature_extractors) == 1 and "Lifetime fit" in selected_feature_extractors:
                     continue
-                # Skip t1 if no Lifetime fit extractors are selected
                 if file_type == "SPCImage t1" and "Lifetime fit" not in selected_feature_extractors:
                     continue
                 # Skip IRF if no Lifetime extractors OR if prefitted and no fit free extractors

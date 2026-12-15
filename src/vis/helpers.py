@@ -125,12 +125,10 @@ def _prepare_group_data(df, group_by_cols, new_group_col_name, overlap_point=Tru
     and generating a color map.
     Modifies the DataFrame in place by adding the new group column.
     """
-    # Ensure group_by_cols is a list, even if a single string is passed
     if isinstance(group_by_cols, str):
         group_by_cols = [group_by_cols]
 
-    if not group_by_cols: # Handle empty list for group_by_cols
-        # Create a dummy group if no columns are provided for grouping
+    if not group_by_cols:
         df[new_group_col_name] = "all_data"
     else:
         # Whole-column concatenation gives the labels of a row-wise '::'.join, which
@@ -147,17 +145,10 @@ def _prepare_group_data(df, group_by_cols, new_group_col_name, overlap_point=Tru
 
 @st.cache_data(show_spinner=False, max_entries=256)
 def _find_best_gmm(data, max_components=3, min_weight_threshold=0.1, random_state=42):
-    """
-    Finds the best Gaussian Mixture Model (GMM) based on BIC, subject to constraints.
+    """Lowest-BIC GaussianMixture whose smallest component weight is at least ``min_weight_threshold``.
 
-    Args:
-        data (np.ndarray): Input data (1D or 2D).
-        max_components (int): Maximum number of components to try, capped at the sample count.
-        min_weight_threshold (float): Minimum weight for a component to be considered valid.
-        random_state (int): Random state for GMM initialization.
-
-    Returns:
-        sklearn.mixture.GaussianMixture or None: The best GMM found, or None if no valid model.
+    ``data`` is 1D or 2D; ``max_components`` is capped at the sample count. Return None
+    when no model qualifies.
     """
     if data.ndim == 1:
         data_reshaped = data.reshape(-1, 1)
@@ -242,21 +233,17 @@ def get_point_visual_mappings(
     Return (groups, color_map, shape_map, opacity_map, separate_groups). `groups` is a
     one-pass generator of ((color, shape, opacity, separate), frame) pairs in display order.
     """
-    # Prepare color grouping
     color_by = color_by or []
     if isinstance(color_by, str):
         color_by = [color_by]
     unique_color_groups, color_map = _prepare_group_data(df, color_by, group_col_name, overlap_point=overlap_point, colormap=colormap)
-    # Prepare shape mapping
     _, shape_map = create_shape_groups_and_map(df, shape_by)
-    # Prepare opacity mapping
     _, opacity_map = create_opacity_groups_and_map(df, opacity_by)
     if separate_by and separate_by.strip() != "" and separate_by in df.columns:
         separate_groups = natural_tuple_sort(df[separate_by].dropna().unique())
     else:
         separate_groups = None
 
-    # Build ordered group keys from mapping dicts
     from itertools import product
     color_keys = list(color_map.keys())
     shape_keys = list(shape_map.keys()) if shape_map else [None]
@@ -292,7 +279,6 @@ def get_point_visual_mappings(
             if group_df is not None and len(group_df) > 0:
                 yield group_key, group_df
 
-    # Return an iterable like a groupby object, but ordered as specified
     grouped_ordered = ordered_group_iter()
 
     return grouped_ordered, color_map, shape_map, opacity_map, separate_groups
@@ -394,7 +380,6 @@ def apply_plot_styling(fig, point_size, axis_label_size, legend_size):
             if isinstance(meta, dict) and meta.get('histogram'):
                 annotation.font.color = theme_color
 
-    # Update layout with axis and legend font sizes
     fig.update_layout(
         xaxis=dict(
             title=dict(font=dict(size=axis_label_size)),
@@ -497,50 +482,21 @@ def add_interleaved_points_trace(
     num_batches=15,
     show_counts=False
 ):
-    """
-    Adds multiple interleaved traces per color group to minimize occlusion
-    while maintaining legend interactivity.
-    
-    Strategy: Split each color group into N batches, then add traces in an 
-    interleaved pattern (batch1 of each color, batch2 of each color, etc.).
-    All batches of the same color share a legendgroup so clicking the legend
-    entry shows/hides all batches together.
-    
-    Parameters:
-    -----------
-    fig : plotly.graph_objects.Figure
-        The figure to add traces to
-    grouped : iterable
-        Iterator of (group_key, group_df) tuples from get_point_visual_mappings
-    color_map : dict
-        Mapping of color_group to color values
-    shape_map : dict or None
-        Mapping of shape_group to symbol values
-    opacity_map : dict or None
-        Mapping of opacity_group to opacity values
-    axis_labels : list
-        List of [x_label, y_label] for the axes
-    text_col : str
-        Column name for text/hover labels
-    shape_by : str or None
-        Column name used for shape grouping
-    opacity_by : str or None
-        Column name used for opacity grouping
-    hovertemplate : str
-        Hover template string
-    random_seed : int or None
-        Seed for the per-color shuffle. Defaults to a fixed value so the
-        interleave order is reproducible across reruns; pass None for a
-        nondeterministic order.
-    num_batches : int
-        Number of batches to split each color group into (default: 15)
-    
-    Returns:
-    --------
-    scatter_cls : type
-        The trace class used for the points (``go.Scatter`` or ``go.Scattergl``). Overlays
-        drawn on the same axes after this call must use it too -- see the note at the
-        return statement.
+    """Add interleaved traces per color group to minimize occlusion while keeping the legend.
+
+    Split each color group into up to ``num_batches`` batches and add them interleaved
+    (batch 1 of each color, batch 2 of each color, ...). All batches of a color share a
+    legendgroup, so clicking its legend entry shows or hides them together.
+
+    ``grouped`` is the (group_key, group_df) iterator from get_point_visual_mappings, and
+    ``axis_labels`` is ``[x_column, y_column]``. ``shape_map`` and ``opacity_map`` are None
+    when their channel is inactive. ``random_seed`` defaults to a fixed value
+    so the per-color shuffle is reproducible across reruns; None gives a nondeterministic
+    order.
+
+    Return the trace class used for the points (``go.Scatter`` or ``go.Scattergl``).
+    Overlays drawn on the same axes after this call must use it too -- see the note at
+    the return statement.
     """
     import math
     import random
@@ -582,7 +538,6 @@ def add_interleaved_points_trace(
     batches_by_color = {}
     for color_group, columns in points_by_color.items():
         num_points = len(columns['x'])
-        # Adjust num_batches if there are fewer points
         actual_batches = min(num_batches, max(1, num_points // 5))  # At least 5 points per batch
         batch_size = math.ceil(num_points / actual_batches)
 
@@ -595,7 +550,6 @@ def add_interleaved_points_trace(
 
         batches_by_color[color_group] = batches
 
-    # Get color groups in their natural order
     color_group_order = {color_group: i for i, color_group in enumerate(color_map.keys())}
     sorted_color_groups = sorted(points_by_color.keys(), key=lambda x: color_group_order.get(x, float('inf')))
 
@@ -605,7 +559,6 @@ def add_interleaved_points_trace(
     else:
         hover_without_trace = hovertemplate
 
-    # Find maximum number of batches across all colors
     max_batches = max(len(batches) for batches in batches_by_color.values())
 
     # Choose one renderer for the full figure; mixed SVG/WebGL layering
@@ -617,7 +570,6 @@ def add_interleaved_points_trace(
         for color_group in sorted_color_groups:
             batches = batches_by_color[color_group]
 
-            # Skip if this color doesn't have this many batches
             if batch_idx >= len(batches):
                 continue
 
@@ -641,7 +593,6 @@ def add_interleaved_points_trace(
                                  for g in columns['opacity_group'][start_idx:end_idx]]
                                 if opacity_map else 0.8)
 
-            # Only show legend for the first batch of each color
             show_in_legend = (batch_idx == 0)
 
             fig.add_trace(
@@ -652,7 +603,7 @@ def add_interleaved_points_trace(
                     text=text_vals,
                     hovertemplate=hover_without_trace,
                     name=format_group_label(color_group, len(points_by_color[color_group]['x']), show_counts),
-                    legendgroup=str(color_group),  # All batches of same color share legendgroup
+                    legendgroup=str(color_group),
                     marker=dict(
                         color=color_map[color_group],
                         symbol=marker_symbols,
@@ -677,7 +628,6 @@ def add_point_legend_traces(fig, shape_map, opacity_map, shape_by=None, opacity_
     """
     Adds legend traces for shape and opacity visual channels to the given figure.
     """
-    # Add opacity legend traces
     if opacity_map:
         for i, (opacity_group, opacity_value) in enumerate(opacity_map.items()):
             fig.add_trace(
@@ -697,7 +647,6 @@ def add_point_legend_traces(fig, shape_map, opacity_map, shape_by=None, opacity_
                     hoverinfo='skip'
                 )
             )
-    # Add shape legend traces
     if shape_map:
         for i, (shape_group, shape_symbol) in enumerate(shape_map.items()):
             fig.add_trace(

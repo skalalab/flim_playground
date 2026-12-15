@@ -86,10 +86,8 @@ class MethodSpec:
 def _extract_source(*funcs_or_classes, strip_src_imports=True) -> str:
     """Extract dedented source of functions/classes for injection into generated scripts.
 
-    Args:
-        *funcs_or_classes: Functions or classes to extract source from.
-        strip_src_imports: If True, remove 'from src.xxx import ...' lines since
-            dependencies will be inlined in the same generated script.
+    ``strip_src_imports`` removes 'from src.xxx import ...' lines, since those
+    dependencies are inlined in the same generated script.
     """
     parts = []
     for obj in funcs_or_classes:

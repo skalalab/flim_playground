@@ -71,7 +71,7 @@ def test_non_data_extraction_columns_map_to_themselves():
     state = {"2d_x_menu_Uncategorized Features": "raw_col"}
     assert (
         resolve_pending_selection(
-            groups, "2d_x", data_extraction=False, session_state=state
+            groups, "2d_x", session_state=state
         )
         == "raw_col"
     )
@@ -166,7 +166,7 @@ def test_changing_x_preserves_y_when_shortened_labels_collide(columns, isolated_
         import streamlit as st
         from src.widgets.selection_widgets import twod_single_feature_select_widget
 
-        x, y = twod_single_feature_select_widget({"A": list(columns)}, data_extraction=False)
+        x, y = twod_single_feature_select_widget({"A": list(columns)})
         st.text(f"x={x}|y={y}")
 
     at = AppTest.from_function(app, args=(columns,)).run()

@@ -192,16 +192,17 @@ def _retain_point_mode(mode_key=POINT_MODE_KEY, last_mode_key=_LAST_POINT_MODE_K
 
 def _initialize_point_mode(mode_key=POINT_MODE_KEY, last_mode_key=_LAST_POINT_MODE_KEY,
                            modes=POINT_MODES):
-    """Migrate once so clearing the picker cannot revive legacy opacity."""
+    """Seed the merged mode once, from another method's Opacity by when set, so clearing
+    the picker cannot bring it back."""
     if mode_key not in st.session_state and last_mode_key not in st.session_state:
         # A present shared picker owns its value, including an explicit None.
         # Retained modes record earlier initialization even after widget cleanup.
         merged_initialized = any(key in st.session_state for key in (
             POINT_MODE_KEY, _LAST_POINT_MODE_KEY, FD_POINT_MODE_KEY, _FD_LAST_POINT_MODE_KEY))
-        legacy_opacity = (st.session_state.get(OPACITY_BY_KEY)
-                          if not merged_initialized and PICKER_COL_KEY not in st.session_state
-                          else None)
-        mode, column = initial_point_encoding(st.session_state.get(PICKER_COL_KEY), legacy_opacity)
+        standalone_opacity = (st.session_state.get(OPACITY_BY_KEY)
+                              if not merged_initialized and PICKER_COL_KEY not in st.session_state
+                              else None)
+        mode, column = initial_point_encoding(st.session_state.get(PICKER_COL_KEY), standalone_opacity)
         st.session_state[mode_key] = mode
         st.session_state[PICKER_COL_KEY] = column
     _retain_point_mode(mode_key, last_mode_key, modes)
@@ -346,7 +347,6 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
     cols = _encoding_columns(slots, merged_point_encoding)
     at = {name: index for index, name in enumerate(slots)}
 
-    # Separate by widget
     if "separate" in at:
         with cols[at["separate"]]:
             if facets:
@@ -560,18 +560,14 @@ def tsne_hyperParams_widget():
     return tsne_hyperParams_dict
 
 def comparison_pair_widget(available_pairs):
-    # Create more descriptive labels for each pair
     pair_labels = []
     for pair in available_pairs:
         if isinstance(pair, tuple) and len(pair) == 2:
-            # Format as "Group1 vs Group2"
             label = f"{pair[0]} vs {pair[1]}"
         else:
-            # Fallback for other formats
             label = str(pair)
         pair_labels.append(label)
 
-    # Create a mapping from labels back to original pairs
     label_to_pair = dict(zip(pair_labels, available_pairs))
 
     selected_labels = st.multiselect(
@@ -581,13 +577,12 @@ def comparison_pair_widget(available_pairs):
         key="compare_pairs"
     )
 
-    # Convert selected labels back to original pairs
     selected_pairs = [label_to_pair[label] for label in selected_labels]
     return selected_pairs
 
 
 def histogram_bin_width_key(selected_var, log_x=False):
-    """Keep raw, log, and legacy widths distinct for arbitrary feature names."""
+    """Keep raw and log widths distinct for arbitrary feature names."""
     scale = "log10" if log_x else "raw"
     return f"{HISTOGRAM_BIN_WIDTH_PREFIX}{scale}_{selected_var}"
 
@@ -665,7 +660,6 @@ def phasor_params_widget(feature_groups_dict):
 
 def plot_config_widget(point_based=True, show_colormap=False, show_count_toggle=False):
     """Render plot styling controls bound directly to session state."""
-    # Determine number of columns based on what widgets to show
     num_cols = 0
     if point_based:
         num_cols += 1
@@ -685,23 +679,20 @@ def plot_config_widget(point_based=True, show_colormap=False, show_count_toggle=
     cols = st.columns(num_cols)
     col_idx = 0
 
-    # Point size widget — key= binds directly to session state
+    # key= binds directly to session state.
     if point_based:
         with cols[col_idx]:
             st.number_input("Point Size", min_value=1, step=1, key="plot_point_size")
         col_idx += 1
 
-    # Axis label size widget
     with cols[col_idx]:
         st.number_input("Axis Label Font Size", min_value=8, step=1, key="plot_axis_label_size")
     col_idx += 1
 
-    # Legend size widget
     with cols[col_idx]:
         st.number_input("Legend Font Size", min_value=8, step=1, key="plot_legend_size")
     col_idx += 1
 
-    # Colormap widget
     if show_colormap:
         colormap_options = [
             "tab10", "tab20", "colorblind", "Set1", "Set2", "Set3", "Pastel1", "Pastel2",
@@ -769,7 +760,6 @@ def reorder_x_axis_widget(filtered_df, selected_var, color_by, separate_by):
             stored = st.session_state[session_key_cmp]
             cmp_groups = [g for g in stored if g in cmp_groups] + [g for g in cmp_groups if g not in stored]
 
-        # Initialize version in session state if not present
         version_key = f"sort_version_{'_'.join(color_by)}"
         if version_key not in st.session_state:
             st.session_state[version_key] = 0

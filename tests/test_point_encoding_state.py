@@ -14,7 +14,7 @@ from src.widgets import visualization_widgets as vw
         (None, "dish", ("opacity", "dish")),
     ],
 )
-def test_initial_mode_preserves_legacy_picker_intent(picker, opacity, expected):
+def test_initial_mode_preserves_picker_intent(picker, opacity, expected):
     assert encoding_state.initial_point_encoding(picker, opacity) == expected
 
 
@@ -141,7 +141,7 @@ def test_subcolor_without_groups_keeps_the_field_but_disables_its_mapping():
     assert at.session_state["test_result"] == (["group"], None, None, None, "patient", None)
 
 
-def test_legacy_opacity_is_migrated_once_and_preserved_for_other_methods():
+def test_standalone_opacity_seeds_once_and_is_preserved_for_other_methods():
     at = _new_widget({vw.OPACITY_BY_KEY: "dish"})
     assert len(at.get("button_group")) == 1
     assert at.session_state["test_result"] == (["group"], "dish", None, None, None, None)

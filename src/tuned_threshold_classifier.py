@@ -10,30 +10,19 @@ from copy import deepcopy
 
 
 class TunedThresholdClassifierCV:
-    """
-    Tune binary or multi-class probability thresholds using cached CV predictions.
-    Multi-class thresholds are optimized together.
-    
-    Parameters
-    ----------
-    estimator : object
-        A scikit-learn compatible classifier that implements predict_proba.
-    scoring : str or callable, default='balanced_accuracy'
-        'balanced_accuracy' and 'f1_macro' select those metrics; other accepted
-        sklearn scorers use accuracy for threshold optimization.
-    cv : int or cross-validation splitter, default=5
-        Number of stratified folds, or an object implementing split(X, y).
-    n_jobs : int, default=None
-        Stored for API compatibility; CV folds are fitted sequentially.
-    random_state : int, default=None
-        Random state for reproducibility.
+    """Tune binary or multi-class probability thresholds using cached CV predictions.
+
+    Multi-class thresholds are optimized together. ``estimator`` must implement
+    predict_proba. ``scoring`` 'balanced_accuracy' and 'f1_macro' select those metrics;
+    other accepted sklearn scorers use accuracy for threshold optimization. ``cv`` is a
+    number of stratified folds or an object implementing split(X, y). CV folds are fitted
+    sequentially.
     """
 
-    def __init__(self, estimator, scoring='balanced_accuracy', cv=5, n_jobs=None, random_state=None):
+    def __init__(self, estimator, scoring='balanced_accuracy', cv=5, random_state=None):
         self.estimator = estimator
         self.scoring = scoring
         self.cv = cv
-        self.n_jobs = n_jobs
         self.random_state = random_state
         self.best_threshold_ = None
         self.best_thresholds_ = None  # For multi-class
@@ -44,29 +33,15 @@ class TunedThresholdClassifierCV:
         self._original_estimator = None  # Store original unfitted estimator
 
     def _predict_with_thresholds(self, y_proba, thresholds):
-        """
-        Predict classes using probability thresholds.
-        
-        Parameters
-        ----------
-        y_proba : array-like of shape (n_samples, n_classes)
-            Predicted probabilities for each class.
-        thresholds : array-like
-            Thresholds for each class. For binary, single threshold.
-            For multi-class, array of thresholds.
-            
-        Returns
-        -------
-        y_pred : array-like of shape (n_samples,)
-            Predicted class labels.
+        """Class labels from ``y_proba`` (n_samples, n_classes).
+
+        ``thresholds`` holds one value for binary problems and one per class otherwise.
         """
         y_proba = np.asarray(y_proba)
         thresholds = np.asarray(thresholds)
 
         if self.n_classes_ == 2:
-            # Binary classification: predict class 1 if prob >= threshold, else class 0
             y_pred = (y_proba[:, 1] >= thresholds[0]).astype(int)
-            # Map to actual class labels
             y_pred = self.classes_[y_pred]
         else:
             # Multi-class: divide each class probability by its threshold and take the
@@ -74,36 +49,17 @@ class TunedThresholdClassifierCV:
             # guards against a zero threshold.
             epsilon = 1e-10
             normalized_proba = y_proba / (thresholds + epsilon)
-            # Predict the class with highest normalized probability
             y_pred = np.argmax(normalized_proba, axis=1)
-            # Map to actual class labels
             y_pred = self.classes_[y_pred]
 
         return y_pred
 
     def _objective_function(self, thresholds, X, y, cv_splits, cached_probas):
+        """Return the negative mean validation score using cached fold probabilities.
+
+        ``cached_probas`` holds one probability array per (train_idx, test_idx) pair of
+        ``cv_splits``. ``X`` is unused; it stays in the optimizer's call signature.
         """
-        Return the negative mean validation score using cached fold probabilities.
-        
-        Parameters
-        ----------
-        thresholds : array-like
-            Threshold values to evaluate.
-        X : array-like
-            Unused; retained in the optimizer call signature.
-        y : array-like
-            True labels.
-        cv_splits : list
-            List of (train_idx, test_idx) tuples for cross-validation.
-        cached_probas : list
-            Pre-computed probabilities for each CV fold.
-            
-        Returns
-        -------
-        score : float
-            Negative of the cross-validated score (for minimization).
-        """
-        # Ensure thresholds are in valid range [0, 1]
         thresholds = np.clip(thresholds, 0.0, 1.0)
 
         scores = []
@@ -112,39 +68,23 @@ class TunedThresholdClassifierCV:
         # thresholds to the cached per-fold probabilities; no model is refitted.
         for i, (train_idx, val_idx) in enumerate(cv_splits):
             y_val_cv = y[val_idx]
-            y_proba_val = cached_probas[i]  # Use cached probabilities
+            y_proba_val = cached_probas[i]
 
-            # Predict using thresholds (only thresholds change, not probabilities)
             y_pred_val = self._predict_with_thresholds(y_proba_val, thresholds)
 
-            # Calculate score
             if self._score_func is not None:
                 score = self._score_func(y_val_cv, y_pred_val)
             else:
-                score = accuracy_score(y_val_cv, y_pred_val)  # Fallback
+                score = accuracy_score(y_val_cv, y_pred_val)
             scores.append(score)
 
-        # Return negative score for minimization
         return -np.mean(scores)
 
     def fit(self, X, y, groups=None):
-        """
-        Fit the classifier and tune thresholds using cross-validation.
+        """Fit the classifier and tune thresholds using cross-validation; return self.
 
-        Parameters
-        ----------
-        X : array-like of shape (n_samples, n_features)
-            Training features.
-        y : array-like of shape (n_samples,)
-            Training labels.
-        groups : array-like of shape (n_samples,), default=None
-            Group of each row (e.g. patient). When given, each fold holds out
-            whole groups, so tuning never scores a group the fold model saw.
-
-        Returns
-        -------
-        self : object
-            Returns self.
+        ``groups`` gives each row's group (e.g. patient). When given, each fold holds out
+        whole groups, so tuning never scores a group the fold model saw.
         """
         X = np.asarray(X)
         y = np.asarray(y)
@@ -155,11 +95,9 @@ class TunedThresholdClassifierCV:
         # Fit the base classifier on all data (for final predictions)
         self.estimator.fit(X, y)
 
-        # Get classes and number of classes
         self.classes_ = np.unique(y)
         self.n_classes_ = len(self.classes_)
 
-        # Get scorer and create a mapping for direct metric calls
         self.scorer_ = get_scorer(self.scoring)
         # Map common scoring strings to metric functions for direct calls
         scoring_to_func = {
@@ -169,7 +107,6 @@ class TunedThresholdClassifierCV:
         scoring_str = self.scoring if isinstance(self.scoring, str) else str(self.scoring)
         self._score_func = scoring_to_func.get(scoring_str, None)
 
-        # Prepare cross-validation splits
         if groups is not None:
             cv = StratifiedGroupKFold(n_splits=min(self.cv, len(np.unique(groups))),
                                       shuffle=True, random_state=self.random_state)
@@ -187,7 +124,6 @@ class TunedThresholdClassifierCV:
             X_train_cv, X_val_cv = X[train_idx], X[val_idx]
             y_train_cv = y[train_idx]
 
-            # Fit classifier on training fold (done once per fold)
             try:
                 estimator_copy = clone(self._original_estimator)
             except Exception:
@@ -197,24 +133,18 @@ class TunedThresholdClassifierCV:
                     estimator_copy = deepcopy(self._original_estimator if self._original_estimator is not None else self.estimator)
             estimator_copy.fit(X_train_cv, y_train_cv)
 
-            # Cache probabilities for validation fold (these stay fixed during optimization)
             y_proba_val = estimator_copy.predict_proba(X_val_cv)
             cached_probas.append(y_proba_val)
 
-        # Initialize thresholds
         if self.n_classes_ == 2:
-            # Binary: optimize single threshold
             initial_threshold = np.array([0.5])
         else:
-            # Multi-class: optimize thresholds for all classes simultaneously
             initial_threshold = np.full(self.n_classes_, 1.0 / self.n_classes_)
 
-        # Optimize thresholds using scipy.optimize
         # First evaluate the initial threshold to ensure the objective function works
         try:
             initial_score = -self._objective_function(initial_threshold, X, y, cv_splits, cached_probas=cached_probas)
         except Exception:
-            # If objective function fails, use default thresholds
             if self.n_classes_ == 2:
                 self.best_threshold_ = 0.5
             else:
@@ -229,7 +159,7 @@ class TunedThresholdClassifierCV:
             result = minimize(
                 self._objective_function,
                 initial_threshold,
-                args=(X, y, cv_splits, cached_probas),  # Pass cached probabilities
+                args=(X, y, cv_splits, cached_probas),
                 method='Nelder-Mead',
                 options={'maxiter': 50, 'xatol': 1e-3, 'fatol': 1e-3} 
             )
@@ -241,10 +171,8 @@ class TunedThresholdClassifierCV:
         except Exception:
             pass
 
-        # Ensure thresholds are in valid range
         best_thresholds = np.clip(best_thresholds, 0.0, 1.0)
 
-        # Store best thresholds
         if self.n_classes_ == 2:
             self.best_threshold_ = float(best_thresholds[0])
         else:
@@ -253,19 +181,7 @@ class TunedThresholdClassifierCV:
         return self
 
     def predict(self, X):
-        """
-        Predict class labels using tuned thresholds.
-        
-        Parameters
-        ----------
-        X : array-like of shape (n_samples, n_features)
-            Test features.
-            
-        Returns
-        -------
-        y_pred : array-like of shape (n_samples,)
-            Predicted class labels.
-        """
+        """Predict class labels using tuned thresholds."""
         if self.best_threshold_ is None and self.best_thresholds_ is None:
             raise ValueError("Classifier has not been fitted yet. Call fit() first.")
 
@@ -281,19 +197,7 @@ class TunedThresholdClassifierCV:
         return self._predict_with_thresholds(y_proba, thresholds)
 
     def predict_proba(self, X):
-        """
-        Predict class probabilities.
-        
-        Parameters
-        ----------
-        X : array-like of shape (n_samples, n_features)
-            Test features.
-            
-        Returns
-        -------
-        y_proba : array-like of shape (n_samples, n_classes)
-            Predicted class probabilities.
-        """
+        """Predict class probabilities, shape (n_samples, n_classes)."""
         # Convert to numpy array to avoid feature name warnings (consistent with fit)
         X = np.asarray(X)
         return self.estimator.predict_proba(X)

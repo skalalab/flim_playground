@@ -14,6 +14,6 @@ feature_groups_dict = {
 }
 
 selected_x, selected_y = twod_single_feature_select_widget(
-    feature_groups_dict, data_extraction=True, n_per_row=2
+    feature_groups_dict, n_per_row=2
 )
 st.text(f"x={selected_x}|y={selected_y}")

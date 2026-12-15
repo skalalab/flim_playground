@@ -41,7 +41,6 @@ def irf_shift(irf, shift, irf_upsampled=None):
     shift = coerce_finite_shift(shift)
     if irf_upsampled is None:
         irf_upsampled = upsample_irf(irf, scale)
-    # shift the irf curve
     irf_shifted = np.roll(irf_upsampled, int(shift * scale))
     # downsample the irf curve back to original size
     irf_shifted_downsampled = irf_shifted[::scale]

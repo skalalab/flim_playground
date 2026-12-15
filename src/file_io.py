@@ -13,23 +13,10 @@ from src.decay_io import read_decay, read_ptu_reference, read_ptu_reference_timi
 
 
 def load_image(path: str | pathlib.PurePath, channel: int = -1) -> np.ndarray:
-    """
-    Detects the extension and loads image into a numpy array 
-    if it's a tif/tiff or an asc file.
+    """Load a .tif/.tiff or .asc image into a numpy array, chosen by extension.
 
-    Parameters
-    ----------
-    path : pathlib path or str
-        path to the image.
-    channel : int
-        -1 returns the whole image; otherwise that plane of a stack whose one axis
-        besides Y and X holds the planes (see ``read_image_axes``).
-
-    Returns
-    -------
-    np.ndarray
-        ndarray with the image data.
-
+    ``channel`` -1 returns the whole image; otherwise that plane of a stack whose one axis
+    besides Y and X holds the planes (see ``read_image_axes``).
     """
     if not isinstance(path, pathlib.PurePath):
         path = Path(path)
@@ -145,22 +132,8 @@ def read_image_axes(path):
     return load_image(path), "YX"
 
 def read_asc(path):
-    """
-    Reads in an asc file into a numpy ndarray
-
-    Parameters
-    ----------
-    path : pathlib.Path
-        path to the file.
-
-    Returns
-    -------
-    array : np.ndarray
-        Numpy array holding the image data.
-
-    """
+    """Read an asc file into a numpy array of floats."""
     with codecs.open(path, encoding="utf-8-sig") as file:
-        # for each line for each value, convert to float
         array = np.array([[float(x) for x in line.split()] for line in file])
 
     return array
@@ -198,11 +171,9 @@ def get_decay_curves(metadata_df, input_type, channel_name, time_bins, shift=Tru
     
     # Handle iteration for both DataFrame and Series cases
     if isinstance(metadata_df, pd.Series):
-        # Process single row (Series)
         rows_to_process = [(0, metadata_df)]
         num_fovs = 1
     else:
-        # Process DataFrame rows
         rows_to_process = list(metadata_df.iterrows())
         num_fovs = len(metadata_df)
     
@@ -234,15 +205,12 @@ def get_decay_curves(metadata_df, input_type, channel_name, time_bins, shift=Tru
                 return f"Dimension mismatch: Decay data {decay.shape[:2]} vs mask {mask.shape}", None
             
             if shift:
-                # binarize the mask
                 binary_mask = np.where(mask > 0, 1, 0)
                 # Sum masked pixels into one decay curve per FOV, retaining time bins.
                 summed_decay_curve = np.sum(decay * binary_mask[:, :, np.newaxis], axis=(0, 1))
                 decay_curves[fov_name] = summed_decay_curve
             else:
-                # get all the decay curves for each cell
                 unique_cells = np.sort(np.unique(mask))
-                # Remove background (0)
                 unique_cells = unique_cells[unique_cells != 0]
                 for cell in unique_cells:
                     cell_mask = mask == cell
@@ -273,7 +241,6 @@ def get_decay_curves(metadata_df, input_type, channel_name, time_bins, shift=Tru
                     decay_curves[f"{fov_name}_{index}"] = sample_decays[i]
 
             else:
-                # get all the decay curves for each cell
                 # each cell is a row in the decays dataframe
                 for index, row in decays.iterrows():
                     decay_curves[f"{fov_name}_{index}"] = row.values
@@ -368,10 +335,8 @@ def get_lifetime_standard(metadata_df, channel_name, time_bins):
 def get_irf(metadata_df, channel_name, time_bins):
     # Handle both DataFrame and Series cases
     if isinstance(metadata_df, pd.Series):
-        # metadata_df is already a single row (Series)
         first_row = metadata_df
     else:
-        # metadata_df is a DataFrame, get the first row
         first_row = metadata_df.iloc[0]
       
     irf_path = first_row.get(f'{channel_name}_IRF', None)

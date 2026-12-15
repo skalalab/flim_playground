@@ -15,7 +15,7 @@ from src.widgets.multiselect_modes import ALL_LABEL, EXCEPT_LABEL
 
 def test_normal_group_strips_prefix_and_maps_back_to_full_column():
     cols = ["Lifetime fit_nadh: t1", "Lifetime fit_nadh: a1"]
-    mapping = feature_display_to_column(cols, "Lifetime fit_nadh", data_extraction=True)
+    mapping = feature_display_to_column(cols, "Lifetime fit_nadh")
     # Picker shows the short names...
     assert list(mapping.keys()) == ["nadh: t1", "nadh: a1"]
     # ...but each resolves back to the real column.
@@ -24,10 +24,9 @@ def test_normal_group_strips_prefix_and_maps_back_to_full_column():
 
 
 @pytest.mark.parametrize("separator", ["_", ".", ":", ": "])
-@pytest.mark.parametrize("flag", [False, True])
-def test_first_separator_shortens_generic_group_and_maps_back(separator, flag):
+def test_first_separator_shortens_generic_group_and_maps_back(separator):
     columns = [f"sepal{separator}length", f"sepal{separator}width"]
-    assert feature_display_to_column(columns, "sepal", flag) == {
+    assert feature_display_to_column(columns, "sepal") == {
         "length": columns[0], "width": columns[1]}
 
 
@@ -72,7 +71,7 @@ def test_new_separators_do_not_shorten_into_picker_controls(separator, suffix):
 def test_derived_features_group_round_trips_to_real_derived_column():
     """The Derived Features group resolves columns with the Derived: prefix."""
     cols = ["Derived: redox_ratio", "Derived: C"]
-    mapping = feature_display_to_column(cols, "Derived Features", data_extraction=True)
+    mapping = feature_display_to_column(cols, "Derived Features")
     assert list(mapping.keys()) == ["redox_ratio", "C"]
     # Resolve the actual column: Derived: C.
     assert mapping["C"] == "Derived: C"
@@ -81,15 +80,15 @@ def test_derived_features_group_round_trips_to_real_derived_column():
 
 def test_uncategorized_group_is_identity():
     cols = ["nadh_offset", "nadh_reduced_chi_square"]
-    mapping = feature_display_to_column(cols, "Uncategorized Features", data_extraction=True)
+    mapping = feature_display_to_column(cols, "Uncategorized Features")
     assert mapping == {"nadh_offset": "nadh_offset",
                        "nadh_reduced_chi_square": "nadh_reduced_chi_square"}
 
 
-def test_mixed_names_keep_full_labels_even_with_legacy_false_flag():
+def test_mixed_names_keep_full_labels():
     # Mixed prefixed and ordinary columns keep their full names.
     cols = ["my col: raw", "another"]
-    mapping = feature_display_to_column(cols, "Some Group", data_extraction=False)
+    mapping = feature_display_to_column(cols, "Some Group")
     assert mapping == {"my col: raw": "my col: raw", "another": "another"}
 
 
@@ -97,12 +96,6 @@ def test_derived_name_with_only_one_colon_split():
     # Split only at the first separator to preserve the rest of an uploaded name.
     mapping = feature_display_to_column(["Derived: a_b_c"], "Derived Features")
     assert mapping == {"a_b_c": "Derived: a_b_c"}
-
-
-def test_common_prefix_shortens_independent_of_legacy_source_flag():
-    cols = ["Derived: ratio", "Derived: sum"]
-    assert feature_display_to_column(cols, "Derived Features", False) == {
-        "ratio": cols[0], "sum": cols[1]}
 
 
 def test_ordinary_and_mixed_names_keep_all_columns_without_collisions():
@@ -114,15 +107,13 @@ def test_ordinary_and_mixed_names_keep_all_columns_without_collisions():
         assert feature_display_to_column(cols, group) == {c: c for c in cols}
 
 
-def test_short_pending_axis_resolves_to_the_full_column_for_both_flags():
+def test_short_pending_axis_resolves_to_the_full_column():
     from src.widgets.selection_widgets import resolve_pending_selection
-    for flag in (True, False):
-        assert resolve_pending_selection({"Derived Features": ["Derived: ratio"]},
-                                         "2d_x", flag,
-                                         {"2d_x_menu_Derived Features": "ratio"}) == "Derived: ratio"
+    assert resolve_pending_selection({"Derived Features": ["Derived: ratio"]}, "2d_x",
+                                     {"2d_x_menu_Derived Features": "ratio"}) == "Derived: ratio"
 
 
-def _picker_app(mode, flag, suffix=None, separator=": "):
+def _picker_app(mode, suffix=None, separator=": "):
     import streamlit as st
     from src.widgets.selection_widgets import (
         single_feature_select_widget, multi_feature_select_widget,
@@ -131,54 +122,51 @@ def _picker_app(mode, flag, suffix=None, separator=": "):
     groups = {"Derived Features": [f"Derived{separator}A" if suffix is None else f"Derived{separator}{suffix}",
                                   f"Derived{separator}B"]}
     if mode == "single":
-        chosen = single_feature_select_widget(groups, data_extraction=flag)
+        chosen = single_feature_select_widget(groups)
     elif mode == "multiple":
-        chosen = multi_feature_select_widget(groups, data_extraction=flag)
+        chosen = multi_feature_select_widget(groups)
     else:
-        chosen = twod_single_feature_select_widget(groups, data_extraction=flag)
+        chosen = twod_single_feature_select_widget(groups)
     st.text(repr(chosen))
 
 
 @pytest.mark.parametrize("separator", ["_", ".", ":", ": "])
-def test_all_picker_modes_resolve_short_labels_for_both_legacy_flags(separator):
+def test_all_picker_modes_resolve_short_labels(separator):
     from streamlit.testing.v1 import AppTest
-    for flag in (False, True):
-        for mode in ("single", "multiple", "2d"):
-            at = AppTest.from_function(_picker_app, args=(mode, flag, None, separator)).run()
-            assert not at.exception
-            if mode == "multiple":
-                at.multiselect[0].set_value(["B"]).run()
-                expected = repr([f"Derived{separator}B"])
-            elif mode == "single":
-                at.selectbox[0].select("A").run()
-                expected = repr(f"Derived{separator}A")
-            else:
-                next(w for w in at.selectbox if w.key == "2d_x_menu_Derived Features").select("A").run()
-                next(w for w in at.selectbox if w.key == "2d_y_menu_Derived Features").select("B").run()
-                expected = repr((f"Derived{separator}A", f"Derived{separator}B"))
-            assert not at.exception, [e.value for e in at.exception]
-            assert at.text[0].value == expected
+    for mode in ("single", "multiple", "2d"):
+        at = AppTest.from_function(_picker_app, args=(mode, None, separator)).run()
+        assert not at.exception
+        if mode == "multiple":
+            at.multiselect[0].set_value(["B"]).run()
+            expected = repr([f"Derived{separator}B"])
+        elif mode == "single":
+            at.selectbox[0].select("A").run()
+            expected = repr(f"Derived{separator}A")
+        else:
+            next(w for w in at.selectbox if w.key == "2d_x_menu_Derived Features").select("A").run()
+            next(w for w in at.selectbox if w.key == "2d_y_menu_Derived Features").select("B").run()
+            expected = repr((f"Derived{separator}A", f"Derived{separator}B"))
+        assert not at.exception, [e.value for e in at.exception]
+        assert at.text[0].value == expected
 
 
 
-@pytest.mark.parametrize("flag", [False, True])
 @pytest.mark.parametrize("suffix", ["Select", ALL_LABEL, EXCEPT_LABEL])
-def test_control_suffix_keeps_every_group_label_full_and_pending_resolves(suffix, flag):
+def test_control_suffix_keeps_every_group_label_full_and_pending_resolves(suffix):
     from src.widgets.selection_widgets import resolve_pending_selection
     columns = [f"Derived: {suffix}", "Derived: B"]
-    assert feature_display_to_column(columns, "Derived Features", flag) == {c: c for c in columns}
-    assert resolve_pending_selection({"Derived Features": columns}, "2d_x", flag,
+    assert feature_display_to_column(columns, "Derived Features") == {c: c for c in columns}
+    assert resolve_pending_selection({"Derived Features": columns}, "2d_x",
                                      {"2d_x_menu_Derived Features": columns[0]}) == columns[0]
 
 
-@pytest.mark.parametrize("flag", [False, True])
 @pytest.mark.parametrize("suffix", ["Select", ALL_LABEL, EXCEPT_LABEL])
 @pytest.mark.parametrize("mode", ["single", "2d", "multiple"])
-def test_control_named_feature_remains_selectable_in_every_picker(mode, suffix, flag):
+def test_control_named_feature_remains_selectable_in_every_picker(mode, suffix):
     """Full labels separate real columns from picker placeholder/mode controls."""
     from streamlit.testing.v1 import AppTest
     column = f"Derived: {suffix}"
-    at = AppTest.from_function(_picker_app, args=(mode, flag, suffix)).run()
+    at = AppTest.from_function(_picker_app, args=(mode, suffix)).run()
     assert not at.exception, [e.value for e in at.exception]
     if mode == "multiple":
         assert column in at.multiselect[0].options

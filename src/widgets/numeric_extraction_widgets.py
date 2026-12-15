@@ -11,10 +11,8 @@ def check_fov_features(single_fov_cell_features):
     Give warnings for cells that have NaN values.
     """
     total_cells = len(single_fov_cell_features)
-    # Create boolean masks for nan cells
     nan_mask = single_fov_cell_features.isna().any(axis=1)
     
-    # Count nan cells
     nan_cells = nan_mask.sum()
     
     if nan_cells > 0:

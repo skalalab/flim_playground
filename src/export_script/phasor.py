@@ -81,7 +81,6 @@ def _build_phasor_plot(state: dict) -> str:
     from src.export_labels import available_label_column
     from src.vis.dimension_facets import category_panel_rows
     from src.vis.phasor import (
-        _phasor_panel_rows,
         phasor_columns,
         phasor_reference_geometry,
         resolve_phasor_category,
@@ -102,7 +101,7 @@ if df.empty:
     raise ValueError("No complete G/S observations remain for Phasor Plot.")
 PHASOR_GROUP_COLUMN = available_label_column(df.columns, "_color_group")
 """)
-    helper_src = "\n# Shared Phasor panel helpers\n" + _extract_source(category_panel_rows, _phasor_panel_rows)
+    helper_src = "\n# Shared Phasor panel helpers\n" + _extract_source(category_panel_rows)
     collapse = bool(state.get("method_params", {}).get("collapse_by"))
     if collapse:
         helper_src += ("\n# Replicate means (extracted from FLIM Playground source)\n"
@@ -113,7 +112,7 @@ PHASOR_GROUP_COLUMN = available_label_column(df.columns, "_color_group")
 # Phasor Plot
 # ============================================================
 # SEPARATE_BY names a column: one category is drawn in full and the rest as grey context.
-phasor_panels = _phasor_panel_rows(df, SEPARATE_BY, COLOR_BY) if SEPARATE_BY is not None else []
+phasor_panels = category_panel_rows(df, SEPARATE_BY, COLOR_BY) if SEPARATE_BY is not None else []
 panel_levels = [level for level, _positions in phasor_panels]
 phasor_category = resolve_phasor_category(panel_levels, PHASOR_CATEGORY)
 active_panel_index = (
