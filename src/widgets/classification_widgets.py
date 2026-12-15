@@ -256,7 +256,7 @@ def classifier_options_widget(df, categorical_cols, fov_name_col, selected_featu
                     f"another column {sad_emoji}."), None, None, None, None, None, None, None
 
     df = df.copy()
-    df['classes'] = df[classify_by_options].agg('_'.join, axis=1)
+    df['classes'] = df[classify_by_options].agg('::'.join, axis=1)
     classes = df['classes'].unique()
     if len(classes) <= 1:
         return f"No more than one class available for classification {sad_emoji}.", None, None, None, None, None, None, None

@@ -61,7 +61,7 @@ def _build_classification(state: dict) -> str:
 
 # --- Prepare data ---
 feature_cols = SELECTED_FEATURES
-df["classes"] = df[CLASSIFY_BY].astype(str).agg("_".join, axis=1)
+df["classes"] = df[CLASSIFY_BY].astype(str).agg("::".join, axis=1)
 
 if CLASSIFY_CLASSES:
     if "the rest" in CLASSIFY_CLASSES:
