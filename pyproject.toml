@@ -27,8 +27,6 @@ keywords = [
 
 requires-python = ">=3.11,<3.14"
 dependencies = [
-    "blinker==1.9.0",
-    "cachetools==5.5.2",
     "certifi==2026.10.19",
     "charset-normalizer==3.4.1",
     "click==8.1.8",
@@ -52,12 +50,13 @@ dependencies = [
     "psutil>=7.0.0",
     # PTU reference decoding uses read_records(cache=...), removed in 2025.11.8.
     "ptufile==2025.9.9",
-    "pyinstaller>=6.13.0",
     "pynndescent==0.5.13",
     "pyparsing==3.2.3",
     "python-calamine>=0.8.2",
     "python-dateutil==2.9.0.post0",
     "pytz==2025.2",
+    # The in-app updater imports it; Streamlit only happens to need it too.
+    "requests>=2.27",
     "scikit-image>=0.25.2",
     "scikit-learn==1.8.0",
     "scipy==1.16.3",
@@ -69,7 +68,6 @@ dependencies = [
     "threadpoolctl==3.6.0",
     "tifffile>=2025.3.30",
     "toml==0.10.2",
-    "tornado==6.6.1",
     "typing-extensions==4.13.2",
     "tzdata==2025.2",
     "umap-learn>=0.5.8",
@@ -88,6 +86,8 @@ DOI = "https://doi.org/10.5281/zenodo.19744706"
 
 [dependency-groups]
 dev = [
+    # Builds the desktop app; build.yml's `uv sync --locked` installs this group.
+    "pyinstaller>=6.13.0",
     "odfpy>=1.4.1",
     "openpyxl>=3.1.5",
     "pytest>=9.0.3",
