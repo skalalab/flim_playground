@@ -175,7 +175,7 @@ Requirements: Python 3.11, 3.12, or 3.13 (3.14 is not yet supported) and [uv](ht
 git clone https://github.com/skalalab/flim_playground.git
 cd flim_playground
 uv sync
-uv run streamlit run main.py
+uv run streamlit run main.py --server.address localhost
 ```
 
 To build the desktop bundle:
@@ -212,7 +212,7 @@ If FLIM Playground contributed to your research, cite both the software version 
 
 ```bash
 uv run pytest
-uv run streamlit run main.py
+uv run streamlit run main.py --server.address localhost
 ```
 
 ## License
