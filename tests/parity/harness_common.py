@@ -41,7 +41,7 @@ def load_app_df(csv_path, categorical_cols, unique_row_id_col, fov_name_col):
     from src.dataset_io import (
         check_and_fix_df,
         coerce_majority_numeric_cols,
-        get_feature_groups_data_extraction,
+        get_feature_groups_user_defined,
         resolve_row_id_col,
     )
 
@@ -53,7 +53,7 @@ def load_app_df(csv_path, categorical_cols, unique_row_id_col, fov_name_col):
     skip = set([unique_row_id_col] + list(categorical_cols))
     df, _ = coerce_majority_numeric_cols(df, skip)
     numeric_cols = [c for c in df.columns if pd.api.types.is_numeric_dtype(df[c])]
-    groups = get_feature_groups_data_extraction(numeric_cols)
+    groups = get_feature_groups_user_defined(numeric_cols, {})
     all_num = [c for g in groups.values() for c in g]
     avail_cat = [c for c in categorical_cols if c in df.columns]
     return df[[unique_row_id_col] + avail_cat + all_num], groups

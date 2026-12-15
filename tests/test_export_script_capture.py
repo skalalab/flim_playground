@@ -947,7 +947,7 @@ def test_exported_frame_keeps_the_same_columns_the_app_does(tmp_path, monkeypatc
 
     df = _column_universe_df()
     categorical_cols = ["treatment"]
-    app_df, _, _, error_msg = get_features(df.copy(), categorical_cols, use_data_extraction=True)
+    app_df, _, _, error_msg = get_features(df.copy(), categorical_cols, "cell_id")
     assert error_msg == ""
     assert "dish" in df.columns and "dish" not in app_df.columns, "app should drop `dish`"
 
@@ -971,7 +971,7 @@ def test_derived_csv_excludes_columns_the_app_pruned(tmp_path, monkeypatch):
         np.random.default_rng(4).normal(1.0, 0.05, 6),
         np.random.default_rng(5).normal(3.0, 0.05, 6),
     ]
-    app_df, _, _, _ = get_features(df.copy(), ["treatment"], use_data_extraction=True)
+    app_df, _, _, _ = get_features(df.copy(), ["treatment"], "cell_id")
 
     state = _base_state(
         "Feature Histogram",

@@ -24,7 +24,7 @@ def _frame():
 def test_a_numeric_column_can_be_ignored():
     """Numerical columns marked Ignore are excluded from features and the analysis frame."""
     out, groups, _w, error = dataset_io.get_features(
-        _frame(), [], use_data_extraction=False, unique_row_id_col="row",
+        _frame(), [], unique_row_id_col="row",
         ignored_cols=["plate_number"])
 
     assert error == ""
@@ -35,14 +35,14 @@ def test_a_numeric_column_can_be_ignored():
 
 def test_a_text_column_is_still_dropped_when_ignored():
     out, _groups, _w, _error = dataset_io.get_features(
-        _frame(), [], use_data_extraction=False, unique_row_id_col="row",
+        _frame(), [], unique_row_id_col="row",
         ignored_cols=["notes"])
     assert "notes" not in out.columns
 
 
 def test_ignoring_every_measurement_is_an_error_not_an_empty_plot():
     _out, _groups, _w, error = dataset_io.get_features(
-        _frame(), [], use_data_extraction=False, unique_row_id_col="row",
+        _frame(), [], unique_row_id_col="row",
         ignored_cols=["feat", "plate_number"])
     assert "No feature found" in error
 
@@ -50,7 +50,7 @@ def test_ignoring_every_measurement_is_an_error_not_an_empty_plot():
 def test_a_deliberately_ignored_column_is_not_reported_as_a_surprise():
     """Intentionally ignored columns produce no pruning warning."""
     _out, _groups, warning, _error = dataset_io.get_features(
-        _frame(), [], use_data_extraction=False, unique_row_id_col="row",
+        _frame(), [], unique_row_id_col="row",
         ignored_cols=["notes", "plate_number"])
 
     assert "not analysed" not in warning
@@ -59,7 +59,7 @@ def test_a_deliberately_ignored_column_is_not_reported_as_a_surprise():
 def test_an_unexpected_column_is_still_reported():
     """Pruning warnings still name unconfigured columns that were not marked Ignore."""
     _out, _groups, warning, _error = dataset_io.get_features(
-        _frame(), [], use_data_extraction=False, unique_row_id_col="row")
+        _frame(), [], unique_row_id_col="row")
 
     assert "notes" in warning
     assert "not analysed" in warning
@@ -68,9 +68,9 @@ def test_an_unexpected_column_is_still_reported():
 def test_no_ignored_columns_behaves_exactly_as_before():
     """The parameter defaults to empty, so every existing caller is unaffected."""
     without = dataset_io.get_features(
-        _frame(), [], use_data_extraction=False, unique_row_id_col="row")
+        _frame(), [], unique_row_id_col="row")
     empty = dataset_io.get_features(
-        _frame(), [], use_data_extraction=False, unique_row_id_col="row",
+        _frame(), [], unique_row_id_col="row",
         ignored_cols=[])
 
     assert list(without[0].columns) == list(empty[0].columns)
@@ -90,7 +90,7 @@ def test_an_ignored_column_is_not_coerced_to_numeric():
                        "code": vals})
 
     out, groups, warning, _error = dataset_io.get_features(
-        df, [], use_data_extraction=False, unique_row_id_col="row",
+        df, [], unique_row_id_col="row",
         ignored_cols=["code"])
 
     assert "code" not in _features(groups)

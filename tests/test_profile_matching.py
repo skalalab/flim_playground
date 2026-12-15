@@ -1,6 +1,5 @@
 """Only a unique nonempty exact column match auto-applies a profile.
-Other profiles sharing columns are ranked for the chooser by shared count, missing
-count, and name; Auto-detect comes last.
+Other profiles are ranked by shared count, missing count, and name.
 """
 import sys
 from pathlib import Path
@@ -8,8 +7,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.profile_matching import (
-    chooser_is_needed,
-    chooser_options,
     compare_columns,
     exact_match,
     rank_profiles,
@@ -75,7 +72,7 @@ def test_no_saved_profiles_does_not_auto_apply():
     assert exact_match({"a", "b"}, {}) is None
 
 
-# --------------------------------------------------------------- the chooser
+# --------------------------------------------------------------- ranking
 
 def test_more_shared_columns_ranks_higher():
     profiles = {"few": {"cell_id"}, "many": {"cell_id", "treatment", "Area"}}
@@ -94,7 +91,7 @@ def test_fewer_missing_breaks_a_tie_on_shared():
 
 
 def test_a_profile_sharing_nothing_is_still_offered():
-    """`rank_profiles` orders; it never filters. The one cutoff is in `chooser_options`."""
+    """`rank_profiles` orders; it never filters."""
     profiles = {"pdl1": PDL1, "iris": {"species", "sepal_length"}}
     names = [fit.name for fit in rank_profiles(PDL1, profiles)]
     assert names == ["pdl1", "iris"]
@@ -125,50 +122,3 @@ def test_an_empty_profile_is_not_a_fit_for_an_empty_file():
     assert not compare_columns("unsaved", set(), set()).is_exact
     assert exact_match(set(), {"unsaved": set()}) is None
 
-
-# --------------------------------------------------- what the chooser is handed
-
-def test_the_make_a_new_one_option_comes_last():
-    """The chooser lists ranked candidates first and Auto-detect last."""
-    profiles = {"partial": {"treatment", "species"}, "pdl1": PDL1}
-    assert chooser_options(PDL1, profiles, "NEW") == ["pdl1", "partial", "NEW"]
-
-
-def test_a_profile_sharing_no_column_is_left_out_of_the_chooser():
-    """Profiles with no shared columns are excluded from the chooser."""
-    profiles = {"iris": {"species", "sepal_length"}, "pdl1": PDL1}
-    assert chooser_options(PDL1, profiles, "NEW") == ["pdl1", "NEW"]
-
-
-def test_a_profile_that_knows_no_columns_is_left_out_of_the_chooser():
-    """An empty profile shares nothing with any file, so the same test drops it."""
-    assert chooser_options(PDL1, {"unsaved": set()}, "NEW") == ["NEW"]
-
-
-def test_a_single_shared_column_is_enough_to_be_listed():
-    """The cutoff is zero shared, not a proportion -- there is no tuning knob here."""
-    assert chooser_options(PDL1, {"thin": {"notes", "a", "b", "c"}}, "NEW") == ["thin", "NEW"]
-
-
-def test_with_no_profiles_the_chooser_offers_only_the_new_one():
-    assert chooser_options(PDL1, {}, "NEW") == ["NEW"]
-
-
-# ------------------------------------------------- whether to ask the question
-
-def test_no_chooser_once_the_applied_profile_describes_the_file_exactly():
-    """Reopening an exact match suppresses the chooser."""
-    assert not chooser_is_needed("pdl1", PDL1, {"pdl1": PDL1, "iris": {"species"}})
-
-
-def test_the_chooser_is_needed_while_nothing_is_applied():
-    assert chooser_is_needed(None, PDL1, {"pdl1": PDL1})
-
-
-def test_the_chooser_stays_while_the_applied_profile_only_partly_fits():
-    """Picking a 16-of-18 profile must not make the list vanish under the cursor."""
-    assert chooser_is_needed("pdl1", PDL1 | {"extra"}, {"pdl1": PDL1})
-
-
-def test_an_applied_name_no_profile_carries_still_needs_the_chooser():
-    assert chooser_is_needed("deleted", PDL1, {"pdl1": PDL1})

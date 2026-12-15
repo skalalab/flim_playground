@@ -5,84 +5,21 @@ import sys
 from pathlib import Path
 
 import pandas as pd
-import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src import dataset_io
-from src import analysis_config as acw
 
 
-def _profile(**cfg):
-    """A stand-in analysis profile; the real one is read from analysis_config.toml."""
-    return lambda *a, **k: cfg
-
-
-def test_user_table_branch_lists_the_fov_column_as_categorical(monkeypatch):
-    monkeypatch.setattr(acw, "_get_current_profile", lambda: "p")
-    monkeypatch.setattr(acw, "_get_profile_config",
-                        _profile(categorical_cols=["treatment"], fov_name_col="well"))
-    assert acw.get_categorical_cols_analysis(use_data_extraction=False) == ["treatment", "well"]
-
-
-def test_a_blank_fov_name_is_not_added_as_a_categorical(monkeypatch):
-    """The user-table profile's FOV field is optional, so "" is a reachable value."""
-    monkeypatch.setattr(acw, "_get_current_profile", lambda: "p")
-    monkeypatch.setattr(acw, "_get_profile_config",
-                        _profile(categorical_cols=["treatment"], fov_name_col=""))
-    cats = acw.get_categorical_cols_analysis(use_data_extraction=False)
-    assert cats == ["treatment"]
-
-
-def test_a_repeat_in_the_stored_list_is_returned_once(monkeypatch):
-    """Repeated configured categoricals are deduplicated so df[col] remains a Series."""
-    monkeypatch.setattr(acw, "_get_current_profile", lambda: "p")
-    monkeypatch.setattr(acw, "_get_profile_config",
-                        _profile(categorical_cols=["treatment", "well", "treatment"],
-                                 fov_name_col="well"))
-    cats = acw.get_categorical_cols_analysis(use_data_extraction=False)
-    assert cats == ["treatment", "well"]
-
-
-@pytest.mark.parametrize("use_data_extraction", [True, False])
-def test_only_explicit_categories_and_fov_are_included(monkeypatch, use_data_extraction):
-    """Export headers have no special role, but explicit category choices are kept."""
-    configured = ["treatment", "GMM_group", "Cell state α", "well", "treatment"]
-    monkeypatch.setattr(acw, "get_categorical_cols", lambda: configured)
-    monkeypatch.setattr(acw, "get_fov_name_col", lambda: "well")
-    monkeypatch.setattr(acw, "_get_current_profile", lambda: "p")
-    monkeypatch.setattr(acw, "_get_profile_config",
-                        _profile(categorical_cols=configured, fov_name_col="well"))
-
-    assert acw.get_categorical_cols_analysis(use_data_extraction) == [
-        "treatment", "GMM_group", "Cell state α", "well"]
-    assert configured == ["treatment", "GMM_group", "Cell state α", "well", "treatment"]
-
-
-def test_reading_the_categoricals_does_not_write_to_the_profile(monkeypatch):
-    """Reading categorical columns leaves the stored profile list unchanged."""
-    stored = {"categorical_cols": ["treatment"], "fov_name_col": ""}
-    monkeypatch.setattr(acw, "_get_current_profile", lambda: "p")
-    monkeypatch.setattr(acw, "_get_profile_config", lambda *a, **k: stored)
-    acw.get_categorical_cols_analysis(use_data_extraction=False)
-    assert stored == {"categorical_cols": ["treatment"], "fov_name_col": ""}
-
-
-def test_a_numeric_fov_column_is_a_label_not_a_duplicated_feature(monkeypatch):
+def test_a_numeric_fov_column_is_a_label_not_a_duplicated_feature():
     """A numeric FOV column must be a label, and must appear exactly once."""
-    monkeypatch.setattr(dataset_io, "get_unique_row_id_col", lambda *a, **k: "row")
-    monkeypatch.setattr(dataset_io, "get_fov_name_col_analysis", lambda *a, **k: "well")
-
-    # Use the accessor's categorical list to exercise FOV deduplication end to end.
-    monkeypatch.setattr(acw, "_get_current_profile", lambda: "p")
-    monkeypatch.setattr(acw, "_get_profile_config",
-                        _profile(categorical_cols=[], fov_name_col="well"))
-    cats = acw.get_categorical_cols_analysis(use_data_extraction=False)
+    # The FOV column is also listed as categorical, as a legacy profile's FOV is read.
+    cats = ["well"]
 
     df = pd.DataFrame({"row": ["a", "b"], "well": [1, 2], "feat": [0.1, 0.2]})
     fixed, _warning, error = dataset_io.check_and_fix_df(df, cats, "row", "well")
     assert error == ""
-    out, groups, _w, _e = dataset_io.get_features(fixed, cats, use_data_extraction=False)
+    out, groups, _w, _e = dataset_io.get_features(fixed, cats, "row")
 
     assert not out.columns.duplicated().any()
     assert list(out.columns) == ["row", "well", "feat"]
@@ -95,22 +32,20 @@ def _no_fov_frame():
                          "Lifetime fit_ch1: T1": [0.4, 0.5]})
 
 
-def test_get_features_keeps_a_fov_less_frame(monkeypatch):
+def test_get_features_keeps_a_fov_less_frame():
     """No FOV column is a valid analysis, not a KeyError in the prune."""
-    monkeypatch.setattr(dataset_io, "get_unique_row_id_col", lambda *a, **k: "cell_id")
     out, groups, _w, error = dataset_io.get_features(
-        _no_fov_frame(), ["treatment"], use_data_extraction=True)
+        _no_fov_frame(), ["treatment"], "cell_id")
     assert error == ""
     assert list(out.columns) == ["cell_id", "treatment", "Lifetime fit_ch1: T1"]
 
 
-def test_get_features_keeps_a_present_fov_column_exactly_once(monkeypatch):
+def test_get_features_keeps_a_present_fov_column_exactly_once():
     """The FOV column is retained exactly once."""
-    monkeypatch.setattr(dataset_io, "get_unique_row_id_col", lambda *a, **k: "cell_id")
     df = _no_fov_frame()
     df["image_name"] = ["f1", "f2"]
     out, _g, _w, _e = dataset_io.get_features(
-        df, ["treatment", "image_name"], use_data_extraction=True)
+        df, ["treatment", "image_name"], "cell_id")
     assert list(out.columns).count("image_name") == 1
 
 
@@ -177,35 +112,9 @@ def test_an_all_empty_fov_column_is_dropped_before_it_is_resolved():
     assert dataset_io.resolve_effective_fov_col(fixed, "image_name") is None
 
 
-def test_load_table_warns_when_the_configured_fov_column_is_absent(monkeypatch):
-    """load_table names the configured FOV column when the loaded frame has none."""
-    from tests.test_table_formats import _uploaded_file
-
-    rendered = []
-    monkeypatch.setattr(dataset_io, "get_unique_row_id_col", lambda *a, **k: "cell_id")
-    monkeypatch.setattr(dataset_io, "get_fov_name_col_analysis", lambda *a, **k: "image_name")
-    monkeypatch.setattr(dataset_io.st, "markdown", lambda msg, **k: rendered.append(msg))
-    monkeypatch.setattr(dataset_io.st, "write", lambda msg, **k: rendered.append(msg))
-
-    # image_name is in categorical_cols, as get_categorical_cols_analysis
-    # always supplies it -- real usage never omits the configured FOV column here.
-    raw = b"cell_id,treatment,Lifetime fit_ch1: T1\na,ctrl,0.40\nb,drug,0.55\n"
-    upload = _uploaded_file(raw, "no_fov.csv")
-    df, _groups, complete, _delimiter, _row_id = dataset_io.load_table(
-        upload, ["treatment", "image_name"])
-
-    assert complete is True
-    assert "image_name" not in df.columns
-    # _render_warning routes the plain-text message through _as_html, which HTML
-    # -escapes it -- so "image_name" is not quoted with a literal apostrophe here.
-    shown = " ".join(rendered)
-    assert "the FOV column" in shown and "image_name" in shown and "was not found" in shown
-    assert "left out of hover text" in shown
-
-
 def test_user_table_branch_stays_silent_about_a_missing_fov_column(monkeypatch):
     """A user table silently ignores a configured FOV name absent from its columns.
-    Exercise read_table and interpret_table, the user-table path through review.
+    Exercise read_table, interpret_frame and render_interpretation, the path through review.
     """
     from tests.test_table_formats import _uploaded_file
 
@@ -217,9 +126,10 @@ def test_user_table_branch_stays_silent_about_a_missing_fov_column(monkeypatch):
     upload = _uploaded_file(raw, "no_fov.csv")
     table, _meta, _delimiter, scope_warning, error = dataset_io.read_table(upload)
     assert error == ""
-    df, _groups, complete, _row_id = dataset_io.interpret_table(
+    df, _groups, complete, _row_id, warning, error = dataset_io.interpret_frame(
         table, ["treatment"], "wine_id", "image_name", feature_groups={},
-        scope_warning=scope_warning, use_data_extraction=False)
+        scope_warning=scope_warning)
+    dataset_io.render_interpretation(complete, warning, error)
 
     assert complete is True
     assert "image_name" not in df.columns
@@ -228,56 +138,51 @@ def test_user_table_branch_stays_silent_about_a_missing_fov_column(monkeypatch):
     assert "left out of hover text" not in shown
 
 
-def test_a_column_the_numeric_rule_rejects_is_named_not_silently_dropped(monkeypatch):
+def test_a_column_the_numeric_rule_rejects_is_named_not_silently_dropped():
     """25% non-numeric, so the 1% rule leaves it as text -- and the prune cuts it."""
-    monkeypatch.setattr(dataset_io, "get_unique_row_id_col", lambda *a, **k: "cell_id")
     df = pd.DataFrame({"cell_id": list("abcd"),
                        "mostly_num": ["1", "2", "3", "oops"],
                        "Lifetime fit_ch1: T1": [1.0, 2.0, 3.0, 4.0]})
     out, _groups, warning, error = dataset_io.get_features(
-        df, [], use_data_extraction=True)
+        df, [], "cell_id")
     assert error == ""
     assert "mostly_num" not in out.columns
     assert "mostly_num" in warning and "not analysed" in warning
 
 
-def test_the_prune_warning_is_singular_for_exactly_one_dropped_column(monkeypatch):
-    monkeypatch.setattr(dataset_io, "get_unique_row_id_col", lambda *a, **k: "cell_id")
+def test_the_prune_warning_is_singular_for_exactly_one_dropped_column():
     df = pd.DataFrame({"cell_id": ["a", "b"], "text_col": ["x", "y"],
                        "Lifetime fit_ch1: T1": [1.0, 2.0]})
     _out, _groups, warning, _error = dataset_io.get_features(
-        df, [], use_data_extraction=True)
+        df, [], "cell_id")
     assert "Warning: 1 column was not analysed: text_col.\n" in warning
 
 
-def test_the_prune_warning_truncates_and_pluralizes_past_five_dropped_columns(monkeypatch):
-    monkeypatch.setattr(dataset_io, "get_unique_row_id_col", lambda *a, **k: "cell_id")
+def test_the_prune_warning_truncates_and_pluralizes_past_five_dropped_columns():
     bad_cols = {f"bad{i}": ["x", "y"] for i in range(7)}
     df = pd.DataFrame({"cell_id": ["a", "b"], **bad_cols,
                        "Lifetime fit_ch1: T1": [1.0, 2.0]})
     _out, _groups, warning, _error = dataset_io.get_features(
-        df, [], use_data_extraction=True)
+        df, [], "cell_id")
     assert "Warning: 7 columns were not analysed: " in warning
     assert "and 2 more." in warning
 
 
-def test_a_datetime_column_is_named_too(monkeypatch):
+def test_a_datetime_column_is_named_too():
     """Dates are deliberately skipped from numeric coercion, then pruned."""
-    monkeypatch.setattr(dataset_io, "get_unique_row_id_col", lambda *a, **k: "cell_id")
     df = pd.DataFrame({"cell_id": ["a", "b"],
                        "acquired": pd.to_datetime(["2026-01-01", "2026-01-02"]),
                        "Lifetime fit_ch1: T1": [1.0, 2.0]})
     _out, _groups, warning, _error = dataset_io.get_features(
-        df, [], use_data_extraction=True)
+        df, [], "cell_id")
     assert "acquired" in warning
 
 
-def test_nothing_is_reported_when_the_prune_drops_nothing(monkeypatch):
-    monkeypatch.setattr(dataset_io, "get_unique_row_id_col", lambda *a, **k: "cell_id")
+def test_nothing_is_reported_when_the_prune_drops_nothing():
     df = pd.DataFrame({"cell_id": ["a", "b"], "treatment": ["ctrl", "drug"],
                        "Lifetime fit_ch1: T1": [1.0, 2.0]})
     _out, _groups, warning, _error = dataset_io.get_features(
-        df, ["treatment"], use_data_extraction=True)
+        df, ["treatment"], "cell_id")
     assert "not analysed" not in warning
 
 
@@ -357,11 +262,8 @@ def test_the_generated_script_bakes_a_none_fov_column():
 
 
 def test_fresh_visit_shows_phasor_plot(monkeypatch):
-    """Before upload, extraction analysis offers Phasor Plot and the expected univariate methods."""
+    """Before upload, the page offers Phasor Plot and the expected univariate methods."""
     from streamlit.testing.v1 import AppTest
-
-    monkeypatch.setattr(acw, "get_fov_name_col_analysis",
-                        lambda use_data_extraction=True: "image_name" if use_data_extraction else "")
 
     page = str(Path(__file__).resolve().parents[1] / "pages" / "data_analysis.py")
     at = AppTest.from_file(page)
@@ -461,9 +363,6 @@ def test_extraction_shaped_table_has_ordinary_fov_category_and_needs_no_rerun(mo
     """A complete G/S pair matches the preload default, needs no rerun, and treats image_name as an ordinary category."""
     import streamlit as st
     from streamlit.testing.v1 import AppTest
-
-    monkeypatch.setattr(acw, "get_fov_name_col_analysis",
-                        lambda use_data_extraction=True: "image_name" if use_data_extraction else "")
 
     df = pd.DataFrame({
         "cell_id": ["a", "b", "c", "d"], "image_name": ["f1", "f1", "f2", "f2"],

@@ -19,8 +19,8 @@ from src.feature_schema import (
     predict_uncategorized_columns,
 )
 from src.feature_labels import format_feature_label
-import src.dataset_io as dataset_io
-from src.dataset_io import get_feature_groups_data_extraction
+from src.column_roles import detect_column_groups
+from src.config import BUILTIN_FEATURE_EXTRACTORS
 from src.metadata import prepare_extraction
 
 
@@ -560,11 +560,7 @@ def test_background_corrected_intensity_over_real_extractor_output():
 # 3. analysis grouping + labels
 # --------------------------------------------------------------------------- #
 
-def test_derived_columns_form_single_group(monkeypatch):
-    monkeypatch.setattr(
-        dataset_io, "get_all_feature_extractors",
-        lambda: ["Lifetime fit", "Lifetime fit free", "Intensity morphology", "Intensity texture"],
-    )
+def test_derived_columns_form_single_group():
     cols = [
         "Lifetime fit_nadh: a1",
         "Lifetime fit_fad: a1",
@@ -572,12 +568,12 @@ def test_derived_columns_form_single_group(monkeypatch):
         "Derived: fad_over_nadh",
         "some_random_col",
     ]
-    groups = get_feature_groups_data_extraction(cols)
-    assert groups["Derived Features"] == ["Derived: redox_ratio", "Derived: fad_over_nadh"]
+    groups = detect_column_groups(cols, extractor_hints=BUILTIN_FEATURE_EXTRACTORS)
+    assert groups["Derived: redox_ratio"] == groups["Derived: fad_over_nadh"] == "Derived Features"
     # the per-channel fit group is untouched by the derived branch
-    assert groups["Lifetime fit_nadh"] == ["Lifetime fit_nadh: a1"]
-    # non-derived, non-extractor column still lands in Uncategorized
-    assert "some_random_col" in groups["Uncategorized Features"]
+    assert groups["Lifetime fit_nadh: a1"] == "Lifetime fit_nadh"
+    # a non-derived, non-extractor column stays ungrouped
+    assert "some_random_col" not in groups
 
 
 def test_format_feature_label_derived():

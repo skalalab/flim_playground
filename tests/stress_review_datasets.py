@@ -17,8 +17,9 @@ import pandas as pd  # noqa: E402
 from src.column_roles import ROLE_LABELS  # noqa: E402
 from src.dataset_io import (  # noqa: E402
     build_working_copy,
-    interpret_table,
+    interpret_frame,
     read_table,
+    render_interpretation,
     review_blocking_reason,
 )
 from src.profile_matching import compare_columns  # noqa: E402
@@ -71,13 +72,13 @@ def one(path):
 
     args = working_copy_arguments(roles, groups)
     # User tables have no designated FOV role, matching the page's blank FOV argument.
-    frame, feature_groups, ok, row_id = interpret_table(
+    frame, feature_groups, ok, row_id, warning, error = interpret_frame(
         df.copy(), args["categorical_cols"], args["unique_row_id_col"],
         "", ignored_cols=args["ignored_cols"],
-        feature_groups=args["feature_groups"], scope_warning=scope_warning,
-        use_data_extraction=False)
+        feature_groups=args["feature_groups"], scope_warning=scope_warning)
+    render_interpretation(ok, warning, error)
     if not ok:
-        return "NO PLOT", f"{summary} | interpret_table refused it", failures
+        return "NO PLOT", f"{summary} | interpret_frame refused it", failures
 
     # Everything the pickers offer must be a real column of the analysis frame, and the
     # identifier must never be among them.

@@ -102,16 +102,12 @@ def test_analysis_page_passes_separator_to_plot_and_export(monkeypatch, install_
     import pandas as pd
     import plotly.graph_objects as go
 
-    from src import analysis_config as acw
     from src import export_script
     from src.vis import phasor
     g, s = "Lifetime fit free_ch1: G(1st)", "Lifetime fit free_ch1: S(1st)"
     df = pd.DataFrame({"id": list("abcdefgh"), "day": ["D1", "D2"] * 4,
                        "treatment": ["A", "A", "B", "B"] * 2,
                        g: np.linspace(.2,.7,8), s: np.linspace(.1,.4,8)})
-    monkeypatch.setattr(acw, "get_categorical_cols_analysis", lambda *a, **k: ["day", "treatment"])
-    monkeypatch.setattr(acw, "get_fov_name_col_analysis", lambda *a, **k: None)
-    monkeypatch.setattr(acw, "get_unique_row_id_col", lambda *a, **k: "id")
     install_page_table(df.copy(), {"Uncategorized Features": [g,s]}, "id", ",")
     seen = {}
     def capture_plot(df, **kwargs):

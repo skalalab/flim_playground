@@ -659,7 +659,7 @@ def _count_parses(monkeypatch):
 
 def test_repeated_reruns_of_one_upload_parse_the_file_once(monkeypatch):
     """Streamlit reruns the whole script on every widget click; only the first
-    should pay for the parse. Caching is parse-only on purpose — see load_table.
+    should pay for the parse. Caching is parse-only on purpose.
     """
     calls = _count_parses(monkeypatch)
     raw = _frame().to_csv(index=False).encode()
@@ -693,16 +693,6 @@ def test_a_spreadsheet_and_a_text_file_of_the_same_name_do_not_collide(monkeypat
     _read_table_cached(_uploaded_file(raw, "d.csv"), ".csv")
     _read_table_cached(_uploaded_file(raw, "d.tsv"), ".tsv")
     assert calls["n"] == 2, "different names must not share an entry"
-
-
-def test_load_table_itself_is_not_cached():
-    """It reads analysis-profile config that is not in its arguments, so caching
-    it wholesale would serve a stale frame after a profile switch.
-    """
-    from src.dataset_io import load_table
-
-    assert not hasattr(load_table, "clear")
-    assert hasattr(_read_table_cached, "clear")
 
 
 # --------------------------------------------------------------------------- #
@@ -889,43 +879,29 @@ def test_pandas_de_duplicates_headers_before_anything_can_warn_about_them():
 def test_get_features_returns_an_empty_warning_not_none_on_its_error_path():
     """The error path returns a string warning that callers can concatenate."""
     df = pd.DataFrame({"cell_id": ["c1"], "image_name": ["f"], "label": ["alpha"]})
-    _df, _groups, warning, error = get_features(df, [], use_data_extraction=True)
+    _df, _groups, warning, error = get_features(df, [], "cell_id")
     assert error != "" and warning == ""
 
 
 def test_the_decimal_hint_survives_a_missing_row_id_column(monkeypatch):
     """A missing identifier must not suppress the comma-decimal advice."""
     rendered = []
-    monkeypatch.setattr(dataset_io, "get_unique_row_id_col", lambda *a, **k: "cell_id")
-    monkeypatch.setattr(dataset_io, "get_fov_name_col_analysis", lambda *a, **k: "image_name")
     monkeypatch.setattr(dataset_io.st, "markdown", lambda msg, **k: rendered.append(msg))
     monkeypatch.setattr(dataset_io.st, "write", lambda msg, **k: rendered.append(msg))
 
     # A real UploadedFile: st.cache_data's hasher rejects a BytesIO carrying a
-    # .name, and load_table goes through the cache rather than around it.
+    # .name, and read_table goes through the cache rather than around it.
     upload = _uploaded_file(b"a;b\n1,5;2,3\n2,5;3,3\n", "euro.csv")
-    df, groups, complete, delimiter, _row_id = dataset_io.load_table(upload, [])
+    table, _meta, delimiter, scope_warning, read_error = dataset_io.read_table(upload)
+    assert read_error == ""
+    df, groups, complete, _row_id, warning, error = dataset_io.interpret_frame(
+        table, [], "cell_id", "image_name", scope_warning=scope_warning)
+    dataset_io.render_interpretation(complete, warning, error)
 
     assert (df, groups, complete, delimiter) == (None, None, False, ";")
     shown = " ".join(rendered)
     assert "cell_id column is missing" in shown          # Name the missing identifier.
     assert "1,5" in shown and "full stop" in shown       # Also explain the decimal format.
-
-
-def test_load_table_hands_back_the_separator_it_actually_read(monkeypatch):
-    """The exported script bakes in this answer rather than re-detecting one."""
-    monkeypatch.setattr(dataset_io, "get_unique_row_id_col", lambda *a, **k: "cell_id")
-    monkeypatch.setattr(dataset_io, "get_fov_name_col_analysis", lambda *a, **k: "image_name")
-    monkeypatch.setattr(dataset_io.st, "markdown", lambda *a, **k: None)
-    monkeypatch.setattr(dataset_io.st, "write", lambda *a, **k: None)
-
-    frame = _frame()
-    for suffix, expected in ((".tsv", "\t"), (".csv", ","), (".xlsx", ",")):
-        raw = _upload(frame, suffix).getvalue()
-        _df, _g, complete, delimiter, _row_id = dataset_io.load_table(
-            _uploaded_file(raw, f"table{suffix}"), ["treatment"])
-        assert complete is True, suffix
-        assert delimiter == expected, suffix
 
 
 # ---------------------------------------------------------------------------

@@ -1,8 +1,7 @@
 """Match uploaded columns to saved analysis profiles.
 
-Auto-apply only a unique profile with the same nonempty column set. Rank other
-profiles for user selection, excluding those with no shared columns from the
-chooser. Callers supply `{name: column set}` mappings; this module reads no config
+Auto-apply only a unique profile with the same nonempty column set; rank the
+others. Callers supply `{name: column set}` mappings; this module reads no config
 and imports no UI code.
 """
 from dataclasses import dataclass
@@ -48,16 +47,3 @@ def exact_match(file_cols, profiles):
     hits = [name for name, cols in profiles.items()
             if compare_columns(name, file_cols, cols).is_exact]
     return hits[0] if len(hits) == 1 else None
-
-
-def chooser_options(file_cols, profiles, new_profile_label):
-    """List ranked profiles sharing at least one column, then new_profile_label."""
-    ranked = [fit.name for fit in rank_profiles(file_cols, profiles) if fit.shared]
-    return ranked + [new_profile_label]
-
-
-def chooser_is_needed(applied, file_cols, profiles):
-    """Keep the chooser visible until the applied profile exactly matches the file."""
-    if not applied:
-        return True
-    return not compare_columns(applied, file_cols, profiles.get(applied, ())).is_exact

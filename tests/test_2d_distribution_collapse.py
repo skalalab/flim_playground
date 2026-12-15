@@ -14,7 +14,6 @@ from scipy.stats import gaussian_kde
 from src import dataset_io, export_script
 from src.vis import distribution_2d
 from src.vis.helpers import _find_best_gmm
-from src import analysis_config as acw
 from src.widgets import visualization_widgets as vw
 
 PAGE = str(Path(__file__).resolve().parents[1] / "pages" / "data_analysis.py")
@@ -55,9 +54,6 @@ def page(monkeypatch, install_page_table):
 
     frame = _frame()
     seen = {"pearson": [], "gmm": []}
-    monkeypatch.setattr(acw, "get_categorical_cols_analysis", lambda *a, **k: CATEGORIES)
-    monkeypatch.setattr(acw, "get_fov_name_col_analysis", lambda *a, **k: "image_name")
-    monkeypatch.setattr(acw, "get_unique_row_id_col", lambda *a, **k: "cell_id")
 
     plot, generate = distribution_2d.feature_2d_distribution_plot, export_script.generate_script
     pearson, gmm = distribution_2d.pearsonr, distribution_2d._find_best_gmm

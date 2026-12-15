@@ -173,8 +173,7 @@ def test_an_invented_row_id_is_kept_but_is_not_a_feature():
     """Generated string row numbers skip numeric coercion and feature selection."""
     df, row_id_col = dataset_io.resolve_row_id_col(
         _frame().drop(columns=["flower_id"]), "")
-    out, groups, _w, error = dataset_io.get_features(
-        df, ["species"], use_data_extraction=False, unique_row_id_col=row_id_col)
+    out, groups, _w, error = dataset_io.get_features(df, ["species"], row_id_col)
 
     assert error == ""
     assert list(out.columns) == ["Row number", "species", "Sepal length"]
@@ -182,22 +181,12 @@ def test_an_invented_row_id_is_kept_but_is_not_a_feature():
     assert out["Row number"].tolist() == ["1", "2", "3", "4"]
 
 
-def test_get_features_still_reads_the_config_when_no_name_is_passed(monkeypatch):
-    """The default that keeps every other caller working."""
-    monkeypatch.setattr(dataset_io, "get_unique_row_id_col", lambda *a, **k: "flower_id")
-    out, _groups, _w, error = dataset_io.get_features(
-        _frame(), ["species"], use_data_extraction=False)
-    assert error == ""
-    assert list(out.columns) == ["flower_id", "species", "Sepal length"]
-
-
 def test_a_column_named_as_both_the_identifier_and_a_categorical_is_kept_once():
     """Overlapping identifier and categorical settings retain one Series per column for
     filters.
     """
     out, _groups, warning, error = dataset_io.get_features(
-        _frame(), ["species", "flower_id"], use_data_extraction=False,
-        unique_row_id_col="flower_id")
+        _frame(), ["species", "flower_id"], "flower_id")
 
     assert error == ""
     assert not out.columns.duplicated().any()
@@ -207,29 +196,27 @@ def test_a_column_named_as_both_the_identifier_and_a_categorical_is_kept_once():
     assert "not analysed" not in warning
 
 
-# ------------------------------------------------------------------------ load_table
-
-
-def _silent(monkeypatch, row_id, fov=""):
-    monkeypatch.setattr(dataset_io, "get_unique_row_id_col", lambda *a, **k: row_id)
-    monkeypatch.setattr(dataset_io, "get_fov_name_col_analysis", lambda *a, **k: fov)
-    monkeypatch.setattr(dataset_io.st, "markdown", lambda *a, **k: None)
-    monkeypatch.setattr(dataset_io.st, "write", lambda *a, **k: None)
+# ------------------------------------------------------- read_table + interpret_frame
 
 
 IRIS = (b"Sepal length,Sepal width,species\n"
         b"5.1,3.5,setosa\n4.9,3.0,setosa\n6.3,3.3,virginica\n")
 
 
-def test_load_table_accepts_an_iris_table_with_no_identifier(monkeypatch):
-    """With a blank configured identifier, load_table returns the generated identifier
-    name.
-    """
+def _read_and_interpret(raw, row_id):
+    """The upload path: read the file, then interpret it with the given identifier."""
     from tests.test_table_formats import _uploaded_file
 
-    _silent(monkeypatch, row_id="")
-    df, groups, complete, _delimiter, row_id_col = dataset_io.load_table(
-        _uploaded_file(IRIS, "iris.csv"), ["species"])
+    table, _meta, _delimiter, scope_warning, error = dataset_io.read_table(
+        _uploaded_file(raw, "iris.csv"))
+    assert error == ""
+    return dataset_io.interpret_frame(table, ["species"], row_id, None, feature_groups={},
+                                      scope_warning=scope_warning)
+
+
+def test_an_iris_table_with_no_identifier_is_numbered():
+    """With a blank identifier, interpretation returns the generated identifier name."""
+    df, groups, complete, row_id_col, _warning, _error = _read_and_interpret(IRIS, "")
 
     assert complete is True
     assert row_id_col == "Row number"
@@ -237,33 +224,13 @@ def test_load_table_accepts_an_iris_table_with_no_identifier(monkeypatch):
     assert "Row number" not in [c for cols in groups.values() for c in cols]
 
 
-def test_load_table_hands_back_the_configured_name_when_there_is_one(monkeypatch):
-    from tests.test_table_formats import _uploaded_file
-
-    _silent(monkeypatch, row_id="flower_id")
+def test_interpretation_hands_back_the_configured_name_when_there_is_one():
     raw = b"flower_id,Sepal length,species\n1,5.1,setosa\n2,4.9,setosa\n"
-    df, _groups, complete, _delimiter, row_id_col = dataset_io.load_table(
-        _uploaded_file(raw, "iris.csv"), ["species"])
+    df, _groups, complete, row_id_col, _warning, _error = _read_and_interpret(raw, "flower_id")
 
     assert complete is True
     assert row_id_col == "flower_id"
     assert "Row number" not in df.columns
-
-
-def test_load_table_returns_the_configured_name_when_the_upload_is_rejected(monkeypatch):
-    """The early returns hand back a name too, so the caller never unpacks a short
-    tuple on the path where nothing loaded."""
-    from tests.test_table_formats import _uploaded_file
-
-    _silent(monkeypatch, row_id="flower_id")
-    # A .csv whose bytes are a zip: rejected by _name_content_mismatch, the first
-    # early return in load_table.
-    upload = _uploaded_file(b"PK\x03\x04rest of a workbook", "iris.csv")
-    df, _groups, complete, _delimiter, row_id_col = dataset_io.load_table(
-        upload, ["species"])
-
-    assert complete is False and df is None
-    assert row_id_col == "flower_id"
 
 
 # ---------------------------------------------------------------------- hover labels
@@ -383,7 +350,7 @@ def test_a_feature_column_carrying_markup_is_escaped_too():
 # ------------------------------------------------------------------ page wiring
 
 def _iris_frame_with_row_numbers():
-    """What load_table hands the page for a table with no identifier."""
+    """What interpretation hands the page for a table with no identifier."""
     return pd.DataFrame({
         "Row number": ["1", "2", "3", "4"],
         "species": ["setosa", "setosa", "virginica", "virginica"],
@@ -460,17 +427,10 @@ def test_a_fresh_install_creates_no_analysis_profile_at_all(monkeypatch, tmp_pat
 
     monkeypatch.setattr(acw, "_ANALYSIS_CONFIG_PATH", tmp_path / "analysis_config.toml")
     acw.st.session_state.pop("current_profile", None)
-    # A configured extraction setup that must not leak on to this branch.
-    monkeypatch.setattr(acw, "get_unique_cell_id_col", lambda: "cell_id")
-    monkeypatch.setattr(acw, "get_fov_name_col", lambda: "image_name")
-    monkeypatch.setattr(acw, "get_categorical_cols", lambda: ["treatment"])
 
     assert acw._get_current_profile() == ""
     assert acw.list_profiles() == []
     assert not (tmp_path / "analysis_config.toml").exists(), "reading the config wrote it"
 
     assert acw._get_profile_config() == {}
-    assert acw.get_unique_row_id_col(use_data_extraction=False) == ""
-    assert acw.get_fov_name_col_analysis(use_data_extraction=False) == ""
-    assert acw.get_categorical_cols_analysis(use_data_extraction=False) == []
     assert not (tmp_path / "analysis_config.toml").exists(), "reading the config wrote it"

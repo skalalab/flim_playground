@@ -17,11 +17,8 @@ from src.column_roles import (
     code_span,
 )
 from src.config import (
-    get_categorical_cols,
     get_extraction_hints,
-    get_fov_name_col,
     get_persistent_dir,
-    get_unique_cell_id_col,
     load_config,
     save_config,
     unstorable_name_error,
@@ -133,42 +130,6 @@ def _save_profile_config(profile_name: str, profile_data: dict):
     cfg["current_profile"] = profile_name
     _save_profiles(cfg)
 
-def get_unique_row_id_col(use_data_extraction=True):
-    if use_data_extraction:
-        return get_unique_cell_id_col()
-    current_profile = _get_current_profile()
-    profile_cfg = _get_profile_config(current_profile)
-    return profile_cfg.get("unique_row_id_col", "")
-
-def get_fov_name_col_analysis(use_data_extraction=True):
-    """Return the extraction FOV column, or "" for a user table.
-
-    User-table FOV columns use the ordinary Categorical role.
-    """
-    return get_fov_name_col() if use_data_extraction else ""
-
-def get_categorical_cols_analysis(use_data_extraction=True):
-    """Return configured categories and FOV, without reserving export column names."""
-    if use_data_extraction:
-        data_extraction_categorical_cols = get_categorical_cols()
-        fov_name_col = get_fov_name_col()
-        # Free-text settings may repeat the FOV name. Keep each column once so
-        # downstream df[name] access returns a Series.
-        return _dedup(data_extraction_categorical_cols + [fov_name_col])
-    current_profile = _get_current_profile()
-    profile_cfg = _get_profile_config(current_profile)
-
-    # Include a stored fov_name_col as categorical for compatibility. Build a new
-    # list, removing repeated and blank names without mutating profile settings.
-    return _dedup(list(profile_cfg.get("categorical_cols") or [])
-                  + [profile_cfg.get("fov_name_col") or ""])
-
-def get_all_feature_groups():
-    current_profile = _get_current_profile()
-    profile_cfg = _get_profile_config(current_profile)
-    return profile_cfg.get("feature_groups", {})
-
-
 def profile_column_roles(profile_cfg=None):
     """Return `{name: role}` from stored lists, using ROLES precedence for overlaps.
 
@@ -243,7 +204,7 @@ def profile_roles_and_groups(name):
 
 
 def working_copy_arguments(roles, groups, group_names=None):
-    """Convert the review working copy into interpret_table arguments.
+    """Convert the review working copy into interpret_frame arguments.
 
     Convert supplied roles and groups independently of the current profile.
     Reuse the save serializers so analysis and persistence interpret them alike.

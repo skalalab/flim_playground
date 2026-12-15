@@ -6,7 +6,6 @@ import pandas as pd
 import pytest
 
 from src import dataset_io
-from src import analysis_config as acw
 from src.widgets import visualization_widgets as vw
 
 PAGE = str(Path(__file__).resolve().parents[1] / "pages/data_analysis.py")
@@ -35,7 +34,6 @@ def test_page_keeps_individual_units_despite_stale_collapse_settings(
 
     source = frame()
     source["day"] = source["day"].fillna("N/A")  # loader normalization
-    monkeypatch.setattr(acw, "get_categorical_cols_analysis", lambda *a, **k: ["treatment", "dish", "day"])
     install_page_table(source, {"Uncategorized Features": [FEATURE]}, "cell_id", ",")
     observed, captured = [], []
     function_name = "feature_gmm_plot" if gmm else "feature_histogram_plot"

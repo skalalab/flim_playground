@@ -11,8 +11,9 @@ from scipy.stats import entropy, kurtosis, skew
 from skimage.morphology import disk
 from test_derived_features import CH, _assert_schema_matches
 
-from src import dataset_io, qpi
-from src.dataset_io import get_feature_groups_data_extraction
+from src import qpi
+from src.column_roles import detect_column_groups
+from src.config import BUILTIN_FEATURE_EXTRACTORS
 from src.feature_labels import format_feature_label
 from src.feature_schema import EXTRACTOR_FEATURE_SUFFIXES
 from src.fov_extraction import get_qpi_features
@@ -425,22 +426,12 @@ def test_qpi_feature_labels(column, expected):
     assert format_feature_label(column) == expected
 
 
-def test_qpi_columns_group_by_extractor_and_channel(monkeypatch):
-    monkeypatch.setattr(dataset_io, "get_all_feature_extractors", lambda: [
-        "Lifetime fit", "Lifetime fit free", "Intensity morphology", "Intensity texture",
-        "Dry-mass statistics", "Spatial texture"])
-    groups = get_feature_groups_data_extraction([
+def test_qpi_columns_group_by_extractor_and_channel():
+    groups = detect_column_groups([
         "Dry-mass statistics_QPI: dry_mass_pg", "Spatial texture_QPI: radial_mass_index",
-        "Intensity morphology_QPI: area", "QPI_centroid_x"])
-    assert groups["Dry-mass statistics_QPI"] == ["Dry-mass statistics_QPI: dry_mass_pg"]
-    assert groups["Spatial texture_QPI"] == ["Spatial texture_QPI: radial_mass_index"]
-    assert groups["Intensity morphology_QPI"] == ["Intensity morphology_QPI: area"]
-    assert groups["Uncategorized Features"] == ["QPI_centroid_x"]
+        "Intensity morphology_QPI: area", "QPI_centroid_x"], extractor_hints=BUILTIN_FEATURE_EXTRACTORS)
+    assert groups["Dry-mass statistics_QPI: dry_mass_pg"] == "Dry-mass statistics_QPI"
+    assert groups["Spatial texture_QPI: radial_mass_index"] == "Spatial texture_QPI"
+    assert groups["Intensity morphology_QPI: area"] == "Intensity morphology_QPI"
+    assert "QPI_centroid_x" not in groups
 
-
-def test_qpi_columns_land_in_uncategorized_without_the_migrated_list(monkeypatch):
-    """Why main.py migrates saved all_feature_extractors lists (spec section 4, Task 3)."""
-    monkeypatch.setattr(dataset_io, "get_all_feature_extractors",
-                        lambda: ["Lifetime fit", "Lifetime fit free", "Intensity morphology", "Intensity texture"])
-    groups = get_feature_groups_data_extraction(["Dry-mass statistics_QPI: dry_mass_pg"])
-    assert groups == {"Uncategorized Features": ["Dry-mass statistics_QPI: dry_mass_pg"]}

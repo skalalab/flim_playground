@@ -12,7 +12,13 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src import decay_io
-from src.decay_io import read_decay, read_ptu
+from src.decay_io import read_decay
+
+
+def read_ptu(filename, channel=-1):
+    """The PTU decoder read_decay uses, without its file-exists check."""
+    error_msg, decay_data, _ = decay_io._decode_ptu(filename, channel)
+    return error_msg, decay_data
 
 Y, X, H = 6, 7, 8          # all < 100 so the encoding below is uniquely decodable
 

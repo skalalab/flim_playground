@@ -161,7 +161,7 @@ def test_saving_over_an_existing_profile_is_never_capped(acw):
     assert acw.save_working_copy("p0", ROLES, {}) == ""
 
 
-# ------------------------------- what the working copy hands to interpret_table
+# ------------------------------- what the working copy hands to interpret_frame
 
 def test_profile_roles_and_groups_reads_a_named_profile_not_the_current_one(acw):
     """The file picks the profile, so the matched one need not be the active one."""
@@ -262,7 +262,7 @@ def test_export_columns_keep_their_reviewed_roles(
 @pytest.mark.parametrize("column", ["GMM_group", "2D_GMM_group", "Cell state α"])
 def test_reuploaded_export_labels_follow_ordinary_detection_and_review(column):
     import pandas as pd
-    from src.dataset_io import detect_roles, interpret_table
+    from src.dataset_io import detect_roles, interpret_frame
     from src.analysis_config import working_copy_arguments
 
     data = pd.DataFrame({"id": ["a", "b", "c", "d"], "measurement": [1.5, 2.5, 3.5, 4.5],
@@ -271,10 +271,9 @@ def test_reuploaded_export_labels_follow_ordinary_detection_and_review(column):
     assert roles[column] == ROLE_CATEGORICAL
     args = working_copy_arguments(roles, {})
     assert args["categorical_cols"] == [column]
-    result, features, valid, _ = interpret_table(
+    result, features, valid, _ = interpret_frame(
         data.copy(), args["categorical_cols"], args["unique_row_id_col"], None,
-        ignored_cols=args["ignored_cols"], feature_groups=args["feature_groups"],
-        use_data_extraction=False)
+        ignored_cols=args["ignored_cols"], feature_groups=args["feature_groups"])[:4]
     assert valid and result[column].tolist() == data[column].tolist()
     assert column not in {feature for group in features.values() for feature in group}
 
@@ -285,7 +284,7 @@ def test_a_clustering_name_the_file_owns_reaches_the_plots_as_a_measurement():
     """
     import pandas as pd
 
-    from src.dataset_io import interpret_table
+    from src.dataset_io import interpret_frame
     from src.analysis_config import working_copy_arguments
 
     df = pd.DataFrame({"cell_id": [1, 2, 3, 4],
@@ -295,10 +294,9 @@ def test_a_clustering_name_the_file_owns_reaches_the_plots_as_a_measurement():
              "k_means_cluster": ROLE_NUMERICAL}
     args = working_copy_arguments(roles, {})
 
-    out, groups, upload_complete, _ = interpret_table(
+    out, groups, upload_complete, _ = interpret_frame(
         df, args["categorical_cols"], args["unique_row_id_col"], None,
-        ignored_cols=args["ignored_cols"], feature_groups=args["feature_groups"],
-        use_data_extraction=False)
+        ignored_cols=args["ignored_cols"], feature_groups=args["feature_groups"])[:4]
 
     assert upload_complete
     assert "k_means_cluster" in {col for cols in groups.values() for col in cols}

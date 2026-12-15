@@ -91,7 +91,6 @@ def format_feature_label(column_name, engine="plotly"):
         return None
 
     # Categorised column: "{Extractor}_{channel}: {feature}"
-    # (split mirrors src/dataset_io.py:get_feature_groups_data_extraction)
     if ": " in column_name:
         extractor_channel, feature = column_name.split(": ", 1)
         if "_" not in extractor_channel:

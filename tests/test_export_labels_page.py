@@ -30,14 +30,10 @@ def _with_component_tables(fig, dimensions=2):
 def test_page_captures_export_names_and_disables_both_downloads(monkeypatch, method, legacy, install_page_table):
     from src import dataset_io, export_script
     from src.vis import distribution_2d, phasor, feature_comparison, feature_histogram
-    from src import analysis_config as acw
     from src.widgets import selection_widgets as sw, visualization_widgets as vw
     g, s = "Lifetime fit free_ch1: G(1st)", "Lifetime fit free_ch1: S(1st)"
     source = pd.DataFrame({"id": ["a", "b", "c"], "x": [1., 2., 3.], "y": [2., 1., 4.],
                            g: [.2, .3, .4], s: [.1, .2, .1], legacy: ["previous"] * 3})
-    monkeypatch.setattr(acw, "get_categorical_cols_analysis", lambda *a, **k: [legacy])
-    monkeypatch.setattr(acw, "get_fov_name_col_analysis", lambda *a, **k: None)
-    monkeypatch.setattr(acw, "get_unique_row_id_col", lambda *a, **k: "id")
     install_page_table(source.copy(), {"Uncategorized Features": ["x", "y", g, s]}, "id", ",")
     monkeypatch.setattr(sw, "single_feature_select_widget", lambda *a, **k: "x")
     monkeypatch.setattr(sw, "twod_single_feature_select_widget", lambda *a, **k: ("x", "y"))
@@ -107,16 +103,12 @@ def grouping_page(monkeypatch, install_page_table):
     """Keep model output stable while the real page owns grouping and export state."""
     from src import dataset_io, export_script
     from src.vis import distribution_2d, feature_comparison, feature_histogram
-    from src import analysis_config as acw
     from src.widgets import selection_widgets as sw
 
     source = pd.DataFrame({
         "id": ["a", "b", "c", "d"], "x": [-1., 2., 3., 4.], "y": [2., 1., 4., 3.],
         "day": ["D1", "D1", "D2", "D2"], "treatment": ["ctrl", "drug", "ctrl", "drug"],
     })
-    monkeypatch.setattr(acw, "get_categorical_cols_analysis", lambda *a, **k: ["day", "treatment"])
-    monkeypatch.setattr(acw, "get_fov_name_col_analysis", lambda *a, **k: None)
-    monkeypatch.setattr(acw, "get_unique_row_id_col", lambda *a, **k: "id")
     install_page_table(source.copy(), {"Uncategorized Features": ["x", "y"]}, "id", ",")
     monkeypatch.setattr(sw, "single_feature_select_widget", lambda *a, **k: "x")
     monkeypatch.setattr(sw, "twod_single_feature_select_widget", lambda *a, **k: ("x", "y"))

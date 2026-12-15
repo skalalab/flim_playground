@@ -213,11 +213,6 @@ def _decode_ptu(filename, channel=-1):
     return "", decay_data, n_frames
 
 
-def read_ptu(filename, channel=-1):
-    error_msg, decay_data, _ = _decode_ptu(filename, channel)
-    return error_msg, decay_data
-
-
 @dataclass(frozen=True)
 class PtuTiming:
     """Acquisition timing from header tags, without scanning photon records."""

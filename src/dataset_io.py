@@ -9,10 +9,6 @@ import streamlit as st
 from pandas.errors import EmptyDataError, ParserError
 
 from src import spreadsheet_child, table_budget
-from src.analysis_config import (
-    get_fov_name_col_analysis,
-    get_unique_row_id_col,
-)
 from src.column_roles import (
     NO_GROUP,
     ROLE_CATEGORICAL,
@@ -26,7 +22,6 @@ from src.column_roles import (
     recognized_channel_names,
     validate_roles,
 )
-from src.config import get_all_feature_extractors
 from src.emojis import sad_emoji
 
 # Calamine formats accepted by exported scripts, including formats the uploader omits.
@@ -726,8 +721,7 @@ def read_table(uploaded_file):
 
 
 def interpret_frame(df, categorical_cols, unique_row_id_col, fov_name_col,
-                    ignored_cols=None, feature_groups=None, scope_warning="",
-                    use_data_extraction=True):
+                    ignored_cols=None, feature_groups=None, scope_warning=""):
     """Validate and prepare a parsed frame using the supplied column roles and groups.
 
     Return (df, feature_groups, upload_complete, row_id_col, warnings, error) and draw
@@ -746,17 +740,11 @@ def interpret_frame(df, categorical_cols, unique_row_id_col, fov_name_col,
     # Resolve after normalization and before feature selection excludes the ID.
     df, row_id_col = resolve_row_id_col(df, unique_row_id_col)
     df, feature_groups_dict, feature_warning, error_msg = get_features(
-        df, categorical_cols, use_data_extraction=use_data_extraction,
-        unique_row_id_col=row_id_col, ignored_cols=ignored_cols,
+        df, categorical_cols, row_id_col, ignored_cols=ignored_cols,
         feature_groups=feature_groups)
     warning_msg += feature_warning
     if error_msg != "":
         return None, None, False, row_id_col, warning_msg, error_msg + _comma_decimal_hint(table)
-
-    # Only extraction config designates a FOV column; user tables may omit one.
-    if use_data_extraction and fov_name_col and resolve_effective_fov_col(df, fov_name_col) is None:
-        warning_msg += (f"Warning: the FOV column '{fov_name_col}' was not found. "
-                        "The FOV name is left out of hover text.\n")
     return df, feature_groups_dict, True, row_id_col, warning_msg, ""
 
 
@@ -771,84 +759,6 @@ def render_interpretation(upload_complete, warning_msg, error_msg):
         return
     _render_warning(warning_msg)
 
-
-def interpret_table(df, categorical_cols, unique_row_id_col, fov_name_col,
-                    ignored_cols=None, feature_groups=None, scope_warning="",
-                    use_data_extraction=True):
-    """Interpret a parsed frame and draw its messages.
-
-    Return (df, feature_groups, upload_complete, row_id_col), including the resolved
-    identifier name when row numbers are generated.
-    """
-    df, feature_groups_dict, upload_complete, row_id_col, warning_msg, error_msg = interpret_frame(
-        df, categorical_cols, unique_row_id_col, fov_name_col, ignored_cols=ignored_cols,
-        feature_groups=feature_groups, scope_warning=scope_warning,
-        use_data_extraction=use_data_extraction)
-    render_interpretation(upload_complete, warning_msg, error_msg)
-    return df, feature_groups_dict, upload_complete, row_id_col
-
-
-def load_table(uploaded_file, categorical_cols):
-    """Load and validate an extraction table using extraction configuration.
-
-    Return (df, feature_groups, upload_complete, delimiter, row_id_col). Exported
-    scripts reuse the detected delimiter. User tables call read_table and
-    interpret_table separately so the review gate can supply their working copy.
-    """
-    unique_row_id_col = get_unique_row_id_col(use_data_extraction=True)
-    # Rejections return the configured name until an identifier has been resolved.
-    row_id_col = unique_row_id_col
-    if uploaded_file is None:
-        return None, None, False, ",", row_id_col
-
-    df, _read_meta, delimiter, scope_warning, error_msg = read_table(uploaded_file)
-    if error_msg != "":
-        _render_reject(error_msg, scope_warning)
-        return None, None, False, delimiter, row_id_col
-
-    fov_name_col = get_fov_name_col_analysis(use_data_extraction=True)
-    df, feature_groups_dict, upload_complete, row_id_col = interpret_table(
-        df, categorical_cols, unique_row_id_col, fov_name_col,
-        scope_warning=scope_warning)
-    return df, feature_groups_dict, upload_complete, delimiter, row_id_col
-
-def get_feature_groups_data_extraction(cols):
-    """Group features by extractor/channel names, with a shared Derived Features group.
-
-    Return nonempty {group: [columns]} entries, placing Uncategorized Features last.
-    """
-    all_feature_extractors = get_all_feature_extractors()
-    feature_groups_dict = {}
-    feature_groups_dict["Uncategorized Features"] = []
-    for col in cols:
-        # Extracted names use "extractor_channel: feature". Derived features
-        # share a cross-channel group and bypass that parsing.
-        if col.startswith("Derived: "):
-            feature_groups_dict.setdefault("Derived Features", []).append(col)
-            continue
-        try:
-            extractor_channel, feature = col.split(": ")
-        except Exception:
-            feature_groups_dict["Uncategorized Features"].append(col)
-            continue
-        try:
-            extractor, channel = extractor_channel.split("_", 1)
-        except Exception:
-            feature_groups_dict["Uncategorized Features"].append(col)
-            continue
-        if extractor in all_feature_extractors:
-            if extractor_channel not in feature_groups_dict:
-                feature_groups_dict[extractor_channel] = []
-            feature_groups_dict[extractor_channel].append(col)
-        else:
-            feature_groups_dict["Uncategorized Features"].append(col)
-    # Move "Uncategorized Features" to the end of the dictionary
-    if "Uncategorized Features" in feature_groups_dict:
-        uncategorized = feature_groups_dict.pop("Uncategorized Features")
-        if uncategorized:
-            feature_groups_dict["Uncategorized Features"] = uncategorized
-
-    return feature_groups_dict
 
 def get_feature_groups_user_defined(cols, all_feature_groups):
     """Group columns using the caller's {group: [columns]} mapping.
@@ -1061,20 +971,16 @@ def coerce_majority_numeric_cols(df, skip_cols):
                 df[col] = converted
     return df, warning_msg
 
-def get_features(df, categorical_cols, use_data_extraction=True, unique_row_id_col=None,
-                 ignored_cols=None, feature_groups=None):
+def get_features(df, categorical_cols, unique_row_id_col, ignored_cols=None, feature_groups=None):
     """Coerce and retain numeric features, grouping them for analysis.
 
-    Extraction groups follow feature names; user-table groups come from the caller.
+    Groups come from the caller.
     Return (df, feature_groups, warnings, error), retaining identifiers and present
     categorical columns alongside the features and excluding ignored measurements.
 
     Pass the resolved row-ID name so generated digit strings stay out of numeric
-    coercion. None resolves it from configuration, generating row numbers if needed.
+    coercion.
     """
-    if unique_row_id_col is None:
-        df, unique_row_id_col = resolve_row_id_col(
-            df, get_unique_row_id_col(use_data_extraction))
     error_msg = ""
 
     # Skip conversion for columns the user explicitly ignores.
@@ -1085,12 +991,8 @@ def get_features(df, categorical_cols, use_data_extraction=True, unique_row_id_c
     # Ignore must also exclude columns that already have a numeric dtype.
     numeric_cols = [col for col in df.columns
                     if pd.api.types.is_numeric_dtype(df[col]) and col not in ignored]
-    if use_data_extraction:
-        feature_groups_dict = get_feature_groups_data_extraction(numeric_cols)
-    else:
-        # An empty caller-supplied mapping leaves all features ungrouped.
-        feature_groups_dict = get_feature_groups_user_defined(
-            numeric_cols, feature_groups or {})
+    # An empty mapping leaves all features ungrouped.
+    feature_groups_dict = get_feature_groups_user_defined(numeric_cols, feature_groups or {})
     all_numerical_features_cols = []
     for feature_group, cols in feature_groups_dict.items():
         all_numerical_features_cols.extend(cols)
@@ -1118,11 +1020,6 @@ def get_features(df, categorical_cols, use_data_extraction=True, unique_row_id_c
         was_were = "were" if len(dropped) > 1 else "was"
         warning_msg += (f"Warning: {len(dropped)} column{plural} {was_were} not analysed: "
                         f"{listed}{more}.\n")
-        if use_data_extraction:
-            # Extraction categorical names must match the file headers exactly.
-            warning_msg += ("If one of these is a categorical feature, add it under "
-                            "Categorical Features on the Home page — "
-                            "the name must match the column exactly.\n")
 
     df = df[columns_to_keep]
 

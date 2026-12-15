@@ -9,7 +9,6 @@ from streamlit.testing.v1 import AppTest
 
 from src import dataset_io, export_script
 from src.vis import dimension_reduction
-from src import analysis_config as acw
 from src.widgets import visualization_widgets as vw
 
 
@@ -180,10 +179,6 @@ def page(monkeypatch, install_page_table):
                           "patient": ["p1", "p2", "p3", "p4"] * 2,
                           "feature_x": [1., 2., 4., 3., 5., 7., 6., 8.],
                           "feature_y": [8., 4., 5., 7., 2., 6., 1., 3.]})
-    monkeypatch.setattr(acw, "get_categorical_cols_analysis",
-                        lambda *a, **k: ["treatment", "patient"])
-    monkeypatch.setattr(acw, "get_fov_name_col_analysis", lambda *a, **k: None)
-    monkeypatch.setattr(acw, "get_unique_row_id_col", lambda *a, **k: "cell_id")
     install_page_table(frame.copy(), {"Uncategorized Features": ["feature_x", "feature_y"]}, "cell_id", ",")
     seen = {}
 

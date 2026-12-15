@@ -46,7 +46,7 @@ def current_interpretation(state, uploaded_file, generation, args, scope_warning
     """Return (frame, feature_groups, upload_complete, row_id_col) for the confirmed decision.
 
     `args` is working_copy_arguments' result. The table is interpreted once per decision;
-    its messages are drawn on every call, as interpret_table drew them.
+    its messages are drawn on every call.
     """
     raw = current_read(state, uploaded_file, generation)[0]
     session = state[STATE_KEY]
@@ -57,7 +57,7 @@ def current_interpretation(state, uploaded_file, generation, args, scope_warning
         interpretation = dataset_io.interpret_frame(
             raw, args["categorical_cols"], args["unique_row_id_col"], None,
             ignored_cols=args["ignored_cols"], feature_groups=args["feature_groups"],
-            scope_warning=scope_warning, use_data_extraction=False)
+            scope_warning=scope_warning)
         session.decision_key, session.interpretation = decision_key, interpretation
     frame, feature_groups, upload_complete, row_id_col, warning_msg, error_msg = session.interpretation
     dataset_io.render_interpretation(upload_complete, warning_msg, error_msg)

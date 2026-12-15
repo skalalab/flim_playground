@@ -1151,7 +1151,6 @@ def test_dataset_warnings_share_one_section_across_loading_stages(
 def test_dataset_rejections_keep_errors_outside_the_warning_section(page, monkeypatch, stage):
     from streamlit.testing.v1 import AppTest
 
-    monkeypatch.setattr(dataset_io, "get_unique_row_id_col", lambda **kw: "cell_id")
     page["warning"] = "Warning: only the first sheet was read.\n"
     page["frame"]["Empty"] = None
     if stage == "read":

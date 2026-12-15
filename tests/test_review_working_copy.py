@@ -468,8 +468,8 @@ def test_columns_marked_numerical_that_hold_no_numbers_are_blocked():
     df = pd.DataFrame({"cell_id": ["c1", "c2"], "notes": ["ok", "fine"]})
     roles = {"cell_id": ROLE_ROW_ID, "notes": ROLE_NUMERICAL}
 
-    assert get_features(df.copy(), [], use_data_extraction=False,
-                        unique_row_id_col="cell_id", ignored_cols=[], feature_groups={})[3] != ""
+    assert get_features(df.copy(), [], unique_row_id_col="cell_id",
+                        ignored_cols=[], feature_groups={})[3] != ""
     assert review_blocking_reason(df, roles) != ""
 
 

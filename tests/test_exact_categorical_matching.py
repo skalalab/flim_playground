@@ -86,24 +86,13 @@ def test_match_col_name_is_not_inlined_into_exported_scripts():
     assert "match_col_name" not in src
 
 
-# Actionable extraction warnings
+# Prune warnings
 
-def test_dropped_columns_point_at_the_home_page_for_extraction_data():
-    """Unmatched extraction categoricals produce advice to correct their Configuration names."""
-    df = pd.DataFrame({"cell_id": ["a", "b"], "Treatments": ["x", "y"],
-                       "feat": [1.0, 2.0]})
-    _out, _groups, warning, error = dataset_io.get_features(
-        df, ["treatment"], use_data_extraction=True, unique_row_id_col="cell_id")
-    assert error == ""
-    assert "Treatments" in warning
-    assert "Home page" in warning
-
-
-def test_the_user_table_branch_does_not_point_at_the_home_page():
-    """A user table's names come off its own headers, so that advice would misdirect."""
+def test_the_prune_warning_does_not_point_at_the_home_page():
+    """A table's names come off its own headers, so the warning names the column and no Home page."""
     df = pd.DataFrame({"row": ["a", "b"], "notes": ["x", "y"], "feat": [1.0, 2.0]})
     _out, _groups, warning, error = dataset_io.get_features(
-        df, [], use_data_extraction=False, unique_row_id_col="row")
+        df, [], unique_row_id_col="row")
     assert error == ""
     assert "notes" in warning
     assert "Home page" not in warning

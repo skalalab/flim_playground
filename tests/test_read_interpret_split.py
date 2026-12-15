@@ -1,12 +1,10 @@
-"""read_table validates structure without consulting config; interpret_table applies
+"""read_table validates structure without consulting config; interpret_frame applies
 explicit column roles and groups. Review can inspect raw headers between the two.
-load_table composes them for the Data Extraction branch.
 """
 import sys
 from pathlib import Path
 
 import pandas as pd
-import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -27,17 +25,10 @@ def _real_upload(df, suffix=".csv"):
     return _uploaded_file(buf.getvalue(), buf.name)
 
 
-def _explode(*_a, **_k):
-    raise AssertionError("config was read")
-
-
 # ------------------------------------------------------------- read_table
 
-def test_read_table_reads_no_config(monkeypatch):
-    """read_table returns the frame even when every config accessor raises."""
-    monkeypatch.setattr(dataset_io, "get_unique_row_id_col", _explode)
-    monkeypatch.setattr(dataset_io, "get_fov_name_col_analysis", _explode)
-
+def test_read_table_reads_no_config():
+    """read_table returns the frame from the file alone, with no roles supplied."""
     df, _meta, delimiter, warning, error = dataset_io.read_table(_real_upload(_frame()))
 
     assert error == ""
@@ -66,15 +57,12 @@ def test_read_table_reports_a_structural_problem_without_rendering():
     assert error != ""
 
 
-# --------------------------------------------------------- interpret_table
+# --------------------------------------------------------- interpret_frame
 
-def test_interpret_table_takes_roles_as_arguments_not_from_config(monkeypatch):
+def test_interpret_frame_takes_roles_as_arguments_not_from_config():
     """Roles arrive as arguments, so a UI-picked name works exactly like a saved one."""
-    monkeypatch.setattr(dataset_io, "get_unique_row_id_col", _explode)
-    monkeypatch.setattr(dataset_io, "get_fov_name_col_analysis", _explode)
-
-    out, groups, complete, row_id = dataset_io.interpret_table(
-        _frame(), ["treatment"], "cell_id", "", use_data_extraction=False)
+    out, groups, complete, row_id = dataset_io.interpret_frame(
+        _frame(), ["treatment"], "cell_id", "")[:4]
 
     assert complete is True
     assert row_id == "cell_id"
@@ -84,9 +72,9 @@ def test_interpret_table_takes_roles_as_arguments_not_from_config(monkeypatch):
 
 def test_the_grouping_is_an_argument_like_the_roles():
     """Unsaved working-copy groups reach interpretation through explicit arguments."""
-    _out, groups, complete, _row_id = dataset_io.interpret_table(
+    _out, groups, complete, _row_id = dataset_io.interpret_frame(
         _frame(), ["treatment"], "cell_id", "",
-        feature_groups={"lifetime": ["feat"]}, use_data_extraction=False)
+        feature_groups={"lifetime": ["feat"]})[:4]
 
     assert complete is True
     assert groups == {"lifetime": ["feat"]}
@@ -97,9 +85,8 @@ def test_the_ignored_columns_are_an_argument_too():
     df = pd.DataFrame({"cell_id": ["a", "b"], "treatment": ["DMSO", "PBS"],
                        "feat": [1.0, 2.0], "plate": [3, 4]})
 
-    out, groups, _complete, _row_id = dataset_io.interpret_table(
-        df, ["treatment"], "cell_id", "", ignored_cols=["plate"],
-        use_data_extraction=False)
+    out, groups, _complete, _row_id = dataset_io.interpret_frame(
+        df, ["treatment"], "cell_id", "", ignored_cols=["plate"])[:4]
 
     assert [col for cols in groups.values() for col in cols] == ["feat"]
     assert "plate" not in out.columns
@@ -107,56 +94,34 @@ def test_the_ignored_columns_are_an_argument_too():
 
 def test_an_empty_group_map_puts_everything_in_uncategorized():
     """No groups is an answer, and there is nowhere else to look for one."""
-    _out, groups, _complete, _row_id = dataset_io.interpret_table(
-        _frame(), ["treatment"], "cell_id", "", feature_groups={},
-        use_data_extraction=False)
+    _out, groups, _complete, _row_id = dataset_io.interpret_frame(
+        _frame(), ["treatment"], "cell_id", "", feature_groups={})[:4]
 
     assert groups == {"Uncategorized Features": ["feat"]}
 
 
 def test_omitting_the_grouping_reads_no_config_at_all():
     """Omitted groups mean no groups, without consulting the active profile or widget modules."""
-    _out, groups, _complete, _row_id = dataset_io.interpret_table(
-        _frame(), ["treatment"], "cell_id", "", use_data_extraction=False)
+    _out, groups, _complete, _row_id = dataset_io.interpret_frame(
+        _frame(), ["treatment"], "cell_id", "")[:4]
 
     assert groups == {"Uncategorized Features": ["feat"]}
     assert not hasattr(dataset_io, "get_all_feature_groups")
 
 
-def test_interpret_table_invents_a_row_id_when_none_is_named():
-    """A blank name still means "number the rows", the same as through load_table."""
-    out, _groups, complete, row_id = dataset_io.interpret_table(
-        _frame(), ["treatment"], "", "", use_data_extraction=False)
+def test_interpret_frame_invents_a_row_id_when_none_is_named():
+    """A blank name means "number the rows"."""
+    out, _groups, complete, row_id = dataset_io.interpret_frame(
+        _frame(), ["treatment"], "", "")[:4]
 
     assert complete is True
     assert row_id == "Row number"
     assert list(out["Row number"]) == ["1", "2"]
 
 
-def test_interpret_table_rejects_a_named_row_id_the_frame_lacks():
-    out, groups, complete, _row_id = dataset_io.interpret_table(
-        _frame(), ["treatment"], "missing_id", "", use_data_extraction=False)
+def test_interpret_frame_rejects_a_named_row_id_the_frame_lacks():
+    out, groups, complete, _row_id = dataset_io.interpret_frame(
+        _frame(), ["treatment"], "missing_id", "")[:4]
 
     assert complete is False
     assert out is None and groups is None
-
-
-# --------------------------------------------------------------- composition
-
-@pytest.mark.parametrize("suffix", [".csv", ".tsv", ".xlsx"])
-def test_load_table_still_returns_what_the_two_halves_produce(
-        suffix, monkeypatch, isolated_config_paths):
-    """Extraction load_table matches read_table plus interpret_table on every read branch."""
-    monkeypatch.setattr(dataset_io, "get_unique_row_id_col", lambda *a, **k: "cell_id")
-    monkeypatch.setattr(dataset_io, "get_fov_name_col_analysis", lambda *a, **k: "")
-
-    combined = dataset_io.load_table(_real_upload(_frame(), suffix), ["treatment"])
-    df, _meta, delimiter, scope_warning, error = dataset_io.read_table(_real_upload(_frame(), suffix))
-    assert error == ""
-    stepwise = dataset_io.interpret_table(df, ["treatment"], "cell_id", "",
-                                          scope_warning=scope_warning)
-
-    assert combined[2] is stepwise[2] is True          # upload_complete
-    assert combined[3] == delimiter                    # separator baked into exports
-    assert combined[4] == stepwise[3] == "cell_id"     # resolved row id
-    assert list(combined[0].columns) == list(stepwise[0].columns)

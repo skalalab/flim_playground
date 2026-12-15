@@ -101,12 +101,13 @@ def test_clearing_forgets_the_upload(reads):
     assert len(reads) == 2
 
 
-def test_interpret_table_draws_its_warnings_and_no_success_line(monkeypatch):
+def test_render_interpretation_draws_its_warnings_and_no_success_line(monkeypatch):
     drawn = []
     monkeypatch.setattr(dataset_io, "_render_warning", lambda message: drawn.append(("warning", message)))
     monkeypatch.setattr(dataset_io.st, "write", lambda text: drawn.append(("write", text)))
     frame = pd.DataFrame({"id": ["a", "b"], "g": ["x", "y"], "v": [1.0, None]})
-    out = dataset_io.interpret_table(frame, ["g"], "id", None, use_data_extraction=False)
+    out = dataset_io.interpret_frame(frame, ["g"], "id", None)
+    dataset_io.render_interpretation(out[2], out[4], out[5])
     # The role summary's emoji is the sign that the table loaded; a line of its own was removed.
     assert out[2] is True and len(drawn) == 1 and drawn[0][0] == "warning" and "NaN" in drawn[0][1]
 
@@ -209,7 +210,7 @@ def test_the_stored_table_is_not_modified_by_the_page(page):
                                   at.session_state._review_group_names)
     fresh = dataset_io.interpret_frame(
         _frame(), args["categorical_cols"], args["unique_row_id_col"], None,
-        ignored_cols=args["ignored_cols"], feature_groups=args["feature_groups"], use_data_extraction=False)[0]
+        ignored_cols=args["ignored_cols"], feature_groups=args["feature_groups"])[0]
     session = at.session_state["_table_session"]
     pd.testing.assert_frame_equal(session.interpretation[0], fresh)
     assert at.session_state.analysis_columns == list(fresh.columns)

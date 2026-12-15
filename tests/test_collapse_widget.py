@@ -14,7 +14,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src import dataset_io
 from src.collapse import collapse_rows
 from src.column_roles import code_span
-from src import analysis_config as acw
 from src.widgets import visualization_widgets as vw
 
 PAGE = str(Path(__file__).resolve().parents[1] / "pages" / "data_analysis.py")
@@ -48,9 +47,6 @@ def page(monkeypatch, install_page_table):
     from streamlit.testing.v1 import AppTest
 
     frame = _replicate_frame()
-    monkeypatch.setattr(acw, "get_categorical_cols_analysis",
-                        lambda *a, **k: ["treatment", "dish", "day", "image_name"])
-    monkeypatch.setattr(acw, "get_fov_name_col_analysis", lambda *a, **k: "image_name")
     install_page_table(frame, {"Uncategorized Features": [FEATURE]}, "cell_id", ",")
 
     def _run(**session):
