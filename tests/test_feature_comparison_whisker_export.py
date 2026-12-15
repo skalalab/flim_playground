@@ -42,7 +42,7 @@ def _state(*, separated=False, logged=False, collapsed=False, encoded=False, col
         "show_group_counts": True, "point_size": 8, "axis_label_size": 12,
         "legend_size": 10, "colormap": "tab10",
         "method_params": {
-            "selected_var": "value", "overlay": "Boxplot", "add_boxplot": True,
+            "selected_var": "value", "overlay": "Boxplot",
             "collapse_by": "dish" if collapsed else None, "log_y": logged,
             "connect_means": False, "effect_size_method": "None",
             "statistical_test": "None",

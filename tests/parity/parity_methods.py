@@ -161,7 +161,7 @@ def feature_comparison(separate_by, effect_size, statistical_test="Welch's t-tes
                        method_params={"selected_var": VAR, "effect_size_method": effect_size,
                                       "mean_or_median": "mean",
                                       "statistical_test": statistical_test,
-                                      "log_y": False, "add_boxplot": False,
+                                      "log_y": False, "overlay": "None",
                                       "connect_means": False,
                                       "effect_size_threshold": thresh,
                                       "selected_pairs": None, "custom_order": None,

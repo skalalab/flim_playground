@@ -72,7 +72,7 @@ def _feature_comparison_params(**overrides):
         "mean_or_median": None,
         "statistical_test": "None",
         "log_y": False,
-        "add_boxplot": False,
+        "overlay": "None",
         "connect_means": False,
         "effect_size_threshold": 0.0,
         "custom_order": None,
@@ -1320,7 +1320,7 @@ def test_feature_comparison_boxplot_shows_mean(tmp_path, monkeypatch):
     """App's boxplot shows the mean (boxmean=True); export must enable showmeans."""
     state = _base_state(
         "Feature Comparison", categorical_cols=["treatment"], color_by=["treatment"],
-        method_params=_feature_comparison_params(selected_var="feature_a", add_boxplot=True))
+        method_params=_feature_comparison_params(selected_var="feature_a", overlay="Boxplot"))
     script = generate_script(state)
     assert "showmeans=True" in script
 
@@ -2379,7 +2379,7 @@ def test_a_decoration_coarser_than_the_replicate_still_applies(tmp_path, monkeyp
 
 
 def test_a_collapsed_script_compiles_and_runs(tmp_path, monkeypatch):
-    ns = _run_script(tmp_path, _collapse_state(add_boxplot=True), _replicate_df(), monkeypatch)
+    ns = _run_script(tmp_path, _collapse_state(overlay="Boxplot"), _replicate_df(), monkeypatch)
     assert len(ns["df"]) == 6
 
 

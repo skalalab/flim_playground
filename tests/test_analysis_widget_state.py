@@ -39,7 +39,7 @@ st.session_state.pop("saved_controls", None)
     "tsne_hyperParams_widget()",
     "gmm_hyperParams_widget()",
     "comparison_pair_widget([('A', 'B'), ('A', 'C')])",
-    "histogram_bin_width_widget(np.linspace(1., 101., 50), key='hist_bin_width_Area')",
+    "histogram_bin_width_widget(np.linspace(1., 101., 50), key='analysis_control_hist_bin_width_raw_Area')",
     *[f"classifier_hyperparams_widget({name!r})" for name in (
         "Random Forest", "Gradient Boosting", "SVM", "Logistic Regression")],
 ])
@@ -73,7 +73,7 @@ def test_histogram_width_is_valid_after_the_data_range_narrows():
     controls = """
 data_max = st.session_state.get('data_max', 101.)
 st.session_state.edges = histogram_bin_width_widget(
-    np.linspace(1., data_max, 50), key='hist_bin_width_Area')
+    np.linspace(1., data_max, 50), key='analysis_control_hist_bin_width_raw_Area')
 """
     at = AppTest.from_string(_APP.format(controls=controls)).run(timeout=30)
     at.number_input[0].set_value(20.).run(timeout=30)

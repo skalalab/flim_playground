@@ -12,14 +12,12 @@ def _overlay_app():
     st.session_state["chosen"] = comparison_overlay_widget("value", ["treatment"], None, collapse)
 
 
-def test_overlay_reuses_the_boxplot_slot_and_migrates_legacy_selection():
-    at = AppTest.from_function(_overlay_app)
-    at.session_state["add_boxplot_value_treatment_"] = True
-    at.run()
+def test_overlay_offers_none_and_boxplot_without_collapse():
+    at = AppTest.from_function(_overlay_app).run()
     assert not at.exception
     assert at.selectbox[1].label == "Overlay"
     assert at.selectbox[1].options == ["None", "Boxplot"]
-    assert at.selectbox[1].value == "Boxplot"
+    assert at.selectbox[1].value == "None"
     assert not at.checkbox
 
 

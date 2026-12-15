@@ -167,7 +167,7 @@ def test_initialization_preserves_an_explicitly_empty_shared_picker(method):
 
 
 def test_fc_subcolor_and_fd_modes_preserve_independent_intent():
-    at = new({"method": "FC", vw.AS_COLOUR_KEY: True, vw.PICKER_COL_KEY: "patient",
+    at = new({"method": "FC", vw.POINT_MODE_KEY: "subcolor", vw.PICKER_COL_KEY: "patient",
               vw.OPACITY_BY_KEY: "dish"})
     assert at.button_group(key=vw.POINT_MODE_KEY).value == "subcolor"
     at.selectbox(key="method").set_value("FD")

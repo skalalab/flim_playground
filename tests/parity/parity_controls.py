@@ -305,7 +305,7 @@ def run_fc(ctrl, tag):
         "mean_or_median": ctrl.get("mean_or_median"),
         "statistical_test": ctrl.get("statistical_test", "None"),
         "log_y": log_y,
-        "add_boxplot": ctrl.get("add_boxplot", False),
+        "overlay": "Boxplot" if ctrl.get("add_boxplot") else "None",
         "connect_means": ctrl.get("connect_means", False),
         "effect_size_threshold": get_effect_size_threshold_capture(
             {}, ctrl.get("effect_size_method", "None"), VAR, ctrl.get("separate_by")),

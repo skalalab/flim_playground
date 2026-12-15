@@ -252,10 +252,7 @@ def test_other_methods_keep_independent_opacity_across_feature_comparison(page):
 
 
 @pytest.mark.parametrize("legacy, expected_mode, expected_column", [
-    ({vw.AS_COLOUR_KEY: True, vw.PICKER_COL_KEY: "dish", vw.OPACITY_BY_KEY: "day"},
-     "subcolor", "dish"),
-    ({vw.AS_COLOUR_KEY: False, vw.PICKER_COL_KEY: "dish", vw.OPACITY_BY_KEY: "day"},
-     "shape", "dish"),
+    ({vw.PICKER_COL_KEY: "dish", vw.OPACITY_BY_KEY: "day"}, "shape", "dish"),
     ({vw.OPACITY_BY_KEY: "day"}, "opacity", "day"),
 ])
 def test_legacy_encoding_migrates_once(page, legacy, expected_mode, expected_column):

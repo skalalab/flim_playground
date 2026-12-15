@@ -415,7 +415,7 @@ def _config_lines(state: dict) -> list[str]:
     lines.append(f"MEAN_OR_MEDIAN = {mp.get('mean_or_median')!r}")
     lines.append(f"STATISTICAL_TEST = {mp.get('statistical_test', 'None')!r}")
     lines.append(f"LOG_Y = {mp.get('log_y', False)!r}")
-    overlay = mp.get("overlay", "Boxplot" if mp.get("add_boxplot", False) else "None")
+    overlay = mp.get("overlay", "None")
     lines.append(f"OVERLAY = {overlay!r}  # 'None', 'Boxplot', or 'SuperPlot'; SuperPlot requires an export generated with Collapse by")
     lines.append(f"CONNECT_MEANS = {mp.get('connect_means', False)!r}")
     lines.append(f"EFFECT_SIZE_THRESHOLD = {mp.get('effect_size_threshold', 0.0)!r}")

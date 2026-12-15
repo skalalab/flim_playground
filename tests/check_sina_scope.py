@@ -173,7 +173,7 @@ def render_export(df, channels):
         "analysis_columns": None, "point_size": 8, "axis_label_size": 14,
         "legend_size": 9, "colormap": "tab10", "show_group_counts": False,
         "custom_order": None,
-        "method_params": {"selected_var": VAR, "log_y": False, "add_boxplot": True,
+        "method_params": {"selected_var": VAR, "log_y": False, "overlay": "Boxplot",
                           "effect_size_method": "None", "mean_or_median": "Mean",
                           "statistical_test": "None"},
     }

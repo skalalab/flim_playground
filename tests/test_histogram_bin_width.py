@@ -88,16 +88,6 @@ def test_raw_and_log_views_keep_independent_custom_bin_widths():
         assert at.session_state[log_key] == pytest.approx(.00001234567)
 
 
-@pytest.mark.parametrize("logged,width", [(False, .037), (True, .00001234567)])
-def test_existing_shared_width_migrates_to_its_active_scale(logged, width):
-    at = AppTest.from_function(_plot_app)
-    at.session_state.logged = logged
-    at.session_state["hist_bin_width_Signal"] = width
-    _run(at)
-    assert at.number_input[0].key != "hist_bin_width_Signal"
-    assert at.number_input[0].value == pytest.approx(width)
-
-
 def test_scale_named_features_do_not_inherit_another_features_width():
     at = _run(AppTest.from_function(_plot_app))
     default_width = at.number_input[0].value
@@ -124,7 +114,6 @@ def test_page_export_captures_the_active_scale_bin_width(monkeypatch, can_log, i
     at.radio[1].set_value("Feature Histogram")
     at.session_state["analysis_control_hist_bin_width_raw_Signal"] = .037
     at.session_state["analysis_control_hist_bin_width_log10_Signal"] = .00001234567
-    at.session_state["hist_bin_width_Signal"] = .08
 
     for logged in (True, False):
         expected = .00001234567 if logged and can_log else .037

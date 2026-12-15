@@ -235,25 +235,6 @@ def test_statistics_stay_on_primary_data_while_brackets_clear_raw_values(
     assert min(bracket[0].get_ydata()) > raw.max()
 
 
-@pytest.mark.parametrize("legacy", [False, True])
-def test_overlay_defaults_from_legacy_boxplot_but_explicit_none_takes_precedence(
-    tmp_path, monkeypatch, legacy
-):
-    source = _source(separate=False)
-    state = _state(overlay="None", separate_by=None)
-    state["method_params"].pop("overlay")
-    state["method_params"]["add_boxplot"] = legacy
-    ns = _run(tmp_path / "legacy", monkeypatch, state, source)
-    assert ns.get("OVERLAY") == ("Boxplot" if legacy else "None")
-    assert len(ns["ax"].patches) == (2 if legacy else 0)
-    assert all(artist.get_sizes() == pytest.approx([state["point_size"] ** 2])
-               for artist in _points(ns, 2))
-    state["method_params"]["overlay"] = "None"
-    plain = _run(tmp_path / "explicit", monkeypatch, state, source)
-    assert not plain["ax"].patches
-    np.testing.assert_allclose(_offsets(ns, 2), _offsets(plain, 2))
-
-
 @pytest.mark.parametrize("channels", ["none", "opacity", "shape", "combined", "dropped"])
 @pytest.mark.parametrize("point_size", [0.5, 8])
 def test_layers_reuse_effective_styles_with_independent_group_density_jitter(
@@ -355,9 +336,8 @@ def test_selected_statistical_only_bracket_clears_intermediate_group_in_its_sect
                                                  ns["x_positions"][(day, "drug")]]
 
 
-def test_explicit_boxplot_works_with_stale_false_legacy_setting(tmp_path, monkeypatch):
+def test_explicit_boxplot_draws_boxes_without_superplot_layers(tmp_path, monkeypatch):
     state = _state(overlay="Boxplot", separate_by=None)
-    state["method_params"]["add_boxplot"] = False
     ns = _run(tmp_path, monkeypatch, state, _source(separate=False))
     assert ns["OVERLAY"] == "Boxplot"
     assert len(ns["ax"].patches) == 2

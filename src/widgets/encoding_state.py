@@ -5,10 +5,8 @@ from src.column_roles import code_span
 POINT_MODES = ("opacity", "subcolor", "shape")
 
 
-def initial_point_encoding(picker_column, as_colour=False, opacity_column=None):
-    """Migrate legacy controls, preferring the shared picker's existing intent."""
-    if as_colour:
-        return "subcolor", picker_column
+def initial_point_encoding(picker_column, opacity_column=None):
+    """Pick the first point mode, preferring the shared picker's existing intent."""
     if picker_column is not None:
         return "shape", picker_column
     if opacity_column is not None:

@@ -30,8 +30,6 @@ from src.widgets.laser_rate_widget import laser_rate_input
 
 # Explicit keys preserve selections when labels or option lists change.
 COLOR_BY_KEY = "vis_encoding_color_by"
-# Read only when migrating a session from the previous Shape/Subcolor switch.
-AS_COLOUR_KEY = "vis_encoding_as_colour"
 POINT_MODE_KEY = "vis_encoding_point_mode"
 _LAST_POINT_MODE_KEY = "vis_encoding_last_point_mode"
 # 2D Feature Distribution and Phasor Plot share this Opacity | Shape mode.
@@ -203,11 +201,7 @@ def _initialize_point_mode(mode_key=POINT_MODE_KEY, last_mode_key=_LAST_POINT_MO
         legacy_opacity = (st.session_state.get(OPACITY_BY_KEY)
                           if not merged_initialized and PICKER_COL_KEY not in st.session_state
                           else None)
-        mode, column = initial_point_encoding(
-            st.session_state.get(PICKER_COL_KEY),
-            "subcolor" in modes and st.session_state.get(AS_COLOUR_KEY, False),
-            legacy_opacity,
-        )
+        mode, column = initial_point_encoding(st.session_state.get(PICKER_COL_KEY), legacy_opacity)
         st.session_state[mode_key] = mode
         st.session_state[PICKER_COL_KEY] = column
     _retain_point_mode(mode_key, last_mode_key, modes)
@@ -261,13 +255,11 @@ def _encoding_columns(slots, merged_point_encoding):
 
 
 def comparison_overlay_widget(selected_var, color_by, separate_by, collapse_by):
-    """Reuse the boxplot slot, retaining legacy choices on the first render."""
+    """Overlay picker: None, Boxplot, or SuperPlot when Collapse by is set."""
     suffix = f"_{selected_var}_{'_'.join(color_by)}_{separate_by or ''}"
     key = f"comparison_overlay{suffix}"
     options = ["None", "Boxplot"] + (["SuperPlot"] if collapse_by else [])
-    if key not in st.session_state:
-        st.session_state[key] = "Boxplot" if st.session_state.get(f"add_boxplot{suffix}", False) else "None"
-    if st.session_state[key] not in options:
+    if st.session_state.get(key) not in options:
         st.session_state[key] = "None"
     with st.container(horizontal=True, vertical_alignment="center", width="content", gap="small"):
         st.caption(

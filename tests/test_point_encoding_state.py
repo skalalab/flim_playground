@@ -7,17 +7,15 @@ from src.widgets import visualization_widgets as vw
 
 
 @pytest.mark.parametrize(
-    "picker,as_colour,opacity,expected",
+    "picker,opacity,expected",
     [
-        (None, False, None, ("shape", None)),
-        ("patient", False, "dish", ("shape", "patient")),
-        ("patient", True, "dish", ("subcolor", "patient")),
-        (None, True, "dish", ("subcolor", None)),
-        (None, False, "dish", ("opacity", "dish")),
+        (None, None, ("shape", None)),
+        ("patient", "dish", ("shape", "patient")),
+        (None, "dish", ("opacity", "dish")),
     ],
 )
-def test_initial_mode_preserves_legacy_picker_intent(picker, as_colour, opacity, expected):
-    assert encoding_state.initial_point_encoding(picker, as_colour, opacity) == expected
+def test_initial_mode_preserves_legacy_picker_intent(picker, opacity, expected):
+    assert encoding_state.initial_point_encoding(picker, opacity) == expected
 
 
 @pytest.mark.parametrize(
@@ -121,7 +119,7 @@ def test_native_mode_changes_reuse_the_column_and_relabel_color_immediately():
 
 
 def test_clicking_the_active_segment_retains_its_mode_and_column():
-    at = _new_widget({vw.AS_COLOUR_KEY: True, vw.PICKER_COL_KEY: "patient"})
+    at = _new_widget({vw.POINT_MODE_KEY: "subcolor", vw.PICKER_COL_KEY: "patient"})
     assert len(at.get("button_group")) == 1
     at.get("button_group")[0].set_value(None)
     _run_widget(at)
@@ -130,7 +128,7 @@ def test_clicking_the_active_segment_retains_its_mode_and_column():
 
 
 def test_subcolor_without_groups_keeps_the_field_but_disables_its_mapping():
-    at = _new_widget({vw.AS_COLOUR_KEY: True, vw.PICKER_COL_KEY: "patient"})
+    at = _new_widget({vw.POINT_MODE_KEY: "subcolor", vw.PICKER_COL_KEY: "patient"})
     assert len(at.get("button_group")) == 1
     at.multiselect[0].set_value([])
     _run_widget(at)

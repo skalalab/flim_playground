@@ -258,10 +258,6 @@ def feature_histogram_plot(df, selected_var, color_by=None, colormap="tab10", lo
 
     width_keys = [histogram_bin_width_key(selected_var, scale) for scale in (False, True)]
     width_key = histogram_bin_width_key(selected_var, log_x)
-    legacy_key = f"hist_bin_width_{selected_var}"
-    if not any(key in st.session_state for key in width_keys) and legacy_key in st.session_state:
-        # The previous shared value belongs to the scale currently on screen.
-        st.session_state[width_key] = st.session_state[legacy_key]
     preserve_analysis_controls(st.session_state, width_keys)
     edges = histogram_bin_width_widget(df[selected_var].dropna(), key=width_key)
     prepared = prepare_histogram(df, selected_var, color_by, separate_by, bin_edges=edges)
