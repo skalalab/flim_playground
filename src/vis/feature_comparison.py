@@ -621,7 +621,7 @@ def feature_comparison_plot(df, unique_row_id_col, selected_var, color_by, opaci
             showline=False,
             tickfont=dict(color=theme_color)
         ),
-        showlegend=True, # Show legend entries based on the 'name' of each go.Box trace
+        showlegend=True,
         hovermode='closest', # Hover behavior
         margin=dict(l=50, r=20, t=50, b=bottom_margin), # Floor; xaxis.automargin grows it
     )
@@ -913,7 +913,7 @@ def _compute_bracket_position(x_start, x_end, region_max_y, positioning_metrics,
         drawn_annotations_list: List of previously drawn annotations (modified in-place).
 
     Returns:
-        (y_bracket_top, y_text_center, bracket_length) or None if positioning fails.
+        (y_bracket_top, y_text_center, bracket_length).
     """
     offset_abs = positioning_metrics['offset_from_data_abs']
     spacing_abs = positioning_metrics['vertical_spacing_abs']
@@ -1004,10 +1004,7 @@ def plan_effect_size_brackets(df, selected_var, group_column, pairs, position_ma
         region_max = frame.loc[frame[group_column].isin(spanned), selected_var].max(skipna=True)
         if pd.isna(region_max):
             region_max = 0 if fallback_y is None or pd.isna(fallback_y) else fallback_y
-        result = _compute_bracket_position(x_start, x_end, region_max, metrics, drawn)
-        if result is None:
-            continue
-        y_top, y_text, height = result
+        y_top, y_text, height = _compute_bracket_position(x_start, x_end, region_max, metrics, drawn)
         brackets.append({"pair": pair, "x_start": x_start, "x_end": x_end, "y_top": y_top,
                          "y_text": y_text, "height": height, "text": text,
                          "effect_size": effect_size, "p_value": p_value})

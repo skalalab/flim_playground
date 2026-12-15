@@ -237,9 +237,10 @@ def get_point_visual_mappings(
     overlap_point=True,
     colormap="tab10"
 ):
-    """
-    General helper for point-based visualizations to handle color_by, shape_by, and opacity_by.
-    Returns grouped DataFrame, color_map, shape_map, opacity_map, and group keys.
+    """Map color_by, shape_by, opacity_by and separate_by for point-based plots.
+
+    Return (groups, color_map, shape_map, opacity_map, separate_groups). `groups` is a
+    one-pass generator of ((color, shape, opacity, separate), frame) pairs in display order.
     """
     # Prepare color grouping
     color_by = color_by or []

@@ -498,10 +498,9 @@ def extract_fit_results(channel_name, decay_curves, results, num_components, shi
             t1_val = results["t1"][i]
             t2_val = results["t2"][i]
             t3_val = results["t3"][i]
-            # Calculate mean lifetime for 3 components (in original units, not converted)
+            # Calculate means in ns, then convert output lifetimes to ps.
             tm_ns = alpha1 * t1_val + alpha2 * t2_val + alpha3 * t3_val
             single_cell_features_fov[cell_id][f"{fit_feature_prefix}tm"] = tm_ns * 1000
-            # Calculate intensity weighted average lifetime for 3 components (in original units, not converted)
             single_cell_features_fov[cell_id][f"{fit_feature_prefix}tm_iw"] = (
                 ((alpha1 * (t1_val ** 2) + alpha2 * (t2_val ** 2) + alpha3 * (t3_val ** 2)) / tm_ns) * 1000 if tm_ns != 0 else 0.0
             )

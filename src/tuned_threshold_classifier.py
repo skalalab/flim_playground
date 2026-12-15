@@ -42,8 +42,6 @@ class TunedThresholdClassifierCV:
         self.scorer_ = None
         self._score_func = None  # Direct metric function for scoring
         self._original_estimator = None  # Store original unfitted estimator
-        self._cached_probas = None  # Cache probabilities for faster optimization
-        self._cached_y_val = None  # Cache validation labels
 
     def _predict_with_thresholds(self, y_proba, thresholds):
         """
