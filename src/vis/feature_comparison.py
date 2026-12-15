@@ -177,7 +177,7 @@ def feature_comparison_plot(df, unique_row_id_col, fov_name_col, selected_var, c
 
     # Apply log transform if requested (consistent with distribution_2d.py)
     if log_y:
-        if (df[selected_var] < 0).any() or (superplot and (source_df[selected_var] < 0).any()):
+        if (df[selected_var] <= 0).any() or (superplot and (source_df[selected_var] <= 0).any()):
             st.error(log_negative_error(selected_var))
             log_y = False
         else:

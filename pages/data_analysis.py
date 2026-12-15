@@ -731,11 +731,11 @@ with col2:
                         fit_settings.update(log_x=log_x, intersection=st.session_state.get("intersection_threshold", False))
                     else:
                         options = _distribution_options(selected_x, selected_y)
-                        # Negative values make 2D skip the requested log transform.
+                        # Zero or negative values make 2D skip the requested log transform.
                         # Describe the scale actually used for these means.
                         fit_settings.update(
-                            log_x=options["log_x"] and not (plot_df[selected_x] < 0).any(),
-                            log_y=options["log_y"] and not (plot_df[selected_y] < 0).any())
+                            log_x=options["log_x"] and not (plot_df[selected_x] <= 0).any(),
+                            log_y=options["log_y"] and not (plot_df[selected_y] <= 0).any())
                     export_context = dict(
                         dataset=(getattr(uploaded_file, "name", None), getattr(uploaded_file, "file_id", None)),
                         features=selected_columns, color_by=color_by, separate_by=separate_by,

@@ -162,7 +162,7 @@ _PREPARATION = """
 if LOG_X:
     df, _skipped_log = log10_columns(df, [SELECTED_VAR])
     if _skipped_log:
-        print("WARNING: Cannot apply log to " + str(SELECTED_VAR) + ": contains negative values.")
+        print("WARNING: Cannot apply log to " + str(SELECTED_VAR) + ": contains zero or negative values.")
         LOG_X = False
 """
 

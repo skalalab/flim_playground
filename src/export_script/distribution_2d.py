@@ -408,7 +408,7 @@ _LOG_2D_BLOCK = """
 df, _skipped_log = log10_columns(
     df, [column for column, enabled in ((SELECTED_X, LOG_X), (SELECTED_Y, LOG_Y)) if enabled])
 for _column in _skipped_log:
-    print(f"WARNING: Cannot apply log to {_column}: contains negative values.")
+    print(f"WARNING: Cannot apply log to {_column}: contains zero or negative values.")
 """
 
 

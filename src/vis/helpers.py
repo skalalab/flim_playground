@@ -18,19 +18,19 @@ from src.vis.plot_defaults import (
 
 
 def log_negative_error(var_name):
-    return f"Cannot apply log to {var_name}: contains negative values. {sad_emoji}"
+    return f"Cannot apply log to {var_name}: contains zero or negative values. {sad_emoji}"
 
 
 def log10_columns(df, columns):
     """Return a copy with log10(x + 1e-6) applied to ``columns``, and the columns skipped.
 
-    A column holding a negative value is left untouched and reported, so the caller
+    A column holding a zero or negative value is left untouched and reported, so the caller
     shows ``log_negative_error`` for it. Columns are handled in order.
     """
     df = df.copy()
     skipped = []
     for column in columns:
-        if (df[column] < 0).any():
+        if (df[column] <= 0).any():  # zero would become log10(1e-6) = -6, an outlier in every statistic
             skipped.append(column)
         else:
             df[column] = np.log10(df[column] + 1e-6)

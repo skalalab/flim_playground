@@ -393,8 +393,8 @@ if OVERLAY == "SuperPlot":
 _LOG_Y_BLOCK = """
 if LOG_Y:
     _log_values = source_df[SELECTED_VAR] if OVERLAY == "SuperPlot" else df[SELECTED_VAR]
-    if (_log_values < 0).any():
-        print("WARNING: Cannot apply log to " + str(SELECTED_VAR) + ": contains negative values.")
+    if (_log_values <= 0).any():
+        print("WARNING: Cannot apply log to " + str(SELECTED_VAR) + ": contains zero or negative values.")
         LOG_Y = False
     else:
         df = df.copy()
