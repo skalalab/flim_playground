@@ -47,17 +47,6 @@ def setup_environment():
     return main_script
 
 
-def get_platform_info():
-    """Get platform information for cross-platform compatibility"""
-    system = platform.system()
-    return {
-        'system': system,
-        'is_macos': system == 'Darwin',
-        'is_windows': system == 'Windows',
-        'is_linux': system == 'Linux'
-    }
-
-
 def find_free_port():
     """Find a free port for the Streamlit server"""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
@@ -264,11 +253,9 @@ def run_streamlit_app(main_script):
 
 def main():
     """Main function to launch the Streamlit app"""
-    platform_info = get_platform_info()
-
     print("="*60)
     print("Flim-Playground Launcher")
-    print(f"Platform: {platform_info['system']}")
+    print(f"Platform: {platform.system()}")
     print("="*60)
 
     try:

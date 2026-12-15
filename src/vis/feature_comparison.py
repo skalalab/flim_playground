@@ -1174,13 +1174,9 @@ def _density_at_points(y_values, grid_size=1024, bw_method='scott'):
     """
     y_values = np.asarray(y_values, dtype=float)
     finite = y_values[np.isfinite(y_values)]
-    # Reject degenerate inputs before building the increasing grid np.interp needs.
-    if len(finite) < 2 or np.ptp(finite) == 0:
-        return np.zeros_like(y_values)
-
     kde = _estimate_density_1d(y_values, bw_method=bw_method)
     if not isinstance(kde, gaussian_kde):
-        # _estimate_density_1d hit its LinAlgError fallback and returned zero_density.
+        # Degenerate input: no KDE, and no increasing grid for np.interp.
         return np.zeros_like(y_values)
 
     half = max(2, grid_size // 2)

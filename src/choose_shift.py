@@ -5,20 +5,16 @@ from src.fit_helper import create_progress_callback
 from src.file_io import get_decay_curves, get_irf
 
 
-def guess_shift(irf, curves, fit_free=False):
-    # Fit-free analysis uses per-curve shifts; fitting starts from their median.
-    def align_irf(irf, curve):
-        correlation = np.correlate(curve, irf, mode='full')
-        shift = np.argmax(correlation) - (len(irf) - 1)
-        return shift
+def guess_shift(irf, curves):
+    """Cross-correlation shift of each curve against the IRF, in whole bins.
+
+    Fit-free analysis uses the shifts themselves; fitting starts from their median.
+    """
     shifts = []
     for curve in curves:
-        shift = align_irf(irf, curve)
-        shifts.append(shift)
-    if fit_free:
-        return shifts
-    else:
-        return np.median(shifts)
+        correlation = np.correlate(curve, irf, mode='full')
+        shifts.append(np.argmax(correlation) - (len(irf) - 1))
+    return shifts
 
 @st.cache_data
 def choose_shift_fit_free(metadata_df, time_bins, input_type, channel_name):
@@ -30,7 +26,7 @@ def choose_shift_fit_free(metadata_df, time_bins, input_type, channel_name):
     if error_msg != "":
         return error_msg, None
 
-    shift_guess = guess_shift(irf, decay_curves.values(), fit_free=True)
+    shift_guess = guess_shift(irf, decay_curves.values())
     results = {"shift": shift_guess, "decay_id": list(decay_curves.keys())}
     return "", results
 
@@ -42,7 +38,7 @@ def choose_shift_fit(metadata_df, duration, time_bins, num_components, fitting_a
     error_msg, irf = get_irf(metadata_df, channel_name, time_bins)
     if error_msg != "":
         return error_msg, None
-    shift_guess = guess_shift(irf, decay_curves.values())
+    shift_guess = np.median(guess_shift(irf, decay_curves.values()))
     sample_decays = list(decay_curves.values())
     st.info(f"Estimating shifts for {channel_name} channel using {len(decay_curves)} sample curves...")
     shift_progress = st.progress(0)
