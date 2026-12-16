@@ -70,7 +70,7 @@ if COLLAPSE_BY:
     ax.scatter(
         replicate_means[g_col], replicate_means[s_col],
         color=[color_map[group][:3] for group in replicate_means[PHASOR_GROUP_COLUMN]],
-        s=(POINT_SIZE * SUPERPLOT_REPLICATE_SIZE_SCALE) ** 2, edgecolors='white',
+        s=(POINT_SIZE * SUPERPLOT_REPLICATE_SIZE_SCALE) ** 2, edgecolors='black',
         linewidths=SUPERPLOT_REPLICATE_LINE_WIDTH, label='_nolegend_', zorder=3,
     )
 """

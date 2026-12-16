@@ -113,7 +113,7 @@ def _export_means(tmp_path, monkeypatch, state):
     try:
         ns = runpy.run_path(str(path))
         ringed = [c for c in ns["ax"].collections
-                  if len(c.get_edgecolor()) and np.allclose(c.get_edgecolor()[0], 1)]
+                  if len(c.get_edgecolor()) and np.allclose(c.get_edgecolor()[0], (0, 0, 0, 1))]
         assert len(ringed) == 1
         xy = ringed[0].get_offsets()
         return data, np.asarray(xy)[np.argsort(np.asarray(xy)[:, 0])]
