@@ -471,13 +471,13 @@ with col1:
             if _pair:
                 select_feature(feature_groups_dict, "2d_x", _pair[0], st.session_state)
                 select_feature(feature_groups_dict, "2d_y", _pair[1], st.session_state)
-                st.session_state["analysis_control_all_pairs"] = False
+                st.session_state["analysis_control_explore"] = False
             # Each view hides the other's controls; keep both sets for switching back.
             preserve_analysis_controls(st.session_state, tuple(
                 key for key in st.session_state
                 if key.startswith(("ms_", "marginal_plot_type_selector_", "fit_regression_"))))
-            if st.toggle("All pairs", key="analysis_control_all_pairs",
-                         help="Show the correlation of every pair of the picked features. "
+            if st.toggle("Explore mode", key="analysis_control_explore",
+                         help="Pick many features and see the correlation of every pair. "
                               "Click a cell to open that pair's plot."):
                 # The matrix is a view of this module under its own name from here on,
                 # so the 2D plot's branches below skip it.
@@ -572,7 +572,6 @@ with col2:
         point_based = method not in ["Feature Histogram", "Classification", "Hierarchical Clustering",
                                      "Correlation Matrix"]
         color_based = method not in [ "Classification"]
-        # Correlation Matrix draws one matrix per Separate-by level and Color-by group.
         separate_by_available = method in ["Feature Comparison", "Feature Histogram", "Dimension Reduction", "Phasor Plot", "2D Feature Distribution", "Correlation Matrix"]
         # Feature Comparison preserves group identity on the x axis when subcolor is used.
         subcolor_available = method in ["Feature Comparison"]
@@ -582,16 +581,22 @@ with col2:
                                          "Hierarchical Clustering", "Correlation Matrix"]
         fig = None
         if not filtered_df.empty:
+            # Explore mode pools every row into one matrix: the 2D plot's grouping and point
+            # controls stay in place, greyed out, for the pair a click opens.
+            explore = method == "Correlation Matrix"
             color_by, opacity_by, shape_by, separate_by, subcolor_by, collapse_by = visual_encoding_channels_widget(
                 filtered_df, categorical_cols, color_based=color_based,
-                point_based=point_based, separate_by_available=separate_by_available,
+                point_based=point_based or explore, separate_by_available=separate_by_available,
                 subcolor_available=subcolor_available, collapse_available=collapse_available,
                 separate_by_mode={"Dimension Reduction": "facets", "Phasor Plot": "subplots",
                                   "2D Feature Distribution": "distribution",
                                   "Feature Histogram": "histogram",
                                   "Hierarchical Clustering": "heatmap",
-                                  "Correlation Matrix": "matrix"}.get(method, "sections"),
+                                  "Correlation Matrix": "distribution"}.get(method, "sections"),
+                disabled=explore,
             )
+            if explore:
+                opacity_by = shape_by = None
             # Keep any notices about channels dropped by collapse beside their controls.
             collapse_note = st.container()
             if method == "Feature Comparison":
@@ -616,7 +621,9 @@ with col2:
 
             plot_df = filtered_df
             plot_row_id_col, plot_row_id_label = unique_row_id_col, row_id_label
-            # Correlation Matrix pairs its features itself, so it drops no rows first.
+            # Correlation Matrix pairs its features itself, so it drops no rows first. Its
+            # replicate means are the points the opened 2D plot shows: one per color group
+            # and section, so equal labels in two groups never merge.
             if collapse_by and (selected_columns or method == "Correlation Matrix") and not plot_df.empty:
                 plot_df, plot_row_id_col, _varied = collapse_rows(
                     filtered_df, collapse_by, [*color_by, separate_by],
@@ -716,9 +723,7 @@ with col2:
 
             elif method == "Correlation Matrix":
                 fig = correlation_matrix_plot(
-                    plot_df, selected_features, color_by, separate_by,
-                    show_counts=st.session_state.get("plot_show_group_counts", False),
-                    font_size=st.session_state.plot_axis_label_size - 2)
+                    plot_df, selected_features, font_size=st.session_state.plot_axis_label_size - 2)
 
             elif method in multivar_methods:
                 if method == "Dimension Reduction":
@@ -865,6 +870,9 @@ with col2:
                         # Its colour bar is the legend.
                         fig.update_coloraxes(colorbar_tickfont_size=st.session_state.plot_legend_size,
                                              colorbar_title_font_size=st.session_state.plot_legend_size)
+                        # The names keep the size fitted to the feature count.
+                        fig.update_xaxes(tickfont_size=fig.layout.meta["label_size"])
+                        fig.update_yaxes(tickfont_size=fig.layout.meta["label_size"])
                     facet_event = None
                     # A chart past the server's message limit or the browser's string
                     # limit would only show a raw error; explain it and keep the controls.
@@ -896,8 +904,8 @@ with col2:
                             # The fragment's last lines rerun the app for it.
                             st.session_state["_matrix_pair"] = _pair
                             st.session_state["_plot_needs_rebuild"] = True
-                        st.caption("Pearson r on raw values, within each panel; each pair uses the rows "
-                                   "where both features have values"
+                        st.caption("Pearson r on raw values over every filtered row; each pair uses the "
+                                   "rows where both features have values"
                                    + (f", averaged per {code_span(collapse_by)} first. " if collapse_by else ". ")
                                    + ("Click a cell to open that pair's plot."
                                       if any(trace.type != "heatmap" for trace in fig.data)
@@ -950,9 +958,7 @@ with col2:
                     show_colormap = len(color_by) > 0 and method != "Correlation Matrix"
                     plot_config_widget(point_based=point_based, show_colormap=show_colormap,
                                        show_count_toggle=show_colormap or method == "Feature Histogram" or (
-                                           method in ("Dimension Reduction", "Phasor Plot", "2D Feature Distribution",
-                                                      "Correlation Matrix") and bool(separate_by)) or (
-                                           method == "Correlation Matrix" and bool(color_by)))
+                                           method in ("Dimension Reduction", "Phasor Plot", "2D Feature Distribution") and bool(separate_by)))
 
                     _extra = {"derived_export": derived_export, "export_names_valid": export_names_valid}
                     if method in univar_methods:

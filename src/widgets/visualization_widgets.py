@@ -273,8 +273,12 @@ def comparison_overlay_widget(selected_var, color_by, separate_by, collapse_by):
             "Overlay", options, key=key, label_visibility="collapsed", width=160)
 
 
-def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=True, point_based=True, separate_by_available=False, subcolor_available=False, collapse_available=False, separate_by_mode="sections"):
-    """Choose visual mappings and grouping independently of point decorations."""
+def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=True, point_based=True, separate_by_available=False, subcolor_available=False, collapse_available=False, separate_by_mode="sections", disabled=False):
+    """Choose visual mappings and grouping independently of point decorations.
+
+    ``disabled`` greys out Separate by, Color by and the point decorations, keeping
+    their values on screen: Explore mode does not use them. Collapse by stays live.
+    """
     preserve_analysis_controls(st.session_state, SEPARATION_KEYS)
     histogram = separate_by_mode == "histogram"
     point_based = point_based and not histogram
@@ -288,7 +292,6 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
         preserve_analysis_controls(st.session_state, (COLLAPSE_BY_KEY,))
     distribution = separate_by_mode == "distribution"
     heatmap = separate_by_mode == "heatmap"
-    matrix = separate_by_mode == "matrix"
     subplots = separate_by_mode == "subplots"
     two_modes = distribution or subplots
     merged_point_encoding = point_based and (subcolor_available or two_modes)
@@ -355,7 +358,7 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
                 separate_by = st.multiselect(
                     "Separate by", present_categories, key=DR_SEPARATE_BY_KEY,
                     max_selections=2,
-                    select_all=False,
+                    select_all=False, disabled=disabled,
                     help="Choose up to two categorical columns. One selected feature "
                          "creates one column of maps. With two, the first sets rows "
                          "and the second sets columns. "
@@ -363,7 +366,7 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
                 )
             elif subplots or distribution or histogram:
                 separate_by = _pruned_selectbox(
-                    "Separate by", present_categories, key=separator_key,
+                    "Separate by", present_categories, key=separator_key, disabled=disabled,
                     help=("Show a separate histogram section for each category. "
                          "Histograms and GMM fits use individual observations within each "
                          "category and color group. The separation column cannot also be "
@@ -379,7 +382,8 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
                          "cannot also be used for Color by."))
             else:
                 separate_by = _pruned_selectbox(
-                    "Separate by", available_categories, key="analysis_control_separate_by")
+                    "Separate by", available_categories, key="analysis_control_separate_by",
+                    disabled=disabled)
 
     available_for_color = [cat for cat in available_categories
                            if facets or cat != separate_by]
@@ -429,7 +433,7 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
                         "Point encoding", modes, selection_mode="single",
                         format_func=str.title, key=mode_key,
                         on_change=_retain_point_mode, args=(mode_key, last_mode_key, modes),
-                        label_visibility="collapsed",
+                        label_visibility="collapsed", disabled=disabled,
                         help=("**Opacity** varies point transparency across ordered "
                              "categories. **Shape** changes the marker for each category. "
                              "The selected column follows the active mode; clear it to "
@@ -444,7 +448,7 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
                     )
                     column = _picker_selectbox(
                         PICKER_LABELS[point_mode], available_for_decoration,
-                        disabled=point_mode == "subcolor" and not effective_color,
+                        disabled=disabled or point_mode == "subcolor" and not effective_color,
                         label_visibility="collapsed",
                     )
                     opacity_by, shape_by, subcolor_by = point_encoding_channels(
@@ -452,14 +456,14 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
                     )
             else:
                 shape_by = _picker_selectbox(PICKER_LABELS["shape"],
-                                             available_for_decoration)
+                                             available_for_decoration, disabled=disabled)
 
     with cols[at["color"]]:
         color_by = st.multiselect(
             color_multiselect_label(merged_point_encoding, point_mode == "subcolor"),
             available_for_color,
             key=COLOR_BY_KEY,
-            select_all=False,
+            select_all=False, disabled=disabled,
             help=("Groups that share a color. Histograms and GMM fits use individual "
                  "observations within each category and color group."
                  if histogram else
@@ -511,10 +515,6 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
                      "group, holding the MEAN of every selected feature over its cells; "
                      "the clustering then compares these means."
                      if heatmap else
-                     "One row per value of this column within each panel, holding the "
-                     "MEAN of every feature over its cells; each matrix then correlates "
-                     "these replicate means."
-                     if matrix else
                      "One point per value of this column within each color group, "
                      "holding the MEAN X and Y of cells with both measurements. "
                      "Marginal distributions, 2D GMM, Pearson r, and regression "
@@ -524,7 +524,7 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
     if "opacity" in at:
         with cols[at["opacity"]]:
             opacity_by = _pruned_selectbox("Opacity by", available_for_decoration,
-                                           OPACITY_BY_KEY)
+                                           OPACITY_BY_KEY, disabled=disabled)
 
     return color_by, opacity_by, shape_by, separate_by, subcolor_by, collapse_by
 

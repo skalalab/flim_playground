@@ -1,4 +1,4 @@
-"""All pairs view of 2D Feature Distribution: Pearson r of the picked features, and the
+"""Explore mode of 2D Feature Distribution: Pearson r of the picked features, and the
 cell click that opens a pair's plot.
 
 `pairwise_pearson` must give each pair's Pearson r over the rows where both features
@@ -23,6 +23,7 @@ from src.feature_labels import format_feature_label
 from src.vis import correlation_matrix
 from src.vis.correlation_matrix import clicked_pair, correlation_matrix_plot, pairwise_pearson
 from src.widgets.selection_widgets import feature_display_to_column, select_feature
+from src.widgets.visualization_widgets import COLLAPSE_BY_KEY, FD_SEPARATE_BY_KEY
 
 _PAGE = str(Path(__file__).resolve().parents[1] / "pages" / "data_analysis.py")
 
@@ -116,10 +117,35 @@ def test_features_sharing_a_display_label_keep_their_own_rows():
                           "area": rng.normal(size=50)})
     fig = correlation_matrix_plot(frame, [*pair, "area"])
     heatmap, _points = fig.data
-    # Hover shows the categories: the real names, so the two rows stay apart and tell.
+    # The categories are the real names, so the two rows stay apart even though they print alike.
     assert list(heatmap.y) == list(heatmap.x) == [*pair, "area"]
-    assert list(fig.layout.yaxis.ticktext) == [format_feature_label(c) for c in (*pair, "area")]
+    # The printed names are aliases; "area" prints as it is.
+    assert dict(fig.layout.yaxis.labelalias) == {c: format_feature_label(c) for c in pair}
     assert not fig.layout.annotations           # one matrix, no panel titles
+
+
+def _wide_frame(count):
+    rng = np.random.default_rng(6)
+    return pd.DataFrame(rng.normal(size=(40, count)), columns=[f"f{i:03d}" for i in range(count)])
+
+
+@pytest.mark.parametrize("count, size", [
+    (6, 22),        # few features keep the requested size
+    (30, 13),       # the names shrink so every column still has its own
+    (40, 10),       # down to the smallest size
+    (41, 10),       # past it the browser leaves names out
+])
+def test_names_shrink_to_fit_before_any_is_skipped(count, size):
+    """Plotly names every category that has 1.2 font sizes of room, at the drawn size."""
+    fig = correlation_matrix_plot(_wide_frame(count), [f"f{i:03d}" for i in range(count)], font_size=22)
+    assert fig.layout.meta["label_size"] == size
+    for axis in (fig.layout.xaxis, fig.layout.yaxis):
+        assert axis.tickmode == "auto" and axis.tickfont.size == size
+    # Every column has its room on a plot as narrow as the assumed one, down to the smallest size.
+    assert count > 40 or correlation_matrix.PLOT_WIDTH_PX / count >= 1.2 * size
+    # A row is as tall as its name, so every row is named up to 90 features.
+    plot_px = fig.layout.height - fig.layout.margin.t - 40 - int(4 * size * 0.6)    # "f000"
+    assert plot_px / count >= 1.2 * size
 
 
 _GRID_FEATURES = ["tau", "intensity", "area"]
@@ -220,7 +246,9 @@ _X_MENU = "2d_x_menu_Uncategorized Features"
 _Y_MENU = "2d_y_menu_Uncategorized Features"
 _COLOR = "vis_encoding_color_by"
 _PICKER = "vis_encoding_picker_col"
-_ALL_PAIRS = "analysis_control_all_pairs"
+_SEPARATE = FD_SEPARATE_BY_KEY
+_COLLAPSE = COLLAPSE_BY_KEY
+_ALL_PAIRS = "analysis_control_explore"
 _EXPORT = "Export the entire analysis as a Python script"
 
 
@@ -314,34 +342,36 @@ def test_the_matrix_correlates_only_the_picked_features(page):
 
     at.multiselect(key=_PICKS).set_value(["tau", "area"])
     _run(at)
-    at.multiselect(key=_COLOR).set_value([])
-    _run(at)
     (points,) = _heatmaps(at)
     assert points["y"] == ["tau", "tau", "area", "area"]
-    assert not _exports(at)
     assert any("Pearson r" in str(c.value) for c in at.caption)
-    # The shared styling controls; no point channel.
+    assert not _exports(at)
+    # The shared styling controls, without the point size.
     assert any(w.label == "Axis Label Font Size" for w in at.number_input)
-    assert _PICKER not in _keys(at, "selectbox")
+    assert not any(w.label == "Point Size" for w in at.number_input)
 
 
-def test_groups_split_the_matrix_and_collapse_reaches_each_panel(page):
-    at = _open_matrix()
+def test_grouping_is_greyed_out_and_never_splits_the_matrix(page):
+    at = _open("**Bivariate**", "2D Feature Distribution")
+    at.selectbox(key=_SEPARATE).set_value("day")
+    _run(at)
+    at.toggle(key=_ALL_PAIRS).set_value(True)
+    _run(at)
     at.multiselect(key=_PICKS).set_value(["tau", "intensity", "area"])
     _run(at)
-    at.multiselect(key=_COLOR).set_value(["treatment"])
-    _run(at)
-    at.selectbox(key="analysis_control_separate_by").set_value("day")
-    _run(at)
-    traces = _heatmaps(at)
-    assert len(traces) == 4
-    assert all("<b>n:</b> 6<br>" in trace["hovertemplate"] for trace in traces)
+    # Still on screen with their values, and off.
+    assert at.multiselect(key=_COLOR).value == ["treatment"] and at.multiselect(key=_COLOR).disabled
+    assert at.selectbox(key=_SEPARATE).value == "day" and at.selectbox(key=_SEPARATE).disabled
+    assert at.selectbox(key=_PICKER).disabled
+    assert not at.selectbox(key=_COLLAPSE).disabled
+    (points,) = _heatmaps(at)                   # one matrix over all 24 cells
+    assert "<b>n:</b> 24<br>" in points["hovertemplate"]
 
-    at.selectbox(key="vis_encoding_collapse_by").set_value("dish")
+    # Replicate means are taken inside each treatment and day, as the opened plot draws them.
+    at.selectbox(key=_COLLAPSE).set_value("dish")
     _run(at)
-    traces = _heatmaps(at)
-    assert len(traces) == 4
-    assert all("<b>n:</b> 2<br>" in trace["hovertemplate"] for trace in traces)
+    (points,) = _heatmaps(at)
+    assert "<b>n:</b> 8<br>" in points["hovertemplate"]
     assert any("averaged per" in str(c.value) for c in at.caption)
 
 
@@ -391,4 +421,4 @@ def test_a_clicked_cell_opens_that_pairs_plot(page):
     at.toggle(key=_ALL_PAIRS).set_value(True)
     _run(at)
     assert at.multiselect(key=_PICKS).value == ["tau", "intensity", "area"]
-    assert len(_heatmaps(at)) == 2      # one per treatment, the default Color by
+    assert len(_heatmaps(at)) == 1

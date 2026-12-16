@@ -1,4 +1,4 @@
-"""All pairs view of 2D Feature Distribution: Pearson r of every picked feature pair.
+"""Explore mode of 2D Feature Distribution: Pearson r of every picked feature pair.
 
 `pairwise_pearson` is pure; `correlation_matrix_plot` draws it with one hidden point per
 cell, and `clicked_pair` reads the pair a click on one selected. The view has no export.
@@ -71,6 +71,11 @@ MAX_MATRIX_CELLS = 1_000_000    # one 1,000-feature matrix, or fewer features in
 # shortcut: past this the matrix draws without its click layer, which sends two names per
 # cell; send cell positions instead if larger matrices need the click.
 CLICKABLE_CELLS = 100_000
+MIN_LABEL_PX = 10       # feature names shrink to this before any is skipped
+# The server never learns the chart's width, so the name size is fitted to a narrow plot.
+# The browser then decides which names fit the real one: a wider plot only gains room.
+PLOT_WIDTH_PX = 480
+NAME_PITCH = 1.2        # Plotly names a category when it has this many font sizes of room
 
 
 def correlation_panels(frame, color_by=(), separate_by=None):
@@ -119,7 +124,11 @@ def correlation_matrix_plot(frame, features, color_by=(), separate_by=None, *,
     names = [html.escape(str(feature)) for feature in features]
     labels = [format_feature_label(feature) for feature in features]
     n_rows, n_cols = len(sections), len(groups)
-    single_px = min(max(12 * len(features), 300), 1200)
+    panel_px = PLOT_WIDTH_PX // n_cols
+    # Fit before skipping: the names shrink until every column has room for its own, and
+    # each row is as tall as its name. Only past MIN_LABEL_PX are names left out.
+    label_size = max(MIN_LABEL_PX, min(font_size, int(panel_px / len(features) / NAME_PITCH)))
+    single_px = min(max(int(NAME_PITCH * label_size + 2) * len(features), 300), 1200)
     row_px = max(200, single_px // n_cols)
     split = bool(color_by or separate_by)
     cells = len(features) ** 2 * len(panels)
@@ -163,24 +172,24 @@ def correlation_matrix_plot(frame, features, color_by=(), separate_by=None, *,
                     row=i + 1, col=j + 1)
 
     theme_color = get_context_theme_color()
-    # Rows keep every label down to the tick font. shortcut: columns assume a ~480 px
-    # wide plot, because the server never learns the chart's width.
-    row_every = -(-len(features) // max(row_px // (font_size + 1), 1))
-    column_every = -(-len(features) // max(480 // n_cols // (font_size + 2), 1))
-    axis = dict(type="category", tickmode="array", showgrid=False, automargin=True,
-                tickfont=dict(color=theme_color))
+    # Automatic ticks: the browser names as many features as the drawn size has room for,
+    # and names the rest as a dragged zoom spreads them out. The names stay the categories
+    # (two columns can share a display label); the alias only changes what is printed.
+    axis = dict(type="category", tickmode="auto", showgrid=False, automargin=True,
+                tickfont=dict(color=theme_color, size=label_size),
+                labelalias={name: label for name, label in zip(names, labels) if name != label})
     # Fixed to the cells' edges, first row on top: the hidden points would pad an
     # automatic range, leaving a blank border where a click lands on the wrong cell.
     edges = [-0.5, len(features) - 0.5]
-    fig.update_xaxes(**axis, tickvals=names[::column_every], ticktext=labels[::column_every],
-                     tickangle=-90, range=edges)
-    fig.update_yaxes(**axis, tickvals=names[::row_every], ticktext=labels[::row_every],
-                     range=edges[::-1])
+    fig.update_xaxes(**axis, tickangle=-90, range=edges)
+    fig.update_yaxes(**axis, range=edges[::-1])
     fig.update_annotations(font_color=theme_color)
     # The rotated x labels sit under the matrices; reserve their length so they do not
     # squeeze the plot (labels hold markup such as <sub>, which takes no width).
-    label_px = int(max(len(re.sub(r"<[^>]+>", "", label)) for label in labels) * font_size * 0.6)
+    label_px = int(max(len(re.sub(r"<[^>]+>", "", label)) for label in labels) * label_size * 0.6)
     fig.update_layout(
+        # The page's shared styling resets tick fonts; it reads the fitted size back from here.
+        meta=dict(label_size=label_size),
         height=height + gap_px + 40 + label_px, margin=dict(t=gap_px + 20),
         # No cutoff: the nearest hidden point is the cell under the pointer.
         hoverdistance=-1,
