@@ -338,7 +338,7 @@ def _export_script_button(method, uploaded_file, categorical_cols, color_by, opa
 
     _render_export_button(state, method)
 
-multivar_methods = ["Dimension Reduction", "Classification", "Hierarchical Clustering"]
+multivar_methods = ["Dimension Reduction", "Hierarchical Clustering", "Classification"]
 # Show Phasor Plot until a loaded frame rules it out. Loading below updates this
 # availability and reruns if the method list needs to change.
 _frame_loaded = st.session_state.get("vis_df") is not None
