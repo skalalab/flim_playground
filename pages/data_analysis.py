@@ -295,6 +295,13 @@ def _export_script_button(method, uploaded_file, categorical_cols, color_by, opa
             "hyperParam_dict": extra_params.get("hyperParam_dict", {}),
             "facet_focus": extra_params.get("facet_focus"),
         }
+    elif method == "Hierarchical Clustering":
+        mp = {
+            "selected_features": extra_params.get("selected_features", []),
+            "linkage": extra_params.get("linkage", "ward"),
+            "distance": extra_params.get("distance", "euclidean"),
+            "collapse_by": extra_params.get("collapse_by"),
+        }
     elif method == "Classification":
         classify_by = list(st.session_state.get("classify_by_multiselect", []))
         mp = {
@@ -728,7 +735,7 @@ with col2:
                         distance=distance.lower(), row_id_col=plot_row_id_col, row_id_label=plot_row_id_label,
                         colormap=st.session_state.plot_colormap,
                         font_size=st.session_state.plot_axis_label_size - 2,
-                        legend_size=st.session_state.plot_legend_size)
+                        show_counts=st.session_state.get("plot_show_group_counts", False))
 
             if fig is not None:
                 if data_export_ready:
@@ -803,9 +810,7 @@ with col2:
                         focus_facet_figure(fig, facet_focus)
                     fig = apply_plot_styling(fig, st.session_state.plot_point_size, st.session_state.plot_axis_label_size, st.session_state.plot_legend_size)
                     if method == "Hierarchical Clustering":
-                        # The colour bar and the bar legend's column titles follow the legend size.
-                        fig.update_coloraxes(colorbar_tickfont_size=st.session_state.plot_legend_size,
-                                             colorbar_title_font_size=st.session_state.plot_legend_size)
+                        # The bar legend's column titles follow the legend size.
                         fig.update_layout(legend_grouptitlefont_size=st.session_state.plot_legend_size)
                     facet_event = None
                     # A chart past the server's message limit or the browser's string
@@ -873,8 +878,7 @@ with col2:
                     st.subheader("📊 Plot Styling")
                     show_colormap = len(color_by) > 0
                     plot_config_widget(point_based=point_based, show_colormap=show_colormap,
-                                       show_count_toggle=(show_colormap and method != "Hierarchical Clustering")
-                                       or method == "Feature Histogram" or (
+                                       show_count_toggle=show_colormap or method == "Feature Histogram" or (
                                            method in ("Dimension Reduction", "Phasor Plot", "2D Feature Distribution") and bool(separate_by)))
 
                     _extra = {"derived_export": derived_export, "export_names_valid": export_names_valid}
@@ -908,9 +912,12 @@ with col2:
                         _extra["dr_method"] = dr_method
                         _extra["hyperParam_dict"] = hyperParam_dict
                         _extra["facet_focus"] = facet_focus
-                    # shortcut: no export module yet; add one after the user has tried it.
-                    if method != "Hierarchical Clustering":
-                        _export_script_button(method, uploaded_file, categorical_cols, color_by, opacity_by, shape_by, separate_by, subcolor_by, delimiter=delimiter, **_extra)
+                    elif method == "Hierarchical Clustering":
+                        _extra["selected_features"] = list(selected_features)
+                        _extra["linkage"] = linkage_method.lower()
+                        _extra["distance"] = distance.lower()
+                        _extra["collapse_by"] = collapse_by
+                    _export_script_button(method, uploaded_file, categorical_cols, color_by, opacity_by, shape_by, separate_by, subcolor_by, delimiter=delimiter, **_extra)
 
                     # Requests raised by this run's widgets (the reorder flag, a palette
                     # pruned by plot_config_widget, a facet click) are known only here.

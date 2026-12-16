@@ -209,8 +209,8 @@ def test_page_draws_the_heatmap_with_linkage_and_no_separate_by(page):
     assert "Linkage" in [radio.label for radio in at.radio]
     labels = [w.label for w in (*at.multiselect, *at.selectbox)]
     assert "Separate by" not in labels and "Shape by" not in labels
-    # Color by defaults to treatment, but the bars have no group counts to show.
-    assert "plot_show_group_counts" not in [box.key for box in at.checkbox]
+    # Color by defaults to treatment, so its legend can carry group counts.
+    assert "plot_show_group_counts" in [box.key for box in at.checkbox]
 
 
 def test_collapse_by_clusters_replicate_means(page, monkeypatch):
@@ -317,7 +317,7 @@ def test_page_offers_distance_above_linkage_with_a_bullet_per_option(page, monke
     seen = {}
 
     def capture(frame, features, color_by, method, **kwargs):
-        seen.update(distance=kwargs["distance"], legend_size=kwargs["legend_size"])
+        seen.update(distance=kwargs["distance"])
         return go.Figure()
 
     monkeypatch.setattr(hc, "hierarchical_clustering_plot", capture)
@@ -325,7 +325,6 @@ def test_page_offers_distance_above_linkage_with_a_bullet_per_option(page, monke
     labels = [radio.label for radio in at.radio]
     assert labels.index("Distance") == labels.index("Linkage") - 1
     assert seen["distance"] == "correlation"
-    assert seen["legend_size"] == at.session_state["plot_legend_size"]
     # Explained in the "?" tooltip like the app's other controls, one bullet per option.
     for label, options in (("Distance", ["Euclidean", "Correlation"]), ("Linkage", ["Ward", "Average", "Complete"])):
         radio = at.radio[labels.index(label)]
@@ -368,7 +367,7 @@ def _many_rows(rows=60, wells=60):
     frame["cell"] = [f"c{i}" for i in range(rows)]
     frame["well"] = [f"well {i % wells}" for i in range(rows)]
     return hc.hierarchical_clustering_plot(frame, ["a", "b", "c"], ["well"], "ward", row_id_col="cell",
-                                           row_id_label="cell", legend_size=18)
+                                           row_id_label="cell")
 
 
 def _below_plot_px(fig):
@@ -386,7 +385,6 @@ def test_z_colour_bar_lies_under_the_plot_at_the_bottom_right(fig):
     assert bar.orientation == "h" and bar.lenmode == "pixels"
     assert bar.x == 1 and bar.xanchor == "right" and bar.y < 0 and bar.yanchor == "top"
     assert _below_plot_px(fig)[1] >= 50
-    assert fig.layout.legend.y == 1 and fig.layout.legend.yanchor == "top"
 
 
 def test_z_colour_bar_goes_under_the_cell_labels():
@@ -411,3 +409,54 @@ def test_one_extreme_cell_does_not_wash_out_the_colours():
     # The extreme row sits near z = 17; the limit follows the other 299 rows instead.
     assert hc.color_limit(z) == pytest.approx(np.percentile(np.abs(z[1:]), 99), rel=0.05)
     assert hc.color_limit(z) < np.abs(z).max() / 10
+
+
+def test_group_counts_go_into_the_bar_legend_when_asked():
+    frame = TOY.assign(treatment=["ctrl", "ctrl", "ctrl", "drug"])
+    def names(show_counts):
+        fig = hc.hierarchical_clustering_plot(frame, FEATURES, ["treatment"], "ward", row_id_col="cell",
+                                              row_id_label="cell", show_counts=show_counts)
+        return [t.name for t in fig.data if t.type == "scatter" and t.legendgroup == "treatment"]
+    assert names(False) == ["ctrl", "drug"]
+    assert [n.split("<br>")[0] for n in names(True)] == ["ctrl", "drug"]
+    assert ["n=3" in names(True)[0], "n=1" in names(True)[1]] == [True, True]
+
+
+def test_page_exports_its_clustering_settings(page, monkeypatch):
+    from src import export_script
+
+    seen = {}
+
+    def capture_export(state):
+        seen["state"] = state
+        return "# captured analysis"
+
+    monkeypatch.setattr(export_script, "generate_script", capture_export)
+    # The fixture has two features, too few for correlation, so stand in for the chart.
+    monkeypatch.setattr(hc, "hierarchical_clustering_plot", lambda *args, **kwargs: go.Figure())
+    _open_method(**{vw.COLOR_BY_KEY: ["treatment"], vw.COLLAPSE_BY_KEY: "dish",
+                    "analysis_control_hc_linkage": "Average", "analysis_control_hc_distance": "Correlation"})
+    assert seen["state"]["method"] == "Hierarchical Clustering"
+    assert seen["state"]["method_params"] == {"selected_features": ["feature_x", "feature_y"],
+                                              "linkage": "average", "distance": "correlation",
+                                              "collapse_by": "dish"}
+
+
+def test_colour_bar_is_read_like_an_axis():
+    # Ticks at the axis tick size and "Z score" at the axis label size, as the export draws them.
+    bar = hc.hierarchical_clustering_plot(TOY, FEATURES, [], "ward", row_id_col="cell", row_id_label="cell",
+                                          font_size=22).layout.coloraxis.colorbar
+    assert (bar.tickfont.size, bar.title.font.size) == (22, 24)
+
+
+@pytest.mark.parametrize("color_by", [["treatment"], ["treatment", "mouse"]])
+def test_legend_starts_level_with_the_top_of_the_heatmap(color_by):
+    fig = plot(color_by=color_by)
+    heat_top = fig.layout["yaxis" + heat_rows(fig)[0].yaxis[1:]].domain[1]
+    assert fig.layout.legend.y == pytest.approx(heat_top) and fig.layout.legend.yanchor == "top"
+
+
+def test_the_colour_scale_and_hover_name_it_z_score():
+    fig = plot()
+    assert fig.layout.coloraxis.colorbar.title.text == "Z score"
+    assert "Z score" in heat_rows(fig)[0].hovertemplate

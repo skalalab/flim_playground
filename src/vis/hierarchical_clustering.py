@@ -19,8 +19,8 @@ from src.natural_sort import natural_key
 from src.navigation import data_extraction_available
 from src.table_budget import format_bytes, memory_budget_bytes
 
-from .helpers import create_color_map, hover_field
-from .plot_defaults import DEFAULT_LEGEND_FONT_SIZE, get_context_theme_color
+from .helpers import create_color_map, format_group_label, hover_field
+from .plot_defaults import get_context_theme_color
 
 
 def cluster_matrix(values, method, distance="euclidean"):
@@ -157,7 +157,7 @@ def _stepped_colorscale(colors):
 
 def hierarchical_clustering_plot(frame, features, color_by, method, *, distance="euclidean",
                                  row_id_col, row_id_label, colormap="tab10", font_size=12,
-                                 legend_size=DEFAULT_LEGEND_FONT_SIZE):
+                                 show_counts=False):
     """Clustered z-score heatmap: cell tree, heatmap with the feature tree beside it, one bar per Color-by column.
 
     Color-by columns only label the columns; they take no part in the clustering.
@@ -220,7 +220,8 @@ def hierarchical_clustering_plot(frame, features, color_by, method, *, distance=
         for category in categories:
             # The shape apply_plot_styling treats as a legend ghost, so it resizes and keeps each one.
             fig.add_trace(go.Scatter(
-                x=[None], y=[None], mode="markers", name=html.escape(category), showlegend=True,
+                x=[None], y=[None], mode="markers", showlegend=True,
+                name=format_group_label(html.escape(category), int((labels == category).sum()), show_counts),
                 legendgroup=column, legendgrouptitle_text=html.escape(str(column)),
                 marker=dict(symbol="square", color=colors[column, category], size=12), hoverinfo="skip"),
                 row=1, col=1)
@@ -234,7 +235,7 @@ def hierarchical_clustering_plot(frame, features, color_by, method, *, distance=
             z=z32[None, :, f], x=xs, y=[position], text=ids[None, :], customdata=raw32[None, :, f],
             coloraxis="coloraxis", meta={"feature": features[f]},
             hovertemplate=(hover_field(row_id_label, "%{text}") + hover_field(features[f], "%{customdata:.4g}")
-                           + hover_field("z", "%{z:.2f}") + "<extra></extra>")),
+                           + hover_field("Z score", "%{z:.2f}") + "<extra></extra>")),
             row=heat_row, col=1)
     labels = []
     for f in columns:
@@ -269,14 +270,18 @@ def hierarchical_clustering_plot(frame, features, color_by, method, *, distance=
     # which Plotly caps and moves by its own rules when it runs past the plot.
     limit = color_limit(z)
     bar_top_px = label_px + 12
-    bottom_px = bar_top_px + int(2.8 * legend_size) + 14 + 16   # title, bar, ticks, room
+    # Read like an axis: tick labels at font_size, the "Z score" title at the axis label size.
+    bottom_px = bar_top_px + int(1.4 * (2 * font_size + 2)) + 14 + 16   # title, bar, ticks, room
     fig.update_layout(
         height=plot_px + 10 + bottom_px, margin=dict(t=10, b=bottom_px),
         showlegend=bool(color_by),
-        legend=dict(y=1, yanchor="top", font_color=theme_color, grouptitlefont_color=theme_color),
+        # Level with the top of the heatmap, read from its panel so it follows the layout.
+        legend=dict(y=fig.get_subplot(heat_row, 1).yaxis.domain[1], yanchor="top",
+                    font_color=theme_color, grouptitlefont_color=theme_color),
         coloraxis=dict(cmin=-limit, cmax=limit, colorscale="RdBu", reversescale=True,
-                       colorbar=dict(title=dict(text="z", side="top", font=dict(color=theme_color)),
-                                     tickfont=dict(color=theme_color), orientation="h",
+                       colorbar=dict(title=dict(text="Z score", side="top",
+                                                font=dict(color=theme_color, size=font_size + 2)),
+                                     tickfont=dict(color=theme_color, size=font_size), orientation="h",
                                      lenmode="pixels", len=150, thickness=14,
                                      x=1, xanchor="right", y=-bar_top_px / plot_px, yanchor="top",
                                      tickvals=[-limit, 0, limit],

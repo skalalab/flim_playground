@@ -13,7 +13,7 @@ from src.export_labels import EXPORT_METHODS
 
 PACKAGE = Path(export_script.__file__).parent
 METHOD_NAMES = {"Feature Comparison", "Feature Histogram", "2D Feature Distribution",
-                "Phasor Plot", "Dimension Reduction", "Classification"}
+                "Phasor Plot", "Dimension Reduction", "Classification", "Hierarchical Clustering"}
 SHARED_MODULES = ("__init__.py", "skeleton.py", "mpl_helpers.py")
 
 
@@ -54,6 +54,8 @@ _PARAMS = {
     "Dimension Reduction": {"selected_features": ["F1", "F2"], "dr_method": "PCA", "hyperParam_dict": {}},
     "Classification": {"selected_features": ["F1", "F2"], "classification_method": "Random Forest",
                        "classify_by": ["treatment"], "classify_classes": ["a", "b"]},
+    "Hierarchical Clustering": {"selected_features": ["F1", "F2"], "linkage": "ward", "distance": "euclidean",
+                                "collapse_by": "dish"},
 }
 
 

@@ -10,6 +10,7 @@ from src.export_script import (
     distribution_2d,
     feature_comparison,
     feature_histogram,
+    hierarchical_clustering,
     phasor,
 )
 from src.export_script.feature_comparison import get_effect_size_threshold_capture
@@ -32,7 +33,7 @@ __all__ = ["METHODS", "MethodSpec", "_build_read_call", "generate_script",
 # One entry per method module, keyed by the display name the page sends as state["method"].
 METHODS = {spec.name: spec for spec in (
     feature_comparison.SPEC, feature_histogram.SPEC, distribution_2d.SPEC,
-    phasor.SPEC, dimension_reduction.SPEC, classification.SPEC)}
+    phasor.SPEC, dimension_reduction.SPEC, classification.SPEC, hierarchical_clustering.SPEC)}
 
 # A method with no module still gets a runnable script that says so.
 UNSUPPORTED = MethodSpec(
