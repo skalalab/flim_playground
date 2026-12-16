@@ -189,7 +189,10 @@ def correlation_matrix_plot(frame, features, color_by=(), separate_by=None, *,
     label_px = int(max(len(re.sub(r"<[^>]+>", "", label)) for label in labels) * label_size * 0.6)
     fig.update_layout(
         # The page's shared styling resets tick fonts; it reads the fitted size back from here.
-        meta=dict(label_size=label_size),
+        # ...and gives the chart the width at which every column has room for its name:
+        # the columns at the rows' pitch, the row names, the colour bar.
+        meta=dict(label_size=label_size,
+                  min_width_px=n_cols * int(NAME_PITCH * label_size + 2) * len(features) + label_px + 130),
         height=height + gap_px + 40 + label_px, margin=dict(t=gap_px + 20),
         # No cutoff: the nearest hidden point is the cell under the pointer.
         hoverdistance=-1,

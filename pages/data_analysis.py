@@ -897,9 +897,14 @@ with col2:
                     elif method == "Phasor Plot":
                         phasor_chart(fig, key=f"plot_chart_{method}")
                     elif method == "Correlation Matrix":
-                        _pair = clicked_pair(dimension_reduction_chart(
-                            fig, key=f"plot_chart_{method}",
-                            on_select="rerun", selection_mode="points"), selected_features)
+                        # As wide as its column names need; a narrower panel scrolls sideways.
+                        st.html("<style>.st-key-explore_matrix{overflow-x:auto}"
+                                ".st-key-explore_matrix>div{min-width:%dpx}</style>"
+                                % fig.layout.meta["min_width_px"])
+                        with st.container(key="explore_matrix"):
+                            _pair = clicked_pair(dimension_reduction_chart(
+                                fig, key=f"plot_chart_{method}",
+                                on_select="rerun", selection_mode="points"), selected_features)
                         if _pair:
                             # The pickers are already drawn; the next run sets them first.
                             # The fragment's last lines rerun the app for it.

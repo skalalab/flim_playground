@@ -146,6 +146,9 @@ def test_names_shrink_to_fit_before_any_is_skipped(count, size):
     # A row is as tall as its name, so every row is named up to 90 features.
     plot_px = fig.layout.height - fig.layout.margin.t - 40 - int(4 * size * 0.6)    # "f000"
     assert plot_px / count >= 1.2 * size
+    # The page gives the chart this width and scrolls sideways when its panel is narrower,
+    # so every column is named too, whatever the feature count.
+    assert (fig.layout.meta["min_width_px"] - int(4 * size * 0.6) - 130) / count >= 1.2 * size
 
 
 _GRID_FEATURES = ["tau", "intensity", "area"]
