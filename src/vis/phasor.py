@@ -279,7 +279,7 @@ def _add_replicate_means(fig, df, panels, collapse_by, group_col, g_col, s_col,
                 text=rows[label_col].to_numpy(), hovertemplate=hover,
                 legendgroup=str(group), showlegend=False, meta=meta,
                 marker=dict(color=color_map[group].rsplit(",", 1)[0] + ", 1.0)",
-                            line=dict(color="white", width=SUPERPLOT_REPLICATE_LINE_WIDTH))))
+                            line=dict(color=get_context_theme_color(), width=SUPERPLOT_REPLICATE_LINE_WIDTH))))
 
 
 def phasor_plot(df, unique_row_id_col, selected_channel, color_by=[], shape_by=None, opacity_by=None, colormap="tab10", f=0.08, harmonic=1, row_id_label="ID", separate_by: str | None = None, collapse_by: str | None = None):

@@ -54,7 +54,9 @@ def drawn(traces):
     return xy[np.argsort(xy[:, 0])]
 
 
-def test_means_sit_over_their_cells_one_per_replicate_and_color():
+@pytest.mark.parametrize("theme", ["black", "white"])
+def test_means_sit_over_their_cells_one_per_replicate_and_color(theme, monkeypatch):
+    monkeypatch.setattr(phasor, "get_context_theme_color", lambda: theme)
     data = frame()
     fig, _ = phasor.phasor_plot(data, "id", "ch1", color_by=["treatment"],
                                 collapse_by="image")
@@ -65,7 +67,7 @@ def test_means_sit_over_their_cells_one_per_replicate_and_color():
     for trace in means:
         assert trace.legendgroup in cells and not trace.showlegend
         assert trace.marker.color == cells[trace.legendgroup].rsplit(",", 1)[0] + ", 1.0)"
-        assert trace.marker.line.color == "white"
+        assert trace.marker.line.color == theme
         assert all(label.endswith("(n=10)") for label in trace.text)  # 5 cells on each day
     styled = helpers.apply_plot_styling(fig, 6, 14, 12)
     assert {t.marker.size for t in replicates(styled)} == {9}

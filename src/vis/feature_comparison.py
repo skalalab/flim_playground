@@ -374,7 +374,7 @@ def feature_comparison_plot(df, unique_row_id_col, selected_var, color_by, opaci
         trace_kwargs = dict(mode='markers', hovertemplate=final_hovertemplate)
         if superplot:
             marker_kwargs.update(size=point_size * SUPERPLOT_REPLICATE_SIZE_SCALE,
-                                 line=dict(width=SUPERPLOT_REPLICATE_LINE_WIDTH, color='DarkSlateGrey'))
+                                 line=dict(width=SUPERPLOT_REPLICATE_LINE_WIDTH, color=theme_color))
             trace_kwargs['meta'] = {"superplot_role": "replicate"}
         if scatter_cls is go.Scatter:
             # Only SVG traces support zorder; WebGL box outlines use above-layer shapes.

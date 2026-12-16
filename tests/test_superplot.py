@@ -102,6 +102,7 @@ def test_styling_keeps_smaller_fainter_cells_and_shared_counted_legends(controls
     assert all(np.allclose(t.marker.opacity, 1) for t in layer(fig, "replicate"))
     assert {t.marker.line.width for t in layer(fig, "observation")} == {0}
     assert {t.marker.line.width for t in layer(fig, "replicate")} == {1.5}
+    assert {t.marker.line.color for t in layer(fig, "replicate")} == {"black"}  # the theme's
     assert len([t for t in fig.data if t.showlegend]) == 3
     assert all("n=2" in t.name for t in fig.data if t.showlegend)
     assert {t.legendgroup for t in layer(fig, "observation")} == {
