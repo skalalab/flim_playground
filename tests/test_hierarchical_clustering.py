@@ -210,6 +210,10 @@ def _open_method(**state):
 def test_page_draws_the_heatmap_with_linkage_and_no_separate_by(page):
     at = _open_method()
     assert at.get("plotly_chart"), [e.value for e in at.error] + [i.value for i in at.info]
+    # The page's own chart, after styling and the fragment's copy, still carries the legend's
+    # pixel drop: without it the browser script that keeps the legend off the bar does nothing.
+    assert '"legend_top_px"' in at.get("plotly_chart")[0].proto.spec
+    assert "hierarchical_clustering_plot" in at.get("html")[-1].proto.body
     assert "Linkage" in [radio.label for radio in at.radio]
     labels = [w.label for w in (*at.multiselect, *at.selectbox)]
     assert "Separate by" not in labels and "Shape by" not in labels
@@ -395,9 +399,23 @@ def test_z_colour_bar_heads_the_right_margin_with_the_legend_directly_under_it(f
     plot_px = fig.layout.height - fig.layout.margin.t - fig.layout.margin.b
     drop_px = (1 - legend.y) * plot_px
     assert legend.yanchor == "top" and drop_px > bar.ypad + 2.63 * bar.tickfont.size + 23
+    # That fraction is right at this height only. Expanded, Streamlit redraws at the window's
+    # height, so the figure carries the drop in pixels for the browser to turn into a fraction.
+    assert fig.layout.meta["legend_top_px"] == pytest.approx(drop_px)
     # Plotly caps the legend at the plot height, so it overhangs the plot by at most its drop.
     # A bottom margin that deep means it never pushes the margin, which is what unsettled the layout.
     assert fig.layout.margin.b >= drop_px
+
+
+def test_the_chart_widget_keeps_the_legend_drop_when_the_height_changes():
+    # In Chrome, 2026-12-16: expanding a figure taller than the window put the legend on the bar's
+    # numbers (-24 px at legend size 18), and a shorter figure left a gap. With the script the gap
+    # is the same normal, expanded and back, for 2 and 60 legend entries.
+    import inspect
+
+    from src.widgets import plot_layout
+    source = inspect.getsource(plot_layout.hierarchical_clustering_chart)
+    assert "meta?.legend_top_px" in source and "'legend.y'" in source and "_size.h" in source
 
 
 def test_the_bottom_margin_holds_the_cell_labels():

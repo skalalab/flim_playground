@@ -55,7 +55,8 @@ if fragment:
                 widgets.append((name, node.lineno))
             # The stale-figure work: copying the base figure and drawing any chart.
             if (name == "Figure" or name in ("dimension_reduction_chart", "square_2d_plot",
-                                             "phasor_chart", "plotly_chart")):
+                                             "phasor_chart", "hierarchical_clustering_chart",
+                                             "plotly_chart")):
                 draws.append(node.lineno)
     check("the fragment renders the styling widget", any(n == "plot_config_widget" for n, _ in widgets), widgets)
     check("the fragment escalates in two places", len(reruns) == 2, [r.lineno for r in reruns])

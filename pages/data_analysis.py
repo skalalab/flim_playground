@@ -82,6 +82,7 @@ from src.widgets.multiselect_modes import ALL_LABEL, chosen_items
 from src.widgets.plot_layout import (
     dimension_reduction_chart,
     figure_size_message,
+    hierarchical_clustering_chart,
     phasor_chart,
     square_2d_plot,
 )
@@ -849,6 +850,8 @@ with col2:
                             on_select="rerun", selection_mode="points")
                     elif method == "Phasor Plot":
                         phasor_chart(fig, key=f"plot_chart_{method}")
+                    elif method == "Hierarchical Clustering":
+                        hierarchical_clustering_chart(fig, key=f"plot_chart_{method}")
                     else:
                         st.plotly_chart(fig, width='stretch', key=f"plot_chart_{method}")
                     if method == "2D Feature Distribution" and display_table:

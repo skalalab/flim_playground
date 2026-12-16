@@ -291,6 +291,9 @@ def hierarchical_clustering_plot(frame, features, color_by, method, *, distance=
     bottom_px = max(label_px + 12, legend_top_px + 4)
     fig.update_layout(
         height=plot_px + 10 + bottom_px, margin=dict(t=10, b=bottom_px),
+        # legend.y below is right at this height only: hierarchical_clustering_chart reads the
+        # drop here and recomputes the fraction in the browser, where fullscreen changes the height.
+        meta=dict(legend_top_px=legend_top_px),
         showlegend=bool(color_by),
         legend=dict(y=1 - legend_top_px / plot_px, yanchor="top",
                     font_color=theme_color, grouptitlefont_color=theme_color),

@@ -150,6 +150,60 @@ def phasor_chart(fig, *, key):
         st.plotly_chart(fig, width="stretch", height="stretch", key=key)
 
 
+def hierarchical_clustering_chart(fig, *, key):
+    """Keep the Color-by legend a fixed pixel drop under the Z score bar at any chart height.
+
+    The bar hangs from the plot's top edge in pixels, but Plotly places a legend only as a
+    fraction of the plot height, which fullscreen changes. The figure carries the drop in
+    ``meta.legend_top_px`` and the browser turns it into the fraction for the height it drew.
+    """
+    with st.container(key="hierarchical_clustering_plot"):
+        # Inside the chart's container with its gap closed, so the script adds no space above the chart.
+        st.html("""
+        <style>.st-key-hierarchical_clustering_plot { gap: 0; }</style>
+        <script>
+        (() => {
+            window._flimClusterLegendCleanup?.();
+            let graph, frame;
+            let mounted = false, disposed = false;
+            const update = () => {
+                const root = document.querySelector('.st-key-hierarchical_clustering_plot');
+                if (!root && mounted) { cleanup(); return; }
+                mounted ||= !!root;
+                const next = root?.querySelector('.js-plotly-plot');
+                if (next !== graph) {
+                    graph?.removeListener?.('plotly_afterplot', schedule);
+                    graph = next?.on ? next : undefined;
+                    graph?.on('plotly_afterplot', schedule);
+                }
+                const layout = graph?._fullLayout;
+                const drop = layout?.meta?.legend_top_px;
+                if (!layout?._size || !layout.legend || !Number.isFinite(drop) || layout._size.h <= 0) return;
+                const y = 1 - drop / layout._size.h;
+                if (Math.abs(y - layout.legend.y) > 1e-6) window.Plotly.relayout(graph, {'legend.y': y});
+            };
+            const schedule = () => {
+                if (disposed) return;
+                cancelAnimationFrame(frame);
+                frame = requestAnimationFrame(update);
+            };
+            const observer = new MutationObserver(schedule);
+            const cleanup = () => {
+                disposed = true;
+                observer.disconnect();
+                cancelAnimationFrame(frame);
+                graph?.removeListener?.('plotly_afterplot', schedule);
+                if (window._flimClusterLegendCleanup === cleanup) delete window._flimClusterLegendCleanup;
+            };
+            observer.observe(document.body, {childList: true, subtree: true});
+            window._flimClusterLegendCleanup = cleanup;
+            schedule();
+        })();
+        </script>
+        """, unsafe_allow_javascript=True)
+        st.plotly_chart(fig, width="stretch", key=key)
+
+
 def square_2d_plot(fig, *, key):
     """Keep the main axes square after resizing, styling, and legend changes.
 
