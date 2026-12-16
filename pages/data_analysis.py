@@ -42,6 +42,7 @@ from src.vis.feature_histogram import (
     render_histogram_summaries,
 )
 from src.vis.helpers import apply_plot_styling, log10_columns, log_negative_error
+from src.vis.hierarchical_clustering import hierarchical_clustering_plot
 from src.vis.phasor import (
     phasor_columns,
     phasor_plot,
@@ -330,7 +331,7 @@ def _export_script_button(method, uploaded_file, categorical_cols, color_by, opa
 
     _render_export_button(state, method)
 
-multivar_methods = ["Dimension Reduction", "Classification"]
+multivar_methods = ["Dimension Reduction", "Classification", "Hierarchical Clustering"]
 # Show Phasor Plot until a loaded frame rules it out. Loading below updates this
 # availability and reruns if the method list needs to change.
 _frame_loaded = st.session_state.get("vis_df") is not None
@@ -470,6 +471,26 @@ with col1:
                     hyperParam_dict = tsne_hyperParams_widget()
                 else:
                     hyperParam_dict = {}
+            elif method == "Hierarchical Clustering":
+                distance = st.radio(
+                    "Distance", ["Euclidean", "Correlation"], horizontal=True,
+                    key="analysis_control_hc_distance",
+                    help="- **Euclidean**: after a z-score per feature, rows are close when their "
+                         "values are close.\n"
+                         "- **Correlation**: each row is z-scored across the features too, so rows are "
+                         "close when they rise and fall together, whatever their overall level. Use it "
+                         "only when one factor lifts whole rows, such as sequencing depth or staining "
+                         "amount over many features in one unit; for mixed measurements (lifetimes, "
+                         "ratios, shapes) it discards how far a row sits from the rest.")
+                linkage_method = st.radio(
+                    "Linkage", ["Ward", "Average", "Complete"], horizontal=True,
+                    key="analysis_control_hc_linkage",
+                    help="- **Ward**: joins the two groups whose merge adds the least spread. Big "
+                         "groups join last, so the top splits are balanced.\n"
+                         "- **Average**: the distance between two groups is the mean over all pairs of "
+                         "their rows. Far-out rows join last, one at a time.\n"
+                         "- **Complete**: the distance between two groups is the largest over all pairs "
+                         "of their rows. Groups stay compact; far-out rows join last.")
             elif method == "Classification":
                 # Side by side, both halves stretch to the taller one and the radio spreads its
                 # options over that height, so tops and bottoms line up. Flex stretch, not
@@ -505,14 +526,15 @@ with col2:
         cut_from = {d["name"]: d["source"] for d in created if "cuts" in d}
         filtered_df = filters_widget(st.session_state.vis_df, categorical_cols)
         # Offer encoding controls supported by the selected plot.
-        point_based = method not in ["Feature Histogram", "Classification"]
+        point_based = method not in ["Feature Histogram", "Classification", "Hierarchical Clustering"]
         color_based = method not in [ "Classification"]
         separate_by_available = method in ["Feature Comparison", "Feature Histogram", "Dimension Reduction", "Phasor Plot", "2D Feature Distribution"]
         # Feature Comparison preserves group identity on the x axis when subcolor is used.
         subcolor_available = method in ["Feature Comparison"]
         # Collapse averages replicate measurements within each color group; Phasor
         # draws those means over its cells instead of replacing them.
-        collapse_available = method in ["Feature Comparison", "2D Feature Distribution", "Phasor Plot"]
+        collapse_available = method in ["Feature Comparison", "2D Feature Distribution", "Phasor Plot",
+                                         "Hierarchical Clustering"]
         fig = None
         if not filtered_df.empty:
             color_by, opacity_by, shape_by, separate_by, subcolor_by, collapse_by = visual_encoding_channels_widget(
@@ -521,7 +543,8 @@ with col2:
                 subcolor_available=subcolor_available, collapse_available=collapse_available,
                 separate_by_mode={"Dimension Reduction": "facets", "Phasor Plot": "subplots",
                                   "2D Feature Distribution": "distribution",
-                                  "Feature Histogram": "histogram"}.get(method, "sections"),
+                                  "Feature Histogram": "histogram",
+                                  "Hierarchical Clustering": "heatmap"}.get(method, "sections"),
             )
             # Keep any notices about channels dropped by collapse beside their controls.
             collapse_note = st.container()
@@ -540,6 +563,8 @@ with col2:
                 selected_columns = [selected_var]
             elif method == "2D Feature Distribution" and selected_x != "Select" and selected_y != "Select":
                 selected_columns = [selected_x, selected_y]
+            elif method == "Hierarchical Clustering":
+                selected_columns = list(selected_features)
             if selected_columns:
                 filtered_df = filtered_df.dropna(subset=selected_columns)
 
@@ -697,6 +722,13 @@ with col2:
                                                       classify_classes=df_classify['classes'].unique().tolist())
 
                             _render_classification_results(results)
+                elif method == "Hierarchical Clustering":
+                    fig = hierarchical_clustering_plot(
+                        plot_df, list(selected_features), color_by, linkage_method.lower(),
+                        distance=distance.lower(), row_id_col=plot_row_id_col, row_id_label=plot_row_id_label,
+                        colormap=st.session_state.plot_colormap,
+                        font_size=st.session_state.plot_axis_label_size - 2,
+                        legend_size=st.session_state.plot_legend_size)
 
             if fig is not None:
                 if data_export_ready:
@@ -770,6 +802,11 @@ with col2:
                         facet_focus = facet_focus_selection(fig, focus_key)
                         focus_facet_figure(fig, facet_focus)
                     fig = apply_plot_styling(fig, st.session_state.plot_point_size, st.session_state.plot_axis_label_size, st.session_state.plot_legend_size)
+                    if method == "Hierarchical Clustering":
+                        # The colour bar and the bar legend's column titles follow the legend size.
+                        fig.update_coloraxes(colorbar_tickfont_size=st.session_state.plot_legend_size,
+                                             colorbar_title_font_size=st.session_state.plot_legend_size)
+                        fig.update_layout(legend_grouptitlefont_size=st.session_state.plot_legend_size)
                     facet_event = None
                     # A chart past the server's message limit or the browser's string
                     # limit would only show a raw error; explain it and keep the controls.
@@ -836,7 +873,8 @@ with col2:
                     st.subheader("📊 Plot Styling")
                     show_colormap = len(color_by) > 0
                     plot_config_widget(point_based=point_based, show_colormap=show_colormap,
-                                       show_count_toggle=show_colormap or method == "Feature Histogram" or (
+                                       show_count_toggle=(show_colormap and method != "Hierarchical Clustering")
+                                       or method == "Feature Histogram" or (
                                            method in ("Dimension Reduction", "Phasor Plot", "2D Feature Distribution") and bool(separate_by)))
 
                     _extra = {"derived_export": derived_export, "export_names_valid": export_names_valid}
@@ -870,7 +908,9 @@ with col2:
                         _extra["dr_method"] = dr_method
                         _extra["hyperParam_dict"] = hyperParam_dict
                         _extra["facet_focus"] = facet_focus
-                    _export_script_button(method, uploaded_file, categorical_cols, color_by, opacity_by, shape_by, separate_by, subcolor_by, delimiter=delimiter, **_extra)
+                    # shortcut: no export module yet; add one after the user has tried it.
+                    if method != "Hierarchical Clustering":
+                        _export_script_button(method, uploaded_file, categorical_cols, color_by, opacity_by, shape_by, separate_by, subcolor_by, delimiter=delimiter, **_extra)
 
                     # Requests raised by this run's widgets (the reorder flag, a palette
                     # pruned by plot_config_widget, a facet click) are known only here.
