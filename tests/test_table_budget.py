@@ -22,10 +22,11 @@ def test_a_small_table_opens_when_the_os_reports_nothing_free(monkeypatch):
 
 
 def test_hosted_budget_shrinks_as_the_server_fills(monkeypatch):
-    rss = iter([400_000_000, 2_000_000_000, 3_000_000_000])
+    # Half of what the lab server's 8 GB leaves after the server's own memory, never below zero.
+    rss = iter([400_000_000, 6_000_000_000, 9_000_000_000])
     monkeypatch.setattr(table_budget.psutil, "Process",
                         lambda: SimpleNamespace(memory_info=lambda: SimpleNamespace(rss=next(rss))))
-    assert [table_budget.memory_budget_bytes(hosted=True) for _ in range(3)] == [1_000_000_000, 200_000_000, 0]
+    assert [table_budget.memory_budget_bytes(hosted=True) for _ in range(3)] == [3_800_000_000, 1_000_000_000, 0]
 
 
 def test_the_estimate_tracks_the_three_measured_tables():

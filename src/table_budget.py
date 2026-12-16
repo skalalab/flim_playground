@@ -13,9 +13,10 @@ MEMORY_SHARE = 0.5
 # numeric tables a laptop can hold.
 TEXT_BYTES_PER_CELL = 45
 TEXT_BYTES_PER_ROW = 135
-# The online demo's container is documented at about 2.7 GB; the host's own free-memory
-# figure is not the container's, so the demo counts down from this instead.
-HOSTED_MEMORY_BYTES = 2_400_000_000
+# The online demo's memory: 8 GB on the lab server (the user, 2026-12-15). A container's
+# free-memory figure is the host's, not its own, so the demo counts down from this instead.
+# The Streamlit Community Cloud backup has only about 2.7 GB.
+HOSTED_MEMORY_BYTES = 8_000_000_000
 HOSTED_MAX_CELLS = 5_000_000
 # A desktop never refuses a table this small, whatever the OS reports as free.
 DESKTOP_MIN_BUDGET_BYTES = 256_000_000
