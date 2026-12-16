@@ -735,6 +735,7 @@ with col2:
                         distance=distance.lower(), row_id_col=plot_row_id_col, row_id_label=plot_row_id_label,
                         colormap=st.session_state.plot_colormap,
                         font_size=st.session_state.plot_axis_label_size - 2,
+                        legend_size=st.session_state.plot_legend_size,
                         show_counts=st.session_state.get("plot_show_group_counts", False))
 
             if fig is not None:
@@ -766,6 +767,8 @@ with col2:
                         st.session_state.plot_colormap,
                         st.session_state.get("plot_show_group_counts", False),
                         st.session_state.plot_axis_label_size,
+                        # Its colour bar and the room above its legend are sized from the legend size.
+                        st.session_state.plot_legend_size if method == "Hierarchical Clustering" else None,
                         _distribution_options(selected_x, selected_y)
                         if method == "2D Feature Distribution" else None,
                     )

@@ -110,28 +110,36 @@ if n <= LABELLED_COLUMNS:
     bottom_ax.set_xticks(range(n))
     bottom_ax.set_xticklabels(df[LABEL_COL].astype(str).to_numpy()[rows], rotation=90)
 
+# The z colour bar heads the right margin beside the cell tree, at the legend's text size, and
+# the Color-by legend follows directly under it, as in the app.
+fig.canvas.draw()
+renderer = fig.canvas.get_renderer()
+width, height = fig.get_size_inches()
+# Long enough that the three numbers never touch at a large legend size.
+color_ax = fig.add_axes([1, 0.5, max(1.1, 0.08 * LEGEND_SIZE) / width, 0.14 / height])
+color_bar = fig.colorbar(image, cax=color_ax, orientation="horizontal")
+color_bar.set_ticks([-limit, 0, limit])
+color_bar.set_ticklabels([f"\u2212{{limit:.2f}}", "0", f"{{limit:.2f}}"])
+color_bar.ax.tick_params(labelsize=LEGEND_SIZE, length=0)
+color_bar.outline.set_visible(False)
+color_ax.set_title("Z score", fontsize=LEGEND_SIZE)
+# Placed by what is drawn, title and numbers included: its left edge just right of the feature
+# tree, its top level with the cell tree's.
+drawn = color_ax.get_tightbbox(renderer).transformed(fig.transFigure.inverted())
+position = color_ax.get_position()
+color_ax.set_position([position.x0 + feature_ax.get_position().x1 + 0.06 / width - drawn.x0,
+                       position.y0 + 1 - drawn.y1, position.width, position.height])
+
 legend = None
 if legend_handles:
-    # Beside the feature tree, level with the top of the heatmap; anchored to the axes,
-    # so widening the canvas carries it along.
-    legend = heat_ax.legend(handles=legend_handles, loc="upper left", bbox_to_anchor=(1.05, 1),
-                            bbox_transform=blended_transform_factory(feature_ax.transAxes, heat_ax.transAxes),
+    # Anchored to the bar's axes, so widening the canvas carries it along.
+    drawn = color_ax.get_tightbbox(renderer).transformed(color_ax.transAxes.inverted())
+    legend = heat_ax.legend(handles=legend_handles, loc="upper left",
+                            bbox_to_anchor=(drawn.x0, drawn.y0 - 0.5), bbox_transform=color_ax.transAxes,
                             frameon=False, fontsize=LEGEND_SIZE, borderaxespad=0)
     for text, handle in zip(legend.get_texts(), legend_handles):
         if not handle.get_visible():
             text.set_fontweight("bold")
-
-# The z colour bar lies under the plot at its right edge, below any cell labels.
-fig.canvas.draw()
-width, height = fig.get_size_inches()
-below = bottom_ax.get_tightbbox(fig.canvas.get_renderer()).transformed(fig.transFigure.inverted()).y0
-color_ax = fig.add_axes([1 - 1.5 / width, below - 0.45 / height, 1.5 / width, 0.14 / height])
-color_bar = fig.colorbar(image, cax=color_ax, orientation="horizontal")
-color_bar.set_ticks([-limit, 0, limit])
-color_bar.set_ticklabels([f"\\u2212{{limit:.2f}}", "0", f"{{limit:.2f}}"])
-color_bar.ax.tick_params(labelsize=font_size, length=0)
-color_bar.outline.set_visible(False)
-color_ax.set_title("Z score", fontsize=AXIS_LABEL_SIZE)
 widen_to_fit(fig, fit_height=True)
 """
 
@@ -157,7 +165,6 @@ SPEC = MethodSpec(
     config_lines=_config_lines,
     imports=lambda state: ["from matplotlib.colors import ListedColormap",
                            "from matplotlib.patches import Patch",
-                           "from matplotlib.transforms import blended_transform_factory",
                            "from scipy.cluster.hierarchy import leaves_list, linkage"],
     # numba runs the app's Ward linkage; joblib counts the cores it may use.
     packages=lambda state: {"scipy", "numba", "joblib"},

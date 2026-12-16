@@ -100,10 +100,17 @@ def test_an_unclusterable_selection_stops_with_the_apps_reason(tmp_path, monkeyp
         _run(tmp_path, monkeypatch, _state(), frame)
 
 
-def test_the_legend_starts_level_with_the_top_of_the_heatmap(tmp_path, monkeypatch):
+def test_the_colour_bar_heads_the_right_margin_with_the_legend_directly_under_it(tmp_path, monkeypatch):
     ns = _run(tmp_path, monkeypatch, _state(color_by=("treatment", "dish")))
     ns["fig"].canvas.draw()
-    anchor = ns["legend"].get_bbox_to_anchor()
-    assert anchor.y1 == pytest.approx(ns["heat_ax"].get_window_extent().y1)
-    assert ns["legend"].get_window_extent().y1 <= anchor.y1 + 1
+    renderer = ns["fig"].canvas.get_renderer()
+    bar, legend = ns["color_ax"].get_tightbbox(renderer), ns["legend"].get_window_extent()
     assert ns["color_ax"].get_title() == "Z score"
+    # Right of the feature tree, top level with the cell tree's, and at the legend's text size.
+    assert bar.x0 > ns["feature_ax"].get_window_extent().x1
+    assert bar.y1 == pytest.approx(ns["tree_ax"].get_window_extent().y1, abs=1)
+    labels = ns["color_bar"].ax.get_xticklabels()
+    assert {label.get_fontsize() for label in labels} == {ns["LEGEND_SIZE"]}
+    # The legend starts under the bar's numbers, at their left edge, and never touches them.
+    assert 0 < bar.y0 - legend.y1 < 15
+    assert legend.x0 == pytest.approx(bar.x0, abs=1)

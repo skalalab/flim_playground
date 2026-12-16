@@ -1913,7 +1913,10 @@ def test_no_hardcoded_annotation_font_sizes_remain():
 def test_exported_tick_font_size_derives_from_axis_label_size():
     """Ticks use axis_label_size - 2 in both renderers, independently of legend size."""
     source = _generator_source()
-    assert "labelsize=LEGEND_SIZE" not in source
+    # One exception: Hierarchical Clustering's colour bar heads its legend and takes the legend's
+    # size (the user's decision, 2026-12-15).
+    assert source.count("labelsize=LEGEND_SIZE") == 1
+    assert "color_bar.ax.tick_params(labelsize=LEGEND_SIZE" in source
     assert "AXIS_LABEL_SIZE - 6" not in source
     assert "AXIS_LABEL_SIZE - 4" not in source
     assert "labelsize=AXIS_LABEL_SIZE - 2" in source

@@ -125,6 +125,10 @@ def _with(column, values):
 @pytest.mark.parametrize("frame, features, named", [
     (_with("redox", [0.62, np.inf, 0.48, 0.50]), FEATURES, "redox"),
     (_with("area", [0.1] * 4), FEATURES, "area"),
+    # Finite values whose z-score is not: the SD overflows to inf or NaN, or underflows to 0.
+    (_with("NADH tm", [850., 870., 1020., 1e200]), FEATURES, "NADH tm"),
+    (_with("NADH tm", [850., 870., 1.7e308, 1.7e308]), FEATURES, "NADH tm"),
+    (_with("NADH tm", [1e-200, 2e-200, 3e-200, 4e-200]), FEATURES, "NADH tm"),
     (TOY, ["redox"], None),
     (TOY.iloc[:1], FEATURES, None),
 ])
@@ -313,6 +317,13 @@ def test_each_color_by_column_takes_the_next_colours_of_the_palette():
         assert [c for _, c in bar.colorscale[::2]] == [v for (g, _), v in swatches.items() if g == column]
 
 
+def test_a_bar_colour_scale_ends_at_exactly_one_for_every_category_count():
+    # plotly.js drops a scale whose last stop is not exactly 1; 49 * (1/49) is not.
+    for n in range(1, 2001):
+        scale = hc._stepped_colorscale(["#000"] * n)
+        assert (scale[0][0], scale[-1][0]) == (0, 1), n
+
+
 def test_page_offers_distance_above_linkage_with_a_bullet_per_option(page, monkeypatch):
     seen = {}
 
@@ -370,27 +381,29 @@ def _many_rows(rows=60, wells=60):
                                            row_id_label="cell")
 
 
-def _below_plot_px(fig):
-    """How far under the plot area the colour bar's top sits, and the room under it."""
-    bar = fig.layout.coloraxis.colorbar
-    plot_px = fig.layout.height - fig.layout.margin.t - fig.layout.margin.b
-    return -bar.y * plot_px, fig.layout.margin.b + bar.y * plot_px
-
-
 @pytest.mark.parametrize("fig", [plot(color_by=[]), plot(color_by=["treatment", "mouse"]), _many_rows()],
                          ids=["no bars, cell labels", "two bars, cell labels", "60-value legend"])
-def test_z_colour_bar_lies_under_the_plot_at_the_bottom_right(fig):
-    # Below the plot area and inside its right edge, where the right-margin legend never reaches.
-    bar = fig.layout.coloraxis.colorbar
-    assert bar.orientation == "h" and bar.lenmode == "pixels"
-    assert bar.x == 1 and bar.xanchor == "right" and bar.y < 0 and bar.yanchor == "top"
-    assert _below_plot_px(fig)[1] >= 50
+def test_z_colour_bar_heads_the_right_margin_with_the_legend_directly_under_it(fig):
+    # The bar hangs from the plot's top edge, the one position that does not move with the plot
+    # height: placed from the plot's bottom, it was left on the heatmap in Chrome (2026-12-15).
+    bar, legend = fig.layout.coloraxis.colorbar, fig.layout.legend
+    assert bar.orientation == "h" and bar.lenmode == "pixels" and bar.tickangle == 0
+    # Paper references: Chrome misplaced a container-referenced horizontal bar and its title.
+    assert (bar.xref, bar.yref) == (None, None)
+    assert (bar.x, bar.xanchor, bar.y, bar.yanchor) == (1.02, "left", 1, "top")
+    # The legend starts under the bar's numbers (49 px at size 10, 70 at 18 in Chrome).
+    plot_px = fig.layout.height - fig.layout.margin.t - fig.layout.margin.b
+    drop_px = (1 - legend.y) * plot_px
+    assert legend.yanchor == "top" and drop_px > bar.ypad + 2.63 * bar.tickfont.size + 23
+    # Plotly caps the legend at the plot height, so it overhangs the plot by at most its drop.
+    # A bottom margin that deep means it never pushes the margin, which is what unsettled the layout.
+    assert fig.layout.margin.b >= drop_px
 
 
-def test_z_colour_bar_goes_under_the_cell_labels():
-    labelled = plot(TOY.assign(cell=[f"dish {i} mean" for i in range(4)]), color_by=[])
-    unlabelled = _many_rows()
-    assert _below_plot_px(labelled)[0] > _below_plot_px(unlabelled)[0] + 20
+def test_the_bottom_margin_holds_the_cell_labels():
+    # Long enough to need more than the room the lowered legend already reserves.
+    labelled = plot(TOY.assign(cell=[f"a much longer cell label {i}" for i in range(4)]), color_by=[])
+    assert labelled.layout.margin.b > _many_rows().layout.margin.b + 20
 
 
 def test_colour_limit_is_the_99th_percentile_of_the_absolute_z_scores():
@@ -442,18 +455,12 @@ def test_page_exports_its_clustering_settings(page, monkeypatch):
                                               "collapse_by": "dish"}
 
 
-def test_colour_bar_is_read_like_an_axis():
-    # Ticks at the axis tick size and "Z score" at the axis label size, as the export draws them.
+def test_colour_bar_text_takes_the_legend_size_and_stays_inside_its_box():
     bar = hc.hierarchical_clustering_plot(TOY, FEATURES, [], "ward", row_id_col="cell", row_id_label="cell",
-                                          font_size=22).layout.coloraxis.colorbar
-    assert (bar.tickfont.size, bar.title.font.size) == (22, 24)
-
-
-@pytest.mark.parametrize("color_by", [["treatment"], ["treatment", "mouse"]])
-def test_legend_starts_level_with_the_top_of_the_heatmap(color_by):
-    fig = plot(color_by=color_by)
-    heat_top = fig.layout["yaxis" + heat_rows(fig)[0].yaxis[1:]].domain[1]
-    assert fig.layout.legend.y == pytest.approx(heat_top) and fig.layout.legend.yanchor == "top"
+                                          font_size=22, legend_size=14).layout.coloraxis.colorbar
+    assert (bar.tickfont.size, bar.title.font.size) == (14, 14)
+    # The end numbers are centred on the bar's ends; the side pad keeps the figure's edge off them.
+    assert bar.xpad >= 1.4 * 14 and bar.len - 2 * bar.xpad >= 110
 
 
 def test_the_colour_scale_and_hover_name_it_z_score():

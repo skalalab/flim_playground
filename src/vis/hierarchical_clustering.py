@@ -100,8 +100,15 @@ def clustering_refusal(values, features, budget=None, distance="euclidean"):
     if flat:
         return (f"{', '.join(map(code_span, flat))}: the same value in every row, so no z-score. "
                 "Deselect the feature.")
+    # The SD squares each deviation: near 1e200 that overflows to inf, near 1e-200 it underflows to 0.
+    with np.errstate(over="ignore", invalid="ignore"):
+        sd = values.std(axis=0, ddof=1)
+    extreme =[f for f, s in zip(features, sd) if not np.isfinite(s) or s == 0]
+    if extreme:
+        return (f"{', '.join(map(code_span, extreme))}: values too large or too small for a z-score. "
+                "Deselect the feature or filter those rows out.")
     if distance == "correlation":
-        z = (values - values.mean(axis=0)) / values.std(axis=0, ddof=1)
+        z = (values - values.mean(axis=0)) / sd
         # A spread under 1e-9 SD is rounding, which the second z-score would blow up into a pattern.
         level = int((np.ptp(z, axis=1) <= 1e-9).sum())
         if level:
@@ -151,13 +158,15 @@ def _cached_cluster(values, method, distance):
 
 
 def _stepped_colorscale(colors):
-    step = 1 / len(colors)
-    return [pair for i, color in enumerate(colors) for pair in ((i * step, color), ((i + 1) * step, color))]
+    # Divide, never multiply by 1/n: 49 * (1/49) is 0.9999999999999999, and plotly.js
+    # drops a scale that does not end at exactly 1.
+    n = len(colors)
+    return [pair for i, color in enumerate(colors) for pair in ((i / n, color), ((i + 1) / n, color))]
 
 
 def hierarchical_clustering_plot(frame, features, color_by, method, *, distance="euclidean",
                                  row_id_col, row_id_label, colormap="tab10", font_size=12,
-                                 show_counts=False):
+                                 legend_size=18, show_counts=False):
     """Clustered z-score heatmap: cell tree, heatmap with the feature tree beside it, one bar per Color-by column.
 
     Color-by columns only label the columns; they take no part in the clustering.
@@ -265,25 +274,36 @@ def hierarchical_clustering_plot(frame, features, color_by, method, *, distance=
     # Long feature and Color-by names widen the left margin instead of being cut at its 80 px.
     fig.update_yaxes(automargin=True, row=None, col=1)
     label_px = int(max(len(i) for i in ids) * font_size * 0.6) if label_columns else 0
-    # The z colour bar lies under the plot at its right edge (under any cell labels), and the
-    # Color-by legend keeps the right margin: they never share space, however long the legend,
-    # which Plotly caps and moves by its own rules when it runs past the plot.
     limit = color_limit(z)
-    bar_top_px = label_px + 12
-    # Read like an axis: tick labels at font_size, the "Z score" title at the axis label size.
-    bottom_px = bar_top_px + int(1.4 * (2 * font_size + 2)) + 14 + 16   # title, bar, ticks, room
+    # The z colour bar heads the right margin and the Color-by legend follows directly under it, so
+    # the bar's title and numbers take the legend size. The bar hangs from the plot's top edge
+    # (y=1), the one position that does not move with the plot height.
+    # Plotly draws the title above the bar's box, so the pad lowers a large one into the figure.
+    pad_px = max(0, round(0.92 * legend_size - 17))
+    # From the plot's top edge to under the numbers: 49 px at size 10 and 70 at 18 in Chrome.
+    scale_px = pad_px + round(2.63 * legend_size) + 23
+    side_px = round(1.5 * legend_size)
+    # Plotly caps the legend at the plot height, so a legend lowered by legend_top_px runs at most
+    # that far past the plot's bottom. With a bottom margin that deep it never pushes the margin.
+    # Without it, a legend taller than the plot kept pushing: Plotly's passes never settled and
+    # left the colour bar on the heatmap.
+    legend_top_px = scale_px + 8
+    bottom_px = max(label_px + 12, legend_top_px + 4)
     fig.update_layout(
         height=plot_px + 10 + bottom_px, margin=dict(t=10, b=bottom_px),
         showlegend=bool(color_by),
-        # Level with the top of the heatmap, read from its panel so it follows the layout.
-        legend=dict(y=fig.get_subplot(heat_row, 1).yaxis.domain[1], yanchor="top",
+        legend=dict(y=1 - legend_top_px / plot_px, yanchor="top",
                     font_color=theme_color, grouptitlefont_color=theme_color),
         coloraxis=dict(cmin=-limit, cmax=limit, colorscale="RdBu", reversescale=True,
                        colorbar=dict(title=dict(text="Z score", side="top",
-                                                font=dict(color=theme_color, size=font_size + 2)),
-                                     tickfont=dict(color=theme_color, size=font_size), orientation="h",
-                                     lenmode="pixels", len=150, thickness=14,
-                                     x=1, xanchor="right", y=-bar_top_px / plot_px, yanchor="top",
+                                                font=dict(color=theme_color, size=legend_size)),
+                                     tickfont=dict(color=theme_color, size=legend_size), orientation="h",
+                                     # The end numbers are centred on the bar's ends: the side pad
+                                     # keeps them inside the bar's box, so the figure's edge cannot
+                                     # cut the right one.
+                                     lenmode="pixels", len=max(110, 6 * legend_size) + 2 * side_px,
+                                     thickness=14, tickangle=0, xpad=side_px, ypad=pad_px,
+                                     x=1.02, xanchor="left", y=1, yanchor="top",
                                      tickvals=[-limit, 0, limit],
                                      ticktext=[f"−{limit:.2f}", "0", f"{limit:.2f}"])))
     return fig
