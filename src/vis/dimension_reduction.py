@@ -180,7 +180,7 @@ def dimension_reduction_plot(df, unique_row_id_col, selected_features, colored_b
                 title=dict(text=None if small else title, font=dict(color=theme_color)),
                 tickfont=dict(color=theme_color), showticklabels=not small,
                 showgrid=False, zeroline=False,
-                showline=True, linecolor="black", linewidth=1, mirror=False,
+                showline=True, linecolor=theme_color, linewidth=1, mirror=False,
                 ticks="" if small else None,
             )})
         if not small:
@@ -248,7 +248,9 @@ def dimension_reduction_plot(df, unique_row_id_col, selected_features, colored_b
         fig.update_layout(legend=dict(groupclick="togglegroup"))
     # Streamlit's theme pads axes by 8 px. Touching facets need their lines on
     # the domain edges so neighboring points cannot paint over the boundaries.
+    # The title is empty until a promotion writes its text, which keeps this color.
     fig.update_layout(hovermode="closest", margin=dict(pad=0, autoexpand=True),
+                      title_font_color=theme_color,
                       xaxis=dict(automargin="height"), yaxis=dict(automargin=False))
     # Canonical domains also let the native chart fit the whole composition in
     # fullscreen without changing the linked coordinate ranges.

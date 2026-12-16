@@ -47,6 +47,16 @@ def plot(data, **kwargs):
         shape_by="shape", opacity_by="opacity", separate_by="day", **kwargs)
 
 
+@pytest.mark.parametrize("theme", ["black", "white"])
+def test_panel_axis_lines_follow_the_theme(theme, monkeypatch):
+    monkeypatch.setattr(distribution_2d, "get_context_theme_color", lambda: theme)
+    fig, _, _ = plot(frame())
+    panel_axes = [name for name in fig.layout
+                  if name.startswith(("xaxis", "yaxis")) and int(name[5:] or 1) >= 4]
+    assert panel_axes
+    assert {fig.layout[name].linecolor for name in panel_axes} == {theme}
+
+
 def role(fig, name, axes=None):
     traces = [t for t in fig.data if isinstance(t.meta, dict)
               and t.meta.get("facet_role") == name]

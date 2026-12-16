@@ -178,8 +178,10 @@ def test_two_features_define_grid_axes_from_their_category_values(frame):
     assert set(points(fig, "x4")) == {"cell6"}
 
 
+@pytest.mark.parametrize("theme", ["black", "white"])
 @pytest.mark.parametrize("separate", [[], ["type"], ["type", "state"]])
-def test_dimension_reduction_has_black_axis_lines_without_gridlines(frame, separate):
+def test_dimension_reduction_has_theme_axis_lines_without_gridlines(frame, separate, theme, monkeypatch):
+    monkeypatch.setattr(dimension_reduction, "get_context_theme_color", lambda: theme)
     fig = plot(frame, separate_by=separate)
     # Streamlit's theme adds 8 px of axis padding unless explicitly overridden.
     # With touching facets, that shifts lines into the neighboring point area.
@@ -189,7 +191,7 @@ def test_dimension_reduction_has_black_axis_lines_without_gridlines(frame, separ
             assert fig.layout[name].showgrid is False
             assert fig.layout[name].zeroline is False
             assert fig.layout[name].showline is True
-            assert fig.layout[name].linecolor == "black"
+            assert fig.layout[name].linecolor == theme
             assert fig.layout[name].linewidth == 1
             assert fig.layout[name].mirror is False
 
@@ -251,6 +253,17 @@ def test_promoting_a_panel_swaps_it_with_the_overview(frame):
     assert {t.marker.size for t in foreground(styled, vacated)} == {7}
     assert styled.layout.annotations[focus_block(fig)["slot_labels"][1]].text == "Main plot"
     assert styled.layout.title.text == "type: T10"
+
+
+@pytest.mark.parametrize("theme", ["black", "white"])
+def test_the_promotion_title_follows_the_theme(frame, theme, monkeypatch):
+    import plotly.graph_objects as go
+
+    from src.vis import dimension_facets
+    monkeypatch.setattr(dimension_reduction, "get_context_theme_color", lambda: theme)
+    fig = plot(frame, separate_by=["type"])
+    focused = dimension_facets.focus_facet_figure(go.Figure(fig), ("T10",))
+    assert focused.layout.title.font.color == theme
 
 
 def test_the_promoted_panels_grey_context_follows_it(frame):

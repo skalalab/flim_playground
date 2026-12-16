@@ -518,7 +518,7 @@ def feature_2d_distribution_plot(df, unique_row_id_col, selected_x,
                     domain=domain, anchor=f'{other}{suffix}', range=bounds, matches=dimension,
                     tickfont=dict(color=theme_color), showticklabels=False,
                     showgrid=False, zeroline=False,
-                    showline=True, linecolor='black', linewidth=1, mirror=False, ticks='')
+                    showline=True, linecolor=theme_color, linewidth=1, mirror=False, ticks='')
     fig.update_layout(
         title=dict(text=f'2D Distribution of {pretty_x} and {pretty_y} by {", ".join(color_by)}',
                    font=dict(color=theme_color)),
