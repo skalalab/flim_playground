@@ -493,11 +493,11 @@ with col1:
                     "Linkage", ["Ward", "Average", "Complete"], horizontal=True,
                     key="analysis_control_hc_linkage",
                     help="- **Ward**: joins the two groups whose merge adds the least spread. Big "
-                         "groups join last, so the top splits are balanced.\n"
+                         "groups join last, so the top splits are between large groups.\n"
                          "- **Average**: the distance between two groups is the mean over all pairs of "
                          "their rows. Far-out rows join last, one at a time.\n"
                          "- **Complete**: the distance between two groups is the largest over all pairs "
-                         "of their rows. Groups stay compact; far-out rows join last.")
+                         "of their rows. Groups stay compact; only the most extreme rows join last.")
             elif method == "Classification":
                 # Side by side, both halves stretch to the taller one and the radio spreads its
                 # options over that height, so tops and bottoms line up. Flex stretch, not
