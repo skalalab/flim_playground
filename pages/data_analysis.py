@@ -349,6 +349,7 @@ bivar_methods = ["2D Feature Distribution"]
 if _show_phasor:
     bivar_methods.append("Phasor Plot")
 col1, col2 = st.columns([0.4, 1])
+col1 = col1.container(key="controls_panel")   # follows the scroll: navigation.render_top_menu
 with col1:
     modules_row = st.container(horizontal=True)   # wraps instead of breaking words mid-way
     with modules_row:

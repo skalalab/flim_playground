@@ -186,6 +186,29 @@ def render_top_menu(space_below="0"):
            internal names; if one changes, the "+" only goes back under the table. */
         .st-key-analysis_file_upload [data-testid="stFileChips"] {flex-direction: row; align-items: center;}
         .st-key-analysis_file_upload [data-testid="stFileChips"] > div {flex: 1 1 0; min-width: 0;}
+        /* Data Analysis and Data Extraction: once the right column is at least a window tall,
+           the left controls stay in view while it scrolls, with their own scrollbar when they
+           are taller than the window too. A shorter right column leaves them as they were.
+           - The left column is a size container so the rule can ask how tall the row is. Its
+             own content then no longer makes the row taller: longer controls overflow below
+             it, which is safe only while nothing is drawn under the two columns.
+           - 3.75rem is Streamlit's header, which covers the top of the page.
+           - The sticky rule sits on the keyed container's wrapper, because a sticky box
+             travels only inside its parent and the wrapper's parent is the whole column.
+           - Not below 641 px, where Streamlit stacks the columns.
+           If Streamlit renames either element, the controls just scroll away. */
+        @media (min-width: 641px) {
+            [data-testid="stColumn"]:has(.st-key-controls_panel) {container: controls / size;}
+            /* Overflowing controls would end flush with the window: give back the page's 10rem. */
+            [data-testid="stLayoutWrapper"]:has(> .st-key-controls_panel) {padding-bottom: 10rem;}
+            @container controls (min-height: calc(100vh - 3.75rem)) {
+                [data-testid="stLayoutWrapper"]:has(> .st-key-controls_panel) {
+                    position: sticky; top: 3.75rem; max-height: calc(100vh - 3.75rem - 8px); overflow-y: auto;
+                    /* A scrolling box clips at its edge: 4 px of room keeps focus rings whole. */
+                    box-sizing: content-box; padding: 4px; margin: -4px;
+                }
+            }
+        }
         </style>
         """, unsafe_allow_html=True
     )

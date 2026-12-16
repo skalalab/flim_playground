@@ -583,6 +583,7 @@ if not ctx.channel_names:
     st.stop()
 
 col1, col2 = st.columns([0.4, 1])
+col1 = col1.container(key="controls_panel")   # follows the scroll: navigation.render_top_menu
 with col1:
     selected_step = st.radio(
         "Select a step to extract single-object features",
