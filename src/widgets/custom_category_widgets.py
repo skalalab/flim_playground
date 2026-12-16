@@ -248,12 +248,12 @@ def _show():
 
 
 def custom_categories_button(count):
-    """All the page shows of the section while it is closed: a button beside Edit column roles.
+    """All the page shows of the section while it is closed: a button beside Column roles.
 
     Like that button, it opens its form in the right column. There the form is above the
-    filters, which get its features, and takes no room while it is closed. The two labels
-    are as long as one row of the left column holds (297 of 317 px at a 1352 px window), so
-    the number created is in the tooltip: with it in the label the pair wrapped to two rows.
+    filters, which get its features, and takes no room while it is closed. The row of the
+    left column also holds the page's download icon once a feature exists, so the number
+    created is in the tooltip: with it in the label the row wrapped.
     """
     made = f" {count} created so far; open to delete one." if count else ""
     st.button("➕ Categorical feature", key="cc_open_button", on_click=_show,

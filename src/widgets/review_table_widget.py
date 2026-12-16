@@ -363,7 +363,7 @@ def applied_summary(decision, loaded=None):
         # Handle the click in review_gate before its slot renders, so review opens
         # and analysis settings are preserved in the same run.
         row = st.container(horizontal=True)
-        row.button("✏️ Edit column roles", key=_REOPEN,
+        row.button("✏️ Column roles", key=_REOPEN,
                    help="Choose which columns are filters and Color by options, which "
                         "are plottable features, and how features are grouped.")
     return row

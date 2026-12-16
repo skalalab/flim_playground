@@ -442,8 +442,20 @@ with col1:
     if upload_complete:
         created = usable_custom_categories(
             st.session_state, file_generation(), df, categorical_cols, unique_row_id_col)
-        with fix_row or summary_slot:    # beside Edit column roles; its form opens at the top of the right column
+        with fix_row or summary_slot:    # beside Column roles; its form opens at the top of the right column
             custom_categories_button(len(created))
+            if created:
+                def table_with_created():
+                    # The file as read plus the created columns: df has lost Ignored columns, wrote
+                    # missing categories as N/A and may number its rows. Same rows in the same order.
+                    made = add_custom_categories(df, created)
+                    return raw.assign(**{d["name"]: made[d["name"]].to_numpy() for d in created}).to_csv(index=False)
+                # A callable builds the CSV only on click; on every rerun it would cost seconds at 1M rows.
+                st.download_button(
+                    ":material/download:", table_with_created,
+                    file_name=f"{Path(uploaded_file.name).stem}_with_categories.csv", mime="text/csv",
+                    key="cc_download_button", type="tertiary", on_click="ignore",
+                    help="Download the table with the categorical features created for this upload.")
         # A thin rule between the table's own lines and the feature pickers (33 px with its gaps).
         st.html("<hr style='margin:0; border:0; border-top:1px solid currentColor; opacity:0.2'>")
         if method in univar_methods:

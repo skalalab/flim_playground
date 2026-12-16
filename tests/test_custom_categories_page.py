@@ -3,8 +3,9 @@
 A created column must behave like a categorical column of the file (filters, Color by,
 Separate by, Collapse by, Classify by, export) without changing the stored table, last
 for one upload, and leave the page as it was while the section is closed: its button
-sits beside Edit column roles and its form opens above the filters.
+sits beside Column roles and its form opens above the filters.
 """
+import io
 import sys
 from pathlib import Path
 
@@ -193,7 +194,7 @@ def test_the_closed_section_is_the_only_thing_the_page_gains(page):
     # The button alone, and no form: the count comes with the first feature.
     assert (_section(at).label, _is_open(at)) == (_SECTION, False)
     assert _section(at).help.startswith("Create a categorical feature:") and "created" not in _section(at).help
-    # On the row of Edit column roles, so it adds no row of its own.
+    # On the row of Column roles, so it adds no row of its own.
     keys = [getattr(element, "key", None) for element in _in_order(at.main)]
     assert keys.index("cc_open_button") == keys.index("review_reopen") + 1
     assert _filter_labels(at) == ["Select treatment(s)", "Select day(s)", "Select dish(s)"]
@@ -726,3 +727,44 @@ def test_feature_comparison_warns_when_its_groups_were_cut_from_the_plotted_feat
 
     warnings = [str(w.value) for w in at.warning]
     assert any("tau band" in w and "tau" in w for w in warnings), warnings
+
+
+def test_the_download_icon_shows_beside_the_button_once_a_feature_is_created(page):
+    def after_button(at):
+        elements = list(_in_order(at.main))
+        keys = [getattr(element, "key", None) for element in elements]
+        return elements[keys.index("cc_open_button") + 1]
+
+    at = _open(page)
+    assert after_button(at).type != "download_button"
+    at = _merge(at, "arm", ["treatment"], [("control", ["DMSO"])])
+    icon = after_button(at)
+    assert (icon.type, icon.proto.label) == ("download_button", ":material/download:")
+
+
+def test_the_download_is_the_file_as_read_plus_the_created_column(page, monkeypatch, isolated_config_paths):
+    # No Row ID, an Ignored column and a missing category: the analysis table differs from the file in all three.
+    frame = _frame().drop(columns="cell_id").assign(note="x")
+    frame.loc[0, "dish"] = None
+    page["frame"] = frame
+    isolated_config_paths[1].write_text(toml.dumps({"current_profile": "p", "profiles": {"p": {
+        "unique_row_id_col": "", "categorical_cols": ["treatment", "day", "dish"],
+        "all_numerical_features": ["tau", "intensity"], "ignored_cols": ["note"],
+        "feature_groups": {"Uncategorized Features": ["tau", "intensity"]}}}}), encoding="utf-8")
+    downloads = {}
+    real = st.download_button
+    def recording(label, data, *args, **kwargs):
+        downloads[kwargs.get("key")] = (data, kwargs.get("file_name"))
+        return real(label, data, *args, **kwargs)
+    monkeypatch.setattr(st, "download_button", recording)
+
+    at = _merge(_open(page), "arm", ["treatment"], [("control", ["DMSO"])])
+    _widget(at, "multiselect", "Select treatment(s)").set_value(["Drug"])
+    _run(at)
+    data, file_name = downloads["cc_download_button"]
+    table = pd.read_csv(io.StringIO(data()))
+    assert file_name == "cells_with_categories.csv"
+    assert list(table.columns) == [*frame.columns, "arm"]
+    assert len(table) == len(frame)    # every row, whatever the filters hold
+    assert pd.isna(table.loc[0, "dish"])
+    assert table["arm"].tolist() == frame["treatment"].replace({"DMSO": "control"}).tolist()
