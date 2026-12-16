@@ -288,6 +288,7 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
         preserve_analysis_controls(st.session_state, (COLLAPSE_BY_KEY,))
     distribution = separate_by_mode == "distribution"
     heatmap = separate_by_mode == "heatmap"
+    matrix = separate_by_mode == "matrix"
     subplots = separate_by_mode == "subplots"
     two_modes = distribution or subplots
     merged_point_encoding = point_based and (subcolor_available or two_modes)
@@ -510,6 +511,10 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
                      "group, holding the MEAN of every selected feature over its cells; "
                      "the clustering then compares these means."
                      if heatmap else
+                     "One row per value of this column within each panel, holding the "
+                     "MEAN of every feature over its cells; each matrix then correlates "
+                     "these replicate means."
+                     if matrix else
                      "One point per value of this column within each color group, "
                      "holding the MEAN X and Y of cells with both measurements. "
                      "Marginal distributions, 2D GMM, Pearson r, and regression "

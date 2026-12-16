@@ -26,6 +26,7 @@ from src.export_labels import (
 from src.export_script import generate_script, get_effect_size_threshold_capture
 from src.navigation import DESKTOP_APP_URL, data_extraction_available, render_top_menu
 from src.table_session import clear_table_session, current_interpretation, current_read
+from src.vis.correlation_matrix import clicked_pair, correlation_matrix_plot
 from src.vis.dimension_facets import focus_facet_figure
 from src.vis.dimension_reduction import dimension_reduction_plot
 from src.vis.distribution_2d import (
@@ -98,12 +99,14 @@ from src.widgets.review_table_widget import (
 )
 from src.widgets.selection_widgets import (
     multi_feature_select_widget,
+    select_feature,
     single_feature_select_widget,
     twod_single_feature_select_widget,
 )
 from src.widgets.visualization_widgets import (
     FACET_FOCUS_KEYS,
     HISTOGRAM_BIN_WIDTH_PREFIX,
+    PICKER_COL_KEY,
     SEPARATION_KEYS,
     _compute_channel_harmonics,
     facet_chart_suffix,
@@ -125,7 +128,9 @@ render_top_menu(space_below="0.5rem")
 
 # Preserve fit inputs as well as layout when a method hides their widgets.
 # Otherwise a method switch can reset the fit and discard its saved export names.
-preserve_analysis_controls(st.session_state, (*SEPARATION_KEYS, *derived_fit_control_keys(st.session_state)))
+# Views without point encodings hide the Shape/Opacity column picker too.
+preserve_analysis_controls(st.session_state, (
+    *SEPARATION_KEYS, *derived_fit_control_keys(st.session_state), PICKER_COL_KEY))
 # GMM and other methods hide Bin Width; keep each feature's raw/log choices.
 preserve_analysis_controls(st.session_state, tuple(
     key for key in st.session_state if key.startswith(HISTOGRAM_BIN_WIDTH_PREFIX)))
@@ -459,6 +464,24 @@ with col1:
                     help="Download the table with the categorical features created for this upload.")
         # A thin rule between the table's own lines and the feature pickers (33 px with its gaps).
         st.html("<hr style='margin:0; border:0; border-top:1px solid currentColor; opacity:0.2'>")
+        if method == "2D Feature Distribution":
+            # A clicked matrix cell: point the pickers at its pair before they render,
+            # then leave the matrix.
+            _pair = st.session_state.pop("_matrix_pair", None)
+            if _pair:
+                select_feature(feature_groups_dict, "2d_x", _pair[0], st.session_state)
+                select_feature(feature_groups_dict, "2d_y", _pair[1], st.session_state)
+                st.session_state["analysis_control_all_pairs"] = False
+            # Each view hides the other's controls; keep both sets for switching back.
+            preserve_analysis_controls(st.session_state, tuple(
+                key for key in st.session_state
+                if key.startswith(("ms_", "marginal_plot_type_selector_", "fit_regression_"))))
+            if st.toggle("All pairs", key="analysis_control_all_pairs",
+                         help="Show the correlation of every pair of the picked features. "
+                              "Click a cell to open that pair's plot."):
+                # The matrix is a view of this module under its own name from here on,
+                # so the 2D plot's branches below skip it.
+                method = "Correlation Matrix"
         if method in univar_methods:
             selected_var = single_feature_select_widget(feature_groups_dict, n_per_row=2)
             if method == "Feature Comparison":
@@ -481,7 +504,7 @@ with col1:
                 selected_x, selected_y = twod_single_feature_select_widget(feature_groups_dict, n_per_row=2)
             elif method == "Phasor Plot":
                 selected_channel, selected_harmonic, f = phasor_params_widget(feature_groups_dict)
-        elif method in multivar_methods:
+        elif method in multivar_methods or method == "Correlation Matrix":
             selected_features = multi_feature_select_widget(feature_groups_dict, n_per_row=2)
             if method == "Dimension Reduction":                
                 dr_method = st.radio("Dimension Reduction Method", ["UMAP", "PCA", "t-SNE"], horizontal=True, key="analysis_control_dr_method")
@@ -546,15 +569,17 @@ with col2:
         cut_from = {d["name"]: d["source"] for d in created if "cuts" in d}
         filtered_df = filters_widget(st.session_state.vis_df, categorical_cols)
         # Offer encoding controls supported by the selected plot.
-        point_based = method not in ["Feature Histogram", "Classification", "Hierarchical Clustering"]
+        point_based = method not in ["Feature Histogram", "Classification", "Hierarchical Clustering",
+                                     "Correlation Matrix"]
         color_based = method not in [ "Classification"]
-        separate_by_available = method in ["Feature Comparison", "Feature Histogram", "Dimension Reduction", "Phasor Plot", "2D Feature Distribution"]
+        # Correlation Matrix draws one matrix per Separate-by level and Color-by group.
+        separate_by_available = method in ["Feature Comparison", "Feature Histogram", "Dimension Reduction", "Phasor Plot", "2D Feature Distribution", "Correlation Matrix"]
         # Feature Comparison preserves group identity on the x axis when subcolor is used.
         subcolor_available = method in ["Feature Comparison"]
         # Collapse averages replicate measurements within each color group; Phasor
         # draws those means over its cells instead of replacing them.
         collapse_available = method in ["Feature Comparison", "2D Feature Distribution", "Phasor Plot",
-                                         "Hierarchical Clustering"]
+                                         "Hierarchical Clustering", "Correlation Matrix"]
         fig = None
         if not filtered_df.empty:
             color_by, opacity_by, shape_by, separate_by, subcolor_by, collapse_by = visual_encoding_channels_widget(
@@ -564,7 +589,8 @@ with col2:
                 separate_by_mode={"Dimension Reduction": "facets", "Phasor Plot": "subplots",
                                   "2D Feature Distribution": "distribution",
                                   "Feature Histogram": "histogram",
-                                  "Hierarchical Clustering": "heatmap"}.get(method, "sections"),
+                                  "Hierarchical Clustering": "heatmap",
+                                  "Correlation Matrix": "matrix"}.get(method, "sections"),
             )
             # Keep any notices about channels dropped by collapse beside their controls.
             collapse_note = st.container()
@@ -590,7 +616,8 @@ with col2:
 
             plot_df = filtered_df
             plot_row_id_col, plot_row_id_label = unique_row_id_col, row_id_label
-            if collapse_by and selected_columns and not plot_df.empty:
+            # Correlation Matrix pairs its features itself, so it drops no rows first.
+            if collapse_by and (selected_columns or method == "Correlation Matrix") and not plot_df.empty:
                 plot_df, plot_row_id_col, _varied = collapse_rows(
                     filtered_df, collapse_by, [*color_by, separate_by],
                     unique_row_id_col)
@@ -686,6 +713,12 @@ with col2:
                                 separate_by=separate_by, collapse_by=collapse_by)
                     else:
                         st.write("Your data does not contain the required features for phasor plot.")
+
+            elif method == "Correlation Matrix":
+                fig = correlation_matrix_plot(
+                    plot_df, selected_features, color_by, separate_by,
+                    show_counts=st.session_state.get("plot_show_group_counts", False),
+                    font_size=st.session_state.plot_axis_label_size - 2)
 
             elif method in multivar_methods:
                 if method == "Dimension Reduction":
@@ -828,6 +861,10 @@ with col2:
                     if method == "Hierarchical Clustering":
                         # The bar legend's column titles follow the legend size.
                         fig.update_layout(legend_grouptitlefont_size=st.session_state.plot_legend_size)
+                    if method == "Correlation Matrix":
+                        # Its colour bar is the legend.
+                        fig.update_coloraxes(colorbar_tickfont_size=st.session_state.plot_legend_size,
+                                             colorbar_title_font_size=st.session_state.plot_legend_size)
                     facet_event = None
                     # A chart past the server's message limit or the browser's string
                     # limit would only show a raw error; explain it and keep the controls.
@@ -850,6 +887,21 @@ with col2:
                             on_select="rerun", selection_mode="points")
                     elif method == "Phasor Plot":
                         phasor_chart(fig, key=f"plot_chart_{method}")
+                    elif method == "Correlation Matrix":
+                        _pair = clicked_pair(dimension_reduction_chart(
+                            fig, key=f"plot_chart_{method}",
+                            on_select="rerun", selection_mode="points"), selected_features)
+                        if _pair:
+                            # The pickers are already drawn; the next run sets them first.
+                            # The fragment's last lines rerun the app for it.
+                            st.session_state["_matrix_pair"] = _pair
+                            st.session_state["_plot_needs_rebuild"] = True
+                        st.caption("Pearson r on raw values, within each panel; each pair uses the rows "
+                                   "where both features have values"
+                                   + (f", averaged per {code_span(collapse_by)} first. " if collapse_by else ". ")
+                                   + ("Click a cell to open that pair's plot."
+                                      if any(trace.type != "heatmap" for trace in fig.data)
+                                      else "Pick fewer features to make the cells clickable."))
                     elif method == "Hierarchical Clustering":
                         hierarchical_clustering_chart(fig, key=f"plot_chart_{method}")
                     else:
@@ -894,10 +946,13 @@ with col2:
                     # Plot styling widgets write to session state via key=, so
                     # Streamlit reruns on change.
                     st.subheader("📊 Plot Styling")
-                    show_colormap = len(color_by) > 0
+                    # A matrix's colours are r, never the categorical palette.
+                    show_colormap = len(color_by) > 0 and method != "Correlation Matrix"
                     plot_config_widget(point_based=point_based, show_colormap=show_colormap,
                                        show_count_toggle=show_colormap or method == "Feature Histogram" or (
-                                           method in ("Dimension Reduction", "Phasor Plot", "2D Feature Distribution") and bool(separate_by)))
+                                           method in ("Dimension Reduction", "Phasor Plot", "2D Feature Distribution",
+                                                      "Correlation Matrix") and bool(separate_by)) or (
+                                           method == "Correlation Matrix" and bool(color_by)))
 
                     _extra = {"derived_export": derived_export, "export_names_valid": export_names_valid}
                     if method in univar_methods:
@@ -935,7 +990,10 @@ with col2:
                         _extra["linkage"] = linkage_method.lower()
                         _extra["distance"] = distance.lower()
                         _extra["collapse_by"] = collapse_by
-                    _export_script_button(method, uploaded_file, categorical_cols, color_by, opacity_by, shape_by, separate_by, subcolor_by, delimiter=delimiter, **_extra)
+                    # shortcut: the matrix is a way into the 2D plot and has no export; add a
+                    # module if it becomes a figure of its own.
+                    if method != "Correlation Matrix":
+                        _export_script_button(method, uploaded_file, categorical_cols, color_by, opacity_by, shape_by, separate_by, subcolor_by, delimiter=delimiter, **_extra)
 
                     # Requests raised by this run's widgets (the reorder flag, a palette
                     # pruned by plot_config_widget, a facet click) are known only here.
