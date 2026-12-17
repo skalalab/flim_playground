@@ -940,7 +940,8 @@ def coerce_majority_numeric_cols(df, skip_cols):
     """Convert eligible columns when at most 1% of their non-null values are nonnumeric.
 
     Leave skipped, already numeric, date, duration, and all-null columns unchanged.
-    Accepted conversions replace stray text with NaN and add a warning.
+    Accepted conversions replace stray text with NaN and add a warning. Infinite values
+    in any unskipped float column also become NaN, with a warning.
     Keep this helper Streamlit/config-free for inspect.getsource script exports.
     """
     warning_msg = ""
@@ -958,8 +959,19 @@ def coerce_majority_numeric_cols(df, skip_cols):
             coerced_pct = num_coerced / non_null_original
             if coerced_pct <= 0.01:
                 if num_coerced > 0:
-                    warning_msg += f"Warning: {num_coerced} non-numeric value{'s' if num_coerced > 1 else ''} in '{col}' were converted to NaN.\n"
+                    warning_msg += (f"Warning: {num_coerced} non-numeric value{'s' if num_coerced > 1 else ''} in "
+                                    f"'{col}' {'were' if num_coerced > 1 else 'was'} converted to NaN.\n")
                 df[col] = converted
+    # pandas reads "inf" as a number, so nothing downstream would count it as missing:
+    # dropna keeps its row, and a statistic over it comes out NaN or infinite.
+    for col in df.columns:
+        if col not in skip_cols and pd.api.types.is_float_dtype(df[col]):
+            infinite = df[col].isin([float("inf"), float("-inf")])
+            count = int(infinite.sum())
+            if count:
+                warning_msg += (f"Warning: {count} infinite value{'s' if count > 1 else ''} in "
+                                f"'{col}' {'were' if count > 1 else 'was'} converted to NaN.\n")
+                df[col] = df[col].mask(infinite)
     return df, warning_msg
 
 def get_features(df, categorical_cols, unique_row_id_col, ignored_cols=None, feature_groups=None):

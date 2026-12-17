@@ -596,7 +596,25 @@ def test_real_numeric_columns_are_still_coerced_through_stray_text():
     df = pd.DataFrame({"cell_id": [f"c{i}" for i in range(200)], "mostly_numeric": values})
     out, warning = coerce_majority_numeric_cols(df.copy(), {"cell_id"})
     assert pd.api.types.is_numeric_dtype(out["mostly_numeric"])
-    assert "1 non-numeric value" in warning
+    assert "1 non-numeric value in 'mostly_numeric' was converted to NaN." in warning
+
+
+def test_infinite_values_become_missing_with_a_warning():
+    """pandas reads "inf" as a number; the analysis must treat it as missing, as it does NaN."""
+    df = pd.read_csv(io.StringIO("cell_id,tau,area,ratio\nc1,inf,1,2\nc2,2.1,2,-inf\n"
+                                 "c3,2.6,3,Infinity\nc4,,4,1.5\n"), index_col=False)
+    df["boxed"] = pd.array([1.0, float("inf"), None, 2.0], dtype="Float64")
+    out, warning = coerce_majority_numeric_cols(df.copy(), {"cell_id"})
+    assert out["tau"].isna().tolist() == [True, False, False, True]
+    assert out["ratio"].isna().tolist() == [False, True, True, False]
+    assert out["boxed"].isna().tolist() == [False, True, True, False]
+    assert out["area"].tolist() == [1, 2, 3, 4]
+    assert "1 infinite value in 'tau' was converted to NaN." in warning
+    assert "2 infinite values in 'ratio' were converted to NaN." in warning
+    assert "'area'" not in warning
+    # A skipped column is left as it is.
+    kept, _warning = coerce_majority_numeric_cols(df.copy(), {"cell_id", "tau"})
+    assert kept["tau"].iloc[0] == float("inf")
 
 
 def test_a_genuinely_textual_column_is_still_left_alone():
