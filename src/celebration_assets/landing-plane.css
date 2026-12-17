@@ -1,62 +1,110 @@
-/* Passenger-jet artwork by sagism (CC0):
-   https://openclipart.org/detail/169030/airliner.
-   Landing motion adapted from Simon Vrachliotis's Plane Flight (MIT):
-   https://codepen.io/simonswiss/pen/qdmPGr. See LICENSE-plane.txt.
-   A 4.8-second CSS pass, with locally bundled artwork. */
+/* A jet glides in nose-up, touches down on its main gear, lowers the nose and
+   brakes to a stop. One 4.8-second pass; the artwork is drawn for this app in
+   the rocket's palette. */
 .fp-landing-plane {
-  --fp-plane-width:min(42vw, clamp(120px, 20vw, 260px));
+  --fp-plane-width: clamp(150px, 23vw, 330px);
+  --fp-runway: 9vh;
+  /* Where the main gear meets the runway: the 52% roll keyframe plus the gear's place under the jet. */
+  --fp-touchdown: calc(34vw + var(--fp-plane-width) * 0.433);
+  --fp-puff: calc(var(--fp-plane-width) * 0.067);
   animation-name: fp-plane-scene;
   animation-duration: 4.8s;
   animation-timing-function: linear;
   animation-fill-mode: forwards;
 }
-.fp-landing-plane .fp-plane-runway {
-  position:absolute; left:0; right:0; bottom:18vh; height:5px;
-  background:linear-gradient(90deg,transparent,#778b9a 10%,#778b9a 94%,transparent);
-  box-shadow:0 7px 16px rgba(30,45,65,.15);
+.fp-plane-runway {
+  position: absolute; left: 0; right: 0; bottom: calc(var(--fp-runway) - 3px); height: 3px;
+  background: #8196ab;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
 }
-.fp-landing-plane .fp-plane-track {
-  position:absolute; bottom:18vh; left:0;
-  width:var(--fp-plane-width); aspect-ratio:511.82/177.33;
-  transform-origin:54% 98%;
-  animation:fp-plane-land 4.8s linear forwards;
-  will-change:transform;
+/* Edge lights come on along the runway ahead of the jet. */
+.fp-plane-lights {
+  position: absolute; left: 8vw; right: 8vw; bottom: calc(var(--fp-runway) - 5px); height: 7px;
+  background: radial-gradient(circle, #fff6d6 0 1.2px, #ffc44d 1.8px 2.8px, transparent 3.4px) 0 0 / 6vw 100% repeat-x;
+  filter: drop-shadow(0 0 3px rgba(255, 184, 56, 0.95));
+  -webkit-mask-image: linear-gradient(90deg, #000 45%, transparent 55%);
+  mask-image: linear-gradient(90deg, #000 45%, transparent 55%);
+  -webkit-mask-size: 300% 100%; mask-size: 300% 100%;
+  -webkit-mask-position: 100% 0; mask-position: 100% 0;
+  animation-name: fp-plane-lights;
+  animation-duration: 1.5s;
+  animation-delay: 0.15s;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
 }
-.fp-landing-plane .fp-plane-art {
-  width:100%; height:100%; display:block;
-  background-image:url("__PLANE_SVG_URI__");
-  background-size:contain; background-position:center; background-repeat:no-repeat;
-  filter:drop-shadow(0 3px 3px rgba(22,32,50,.17));
+/* The track carries the jet along the runway; the craft inside it sinks and pitches. */
+.fp-plane-track {
+  position: absolute; left: 0; bottom: var(--fp-runway);
+  width: var(--fp-plane-width); aspect-ratio: 300 / 102.6;
+  animation-name: fp-plane-roll;
+  animation-duration: 4.8s;
+  animation-fill-mode: forwards;
+  will-change: transform;
 }
-@keyframes fp-plane-land {
-  0% {transform:translate(-110%, -24vh) rotate(9deg);}
-  12% {transform:translate(-10%, -20vh) rotate(7deg);}
-  38% {transform:translate(24vw, -8vh) rotate(3deg);}
-  58% {transform:translate(48vw, 0) rotate(0deg);}
-  63% {transform:translate(54vw, 0) rotate(0deg);}
-  100% {transform:translate(110vw, 0) rotate(0deg);}
+.fp-plane-craft {
+  position: absolute; inset: 0;
+  background: url("__PLANE_SVG_URI__") center / 100% 100% no-repeat;
+  filter: drop-shadow(0 3px 3px rgba(36, 63, 94, 0.22));
+  /* Pitch about the main wheels, so they touch first and the nose comes down after. */
+  transform-origin: 43.3% 100%;
+  animation-name: fp-plane-descend;
+  animation-duration: 4.8s;
+  animation-fill-mode: forwards;
+}
+.fp-plane-shadow {
+  position: absolute; left: 6%; right: 4%; bottom: -5px; height: 9px; border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(36, 63, 94, 0.34), transparent 70%);
+  opacity: 0;
+  animation-name: fp-plane-shadow;
+  animation-duration: 4.8s;
+  animation-timing-function: ease-in;
+  animation-fill-mode: forwards;
+}
+/* Constant approach speed, then braking at a steady rate: the second curve starts at
+   the speed the first one ends on. The jet stands still before the scene fades. */
+@keyframes fp-plane-roll {
+  0% { transform: translateX(-30vw); animation-timing-function: linear; }
+  52% { transform: translateX(34vw); animation-timing-function: cubic-bezier(0.33, 0.67, 0.67, 1); }
+  84%, 100% { transform: translateX(53.4vw); }
+}
+@keyframes fp-plane-descend {
+  0% { transform: translateY(-28vh) rotate(-3deg); animation-timing-function: cubic-bezier(0.3, 0.3, 0.6, 0.85); }
+  52% { transform: translateY(0) rotate(-6.5deg); animation-timing-function: cubic-bezier(0.4, 0, 0.3, 1); }
+  67%, 100% { transform: translateY(0) rotate(0deg); }
+}
+@keyframes fp-plane-shadow {
+  0% { opacity: 0; transform: scaleX(1.6); }
+  52%, 100% { opacity: 1; transform: scaleX(1); }
+}
+@keyframes fp-plane-lights {
+  to { -webkit-mask-position: 0 0; mask-position: 0 0; }
 }
 @keyframes fp-plane-scene {
-  0% {opacity:0;}
-  7%,88% {opacity:1;}
-  100% {opacity:0;visibility:hidden;}
+  0% { opacity: 0; }
+  6%, 88% { opacity: 1; }
+  100% { opacity: 0; visibility: hidden; }
 }
-/* A short tire-smoke puff marks contact with the runway. */
-.fp-landing-plane .fp-plane-tire-smoke {
-  position: absolute; left: 52%; bottom: 0; width: 18px; height: 14px;
-  border-radius: 50%; opacity: 0;
-  background: #c8d4dc; filter: blur(2px);
-  animation-name: fp-plane-tire-smoke;
-  animation-duration: 0.7s;
-  animation-delay: 2.78s;
+/* Tire smoke stays on the runway where the wheels met it, each puff a little further on. */
+.fp-plane-puff {
+  position: absolute; left: var(--fp-touchdown); bottom: var(--fp-runway);
+  width: var(--fp-puff); height: var(--fp-puff);
+  margin: 0 0 calc(var(--fp-puff) * -0.32) calc(var(--fp-puff) * -0.5); border-radius: 50%; opacity: 0;
+  background: radial-gradient(circle at 35% 30%, rgba(246, 249, 255, 0.92),
+    rgba(167, 190, 215, 0.6) 50%, rgba(156, 181, 209, 0.12) 70%, transparent 74%);
+  --fp-puff-rise: -0.9; --fp-puff-grow: 2.6;
+  animation-name: fp-plane-puff;
+  animation-duration: 0.85s;
+  animation-delay: 2.5s;
   animation-timing-function: ease-out;
   animation-fill-mode: forwards;
 }
-.fp-landing-plane .fp-plane-tire-smoke:nth-of-type(2) { animation-delay: 2.86s; }
-.fp-landing-plane .fp-plane-tire-smoke:nth-of-type(3) { animation-delay: 2.94s; }
-.fp-landing-plane .fp-plane-tire-smoke:nth-of-type(4) { animation-delay: 3.02s; }
-@keyframes fp-plane-tire-smoke {
-  0% { opacity: 0; transform: translate(0, 0) scale(0.4); }
-  15% { opacity: 0.8; }
-  100% { opacity: 0; transform: translate(-100px, -22px) scale(2); }
+.fp-plane-puff:nth-of-type(2) { margin-left: calc(1.4vw - var(--fp-puff) * 0.5); --fp-puff-rise: -1.36; --fp-puff-grow: 2.2; animation-delay: 2.55s; }
+.fp-plane-puff:nth-of-type(3) { margin-left: calc(3vw - var(--fp-puff) * 0.5); --fp-puff-rise: -0.73; --fp-puff-grow: 1.9; animation-delay: 2.61s; }
+.fp-plane-puff:nth-of-type(4) { margin-left: calc(4.8vw - var(--fp-puff) * 0.5); --fp-puff-rise: -1.09; --fp-puff-grow: 1.5; animation-delay: 2.68s; }
+.fp-plane-puff:nth-of-type(5) { margin-left: calc(6.8vw - var(--fp-puff) * 0.5); --fp-puff-rise: -0.55; --fp-puff-grow: 1.1; animation-delay: 2.76s; }
+@keyframes fp-plane-puff {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.3); }
+  20% { opacity: 0.95; }
+  100% { opacity: 0; transform: translate(calc(var(--fp-puff) * -1.18), calc(var(--fp-puff) * var(--fp-puff-rise))) scale(var(--fp-puff-grow)); }
 }

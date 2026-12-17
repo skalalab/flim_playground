@@ -609,8 +609,7 @@ def _rocket_launch_html(puffs=26):
 
 
 def _landing_plane_html():
-    """A passenger jet makes a single horizontal landing with tire smoke."""
-    # Public-domain aircraft and adapted landing motion; credits accompany the assets.
+    """A jet glides in nose-up, touches down with tire smoke and brakes to a stop."""
     plane = "data:image/svg+xml," + quote(_celebration_asset("landing-plane.svg"))
     css = _celebration_asset("landing-plane.css").replace("__PLANE_SVG_URI__", plane)
     return _style([_SHARED_RULES, css]) + _celebration_asset("landing-plane.html")
