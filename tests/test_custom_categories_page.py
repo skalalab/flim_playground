@@ -768,3 +768,20 @@ def test_the_download_is_the_file_as_read_plus_the_created_column(page, monkeypa
     assert len(table) == len(frame)    # every row, whatever the filters hold
     assert pd.isna(table.loc[0, "dish"])
     assert table["arm"].tolist() == frame["treatment"].replace({"DMSO": "control"}).tolist()
+
+
+def test_a_table_and_each_module_it_draws_count_once(page):
+    """The progress counts (src/stats.py): reruns and redraws are not more tables."""
+    from src import stats
+
+    def counted():   # without the time-of-day flag, which depends on when the suite runs
+        return [{name: n for name, n in day.items() if name != "late"} for day in stats.load().values()]
+
+    at = _open(page)                       # Feature Comparison draws tau at once
+    assert [t.value for t in at.toast if "First look" in t.value], "the first analysis is announced"
+    _run(_run(at))
+    assert counted() == [{"analyses": 1, "modules": {"Feature Comparison": 1}}]
+    page["name"] = "second.csv"            # a new upload
+    page["frame"] = _frame().assign(tau=lambda frame: frame["tau"] + 1)
+    _run(_run(at))
+    assert counted() == [{"analyses": 2, "modules": {"Feature Comparison": 2}}]

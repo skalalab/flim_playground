@@ -25,7 +25,7 @@ from src.export_labels import (
 )
 from src.export_script import generate_script, get_effect_size_threshold_capture
 from src.navigation import DESKTOP_APP_URL, data_extraction_available, render_top_menu
-from src.table_session import clear_table_session, current_interpretation, current_read
+from src.table_session import clear_table_session, current_interpretation, current_read, upload_key
 from src.vis.dimension_facets import focus_facet_figure
 from src.vis.dimension_reduction import dimension_reduction_plot
 from src.vis.distribution_2d import (
@@ -86,6 +86,7 @@ from src.widgets.plot_layout import (
     phasor_chart,
     square_2d_plot,
 )
+from src.widgets.progress_widgets import count
 from src.widgets.review_table_widget import (
     HANDOFF_KEY,
     applied_summary,
@@ -139,6 +140,17 @@ for state_key, default in (("plot_point_size", DEFAULT_POINT_SIZE),
                            ("plot_colormap", DEFAULT_COLORMAP),
                            ("plot_show_group_counts", False)):
     st.session_state[state_key] = st.session_state.get(state_key, default)
+
+def _count_module(uploaded_file, method):
+    """Count this table, and this module for it, once each for the progress view.
+
+    Desktop only: online, every visitor shares the one file (src/stats.py).
+    """
+    if data_extraction_available():
+        upload = upload_key(uploaded_file, file_generation())
+        count(upload, {"analyses": 1})
+        count((upload, method), {}, module=method)
+
 
 def _collect_categorical_filters(categorical_cols, df):
     """Read categorical filter selections from session state.
@@ -728,6 +740,8 @@ with col2:
                         if error_msg:
                             st.error(f"{error_msg} {sad_emoji}")
                         else:
+                            _count_module(uploaded_file, method)   # Classification never sets fig
+
                             @st.fragment
                             def _render_classification_results(results):
                                 # Reuse the fitted model for styling changes and
@@ -753,6 +767,7 @@ with col2:
                         show_counts=st.session_state.get("plot_show_group_counts", False))
 
             if fig is not None:
+                _count_module(uploaded_file, method)
                 if data_export_ready:
                     export_frame = gmm_df
                     fit_settings = dict(

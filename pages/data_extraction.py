@@ -53,6 +53,7 @@ from src.widgets.numeric_extraction_widgets import (
     extraction_failure_summary,
     fov_extraction_widget,
 )
+from src.widgets.progress_widgets import count
 from src.widgets.qpi_widgets import choose_background_widget
 
 # Shared labels for the workflow selector and dispatch.
@@ -518,6 +519,9 @@ def render_numeric_step(col1, col2, ctx):
                     prepared.export_features(features)
                     if not prepared.features_error:
                         celebrate()
+                        # Once per folder: recalibrating and starting again is the same dataset.
+                        count(prepared.metadata_path.parent,
+                              {"extractions": 1, "fovs": len(prepared.metadata_df), "cells": len(features)})
         if prepared.failures:
             # Outlives the FOV tiles, which render only during the run.
             st.error(extraction_failure_summary(prepared.failures, len(prepared.metadata_df)))

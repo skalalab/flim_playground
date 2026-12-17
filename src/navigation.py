@@ -8,9 +8,9 @@ from urllib.parse import urlparse
 
 import streamlit as st
 
-from src import updater
+from src import stats, updater
 from src.column_roles import code_span
-from src.config import get_persistent_dir
+from src.config import get_config_mtime, get_persistent_dir
 from src.emojis import sad_emoji
 from src.version import get_version_label
 
@@ -74,6 +74,17 @@ def data_extraction_available():
     browser URL; AppTest has none, so page tests keep the desktop answer.
     """
     return not (st.context.url and _only_page() == page_2)
+
+
+def show_trophy():
+    """Add the trophy to the bar this run has already drawn.
+
+    The first count of all earns a pop-up, and the bar was drawn before it: without this the
+    trophy would appear only on the next rerun. (``st.rerun`` would discard the pop-up.)
+    """
+    if pending := st.session_state.pop("_trophy_bar", None):
+        slot, bar = pending
+        slot.markdown(bar, unsafe_allow_html=True)
 
 
 def _link_style(active):
@@ -214,6 +225,9 @@ def render_top_menu(space_below="0"):
     )
 
     only = _only_page()
+    trophy = None
+    # The hidden progress view (src/widgets/progress_widgets.py), in the full app only.
+    on_progress = not only and bool(st.query_params.get("progress"))
     menu_html = f"""
     <nav aria-label='Pages' style='background-color:#f0f0f0; padding:10px; margin-bottom:{space_below}; border-bottom:1px solid #ccc; display:flex; align-items:baseline;'>"""
 
@@ -229,36 +243,64 @@ def render_top_menu(space_below="0"):
         )
         version_margin = "margin-left:12px"
     else:
-        current = current_page()
-        menu_html += f"""
+        # Padded to a 24 px target; the negative margins keep the bar its height.
+        trophy_box = "margin:-4px 0 -4px auto; padding:4px 6px; font-size:0.8em;"
+        if on_progress:
+            # No page links: this tab has nothing loaded, so each would open an empty page.
+            # The trophy is the current place, not a link that would open another copy.
+            # The empty span is as tall as a link, so the bar is as tall as on the pages.
+            menu_html += (
+                "<span aria-hidden='true'>&nbsp;</span>"
+                f"<span aria-current='page' title='Your progress' style='{trophy_box} background-color:#fff; "
+                "border-radius:6px; box-shadow:0 1px 2px rgba(0,0,0,0.15);'>🏆</span>"
+            )
+            version_margin = "margin-left:6px"
+        else:
+            current = current_page()
+            menu_html += f"""
     <a href='/' style='{_link_style(current == "home")}'>Home</a>"""
 
-        for page in pages:
-            menu_html += f"""
+            for page in pages:
+                menu_html += f"""
         <a href='/{page}' style='{_link_style(current == page)}'>{link_2_name(page)}</a>"""
-        version_margin = "margin-left:auto"
+            version_margin = "margin-left:auto"
+            # A new tab: the same tab would reload and lose its table or its extraction.
+            trophy = (
+                "<a href='/?progress=1' target='_blank' rel='noopener' title='Your progress (opens in a new tab)' "
+                f"aria-label='Your progress (opens in a new tab)' style='{trophy_box} text-decoration:none;'>🏆</a>"
+            )
 
-    # Right-align the version on the links' baseline. Avoid adding a source newline
-    # that changes Markdown dedenting, and escape the version at the HTML boundary.
-    menu_html += (
-        "<span title='FLIM Playground version' "
-        f"style='{version_margin}; color:#666; font-size:0.8em;'>"
-        f"{html.escape(get_version_label())}</span>"
-    )
-    if update:
-        menu_html += (
-            f"<a href='/?update={quit_token}' target='_self' title='Install the latest release' "
-            f"style='{_link_style(False)} margin-left:4px; font-size:0.8em;'>"
-            f"Update to v{html.escape(update[0])}</a>"
+    def rest(version_margin):
+        # Right-align the version on the links' baseline. Avoid adding a source newline
+        # that changes Markdown dedenting, and escape the version at the HTML boundary.
+        tail = (
+            "<span title='FLIM Playground version' "
+            f"style='{version_margin}; color:#666; font-size:0.8em;'>"
+            f"{html.escape(get_version_label())}</span>"
         )
-    if quit_token:
-        # Without a target, st.markdown opens links in a new tab.
-        menu_html += (
-            f"<a href='/?quit={quit_token}' target='_self' title='Quit FLIM Playground' "
-            f"aria-label='Quit' style='{_link_style(False)} margin-left:12px;'>{_POWER_ICON}</a>"
-        )
+        if update:
+            tail += (
+                f"<a href='/?update={quit_token}' target='_self' title='Install the latest release' "
+                f"style='{_link_style(False)} margin-left:4px; font-size:0.8em;'>"
+                f"Update to v{html.escape(update[0])}</a>"
+            )
+        if quit_token:
+            # Without a target, st.markdown opens links in a new tab.
+            tail += (
+                f"<a href='/?quit={quit_token}' target='_self' title='Quit FLIM Playground' "
+                f"aria-label='Quit' style='{_link_style(False)} margin-left:12px;'>{_POWER_ICON}</a>"
+            )
+        return tail + "</nav>"
 
-    st.markdown(menu_html + "</nav>", unsafe_allow_html=True)
+    with_trophy = trophy and menu_html + trophy + rest("margin-left:0")
+    # The trophy is offered once something has been counted. Only the file's existence is
+    # asked, never its contents: this runs on every rerun of every page, and a parse could
+    # fail before the macOS folder warning below.
+    counted = trophy and get_config_mtime(stats._STATS_PATH)
+    # Drawn in a slot, so that the first count of all can add the trophy to this run's bar.
+    slot = st.empty()
+    slot.markdown(with_trophy if counted else menu_html + rest(version_margin), unsafe_allow_html=True)
+    st.session_state["_trophy_bar"] = None if counted or not trophy else (slot, with_trophy)
 
     # macOS asks each new build whether it may use the folder holding its settings,
     # the one the .app is in. Until someone clicks Allow, every read there fails.
@@ -280,3 +322,8 @@ def render_top_menu(space_below="0"):
         )
     if update and st.query_params.get("update") == quit_token:
         _update_page(*update)
+    if on_progress:
+        from src.widgets.progress_widgets import render_progress
+
+        render_progress()
+        st.stop()

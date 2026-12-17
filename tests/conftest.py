@@ -40,6 +40,14 @@ def isolated_config_paths(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _isolated_stats(tmp_path, monkeypatch):
+    """Keep the progress counts out of the repository: pages count as they draw."""
+    from src import stats
+    monkeypatch.setattr(stats, "_STATS_PATH", tmp_path / "stats.toml")
+    monkeypatch.setattr(stats, "_counted", set())   # one launch per test
+
+
+@pytest.fixture(autouse=True)
 def _forget_bare_mode_containers():
     """Clear form state left on Streamlit generators by bare-mode widget rendering.
 

@@ -68,4 +68,5 @@ Filename: "{app}\{#AppExe}"; Description: "Launch {#AppName}"; Flags: nowait pos
 [UninstallDelete]
 Type: files; Name: "{app}\config.toml"
 Type: files; Name: "{app}\analysis_config.toml"
+Type: files; Name: "{app}\stats.toml"
 Type: filesandordirs; Name: "{app}\_internal"

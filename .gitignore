@@ -10,6 +10,7 @@ logo/
 sdt_headers/
 analysis_config.toml
 /config.toml
+/stats.toml
 !.streamlit/config.toml
 .claude/
 scripts/

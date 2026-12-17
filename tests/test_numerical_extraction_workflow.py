@@ -9,7 +9,7 @@ from streamlit.testing.v1 import AppTest
 import tifffile
 import toml
 
-from src import config
+from src import config, stats
 from src.celebrate import LAST_EFFECT_KEY
 from src.widgets import lifetime_widgets, metadata_widgets, numeric_extraction_widgets
 
@@ -297,6 +297,7 @@ def test_a_failed_fov_blocks_export_until_it_is_fixed(tmp_path, monkeypatch):
     assert not app.exception, [e.value for e in app.exception]
     assert not list(folder.glob("single_cell_features_*.csv"))      # nothing exported
     assert LAST_EFFECT_KEY not in app.session_state                 # no celebration
+    assert stats.load() == {}                                       # and nothing counted
     assert [(s.icon, s.value) for s in app.success if s.value == "Success!"] == [("✅", "Success!")]   # one tile, the good FOV
     summary = [e.value for e in app.error if "1 of 2" in e.value]
     assert summary and "broken" in summary[0]
@@ -309,6 +310,16 @@ def test_a_failed_fov_blocks_export_until_it_is_fixed(tmp_path, monkeypatch):
     features = pd.read_csv(next(folder.glob("single_cell_features_*.csv")))
     assert sorted(features["cell_id"]) == ["broken_1", "broken_2", "sample_1", "sample_2"]
     assert LAST_EFFECT_KEY in app.session_state
+    def counted():   # without the time-of-day flag, which depends on when the suite runs
+        return [{name: n for name, n in day.items() if name != "late"} for day in stats.load().values()]
+
+    once = [{"extractions": 1, "fovs": 2, "cells": 4, "modules": {}}]
+    assert counted() == once
+    assert [t.value for t in app.toast if "First light" in t.value], "the first extraction is announced"
+    button(app, "Start extraction").click().run(timeout=30)        # the same folder again
+    assert len(list(folder.glob("single_cell_features_*.csv"))) == 2
+    assert counted() == once, "one dataset, however often it is extracted"
+    assert not [t.value for t in app.toast if "First light" in t.value], "and announced once"
 
 
 def test_step_round_trip_restores_source_controls_in_browser(workflow, monkeypatch):
