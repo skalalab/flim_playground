@@ -105,9 +105,10 @@ def correlation_panels(frame, color_by=(), separate_by=None):
 
 
 def correlation_matrix_plot(frame, features, color_by=(), separate_by=None, *,
-                            show_counts=False, font_size=12):
+                            show_counts=False, font_size=12, collapse_by=None, within=()):
     """One heatmap of Pearson r per Separate-by level (rows) x Color-by group (columns).
 
+    ``collapse_by`` and ``within`` only word the title: ``frame`` already holds those means.
     Returns None after a message when there is nothing to draw.
     """
     if len(features) < 2:
@@ -187,13 +188,20 @@ def correlation_matrix_plot(frame, features, color_by=(), separate_by=None, *,
     # The rotated x labels sit under the matrices; reserve their length so they do not
     # squeeze the plot (labels hold markup such as <sub>, which takes no width).
     label_px = int(max(len(re.sub(r"<[^>]+>", "", label)) for label in labels) * label_size * 0.6)
+    # The title says what the points are: the greyed-out grouping still shapes the means.
+    grouping = ", ".join(html.escape(str(column)) for column in within if column)
+    heading = "Correlation matrix" + (
+        f" of means per {html.escape(str(collapse_by))}" + (f" within {grouping}" if grouping else "")
+        if collapse_by else "")
+    title_px = 40
     fig.update_layout(
+        title={"text": heading, "font": {"color": theme_color}},
         # The page's shared styling resets tick fonts; it reads the fitted size back from here.
         # ...and gives the chart the width at which every column has room for its name:
         # the columns at the rows' pitch, the row names, the colour bar.
         meta=dict(label_size=label_size,
                   min_width_px=n_cols * int(NAME_PITCH * label_size + 2) * len(features) + label_px + 130),
-        height=height + gap_px + 40 + label_px, margin=dict(t=gap_px + 20),
+        height=height + gap_px + 40 + label_px + title_px, margin=dict(t=gap_px + 20 + title_px),
         # No cutoff: the nearest hidden point is the cell under the pointer.
         hoverdistance=-1,
         coloraxis=dict(cmin=-1, cmax=1, cmid=0, colorscale="RdBu", reversescale=True,

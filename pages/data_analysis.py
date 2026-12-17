@@ -582,8 +582,8 @@ with col2:
                                          "Hierarchical Clustering", "Correlation Matrix"]
         fig = None
         if not filtered_df.empty:
-            # Explore mode pools every row into one matrix: the 2D plot's grouping and point
-            # controls stay in place, greyed out, for the pair a click opens.
+            # Explore mode keeps the 2D plot's grouping and point controls in place, greyed
+            # out, so what Collapse by averages inside stays on screen.
             explore = method == "Correlation Matrix"
             color_by, opacity_by, shape_by, separate_by, subcolor_by, collapse_by = visual_encoding_channels_widget(
                 filtered_df, categorical_cols, color_based=color_based,
@@ -623,8 +623,8 @@ with col2:
             plot_df = filtered_df
             plot_row_id_col, plot_row_id_label = unique_row_id_col, row_id_label
             # Correlation Matrix pairs its features itself, so it drops no rows first. Its
-            # replicate means are the points the opened 2D plot shows: one per color group
-            # and section, so equal labels in two groups never merge.
+            # replicate means are taken inside the greyed-out Color by and Separate by, as the
+            # opened 2D plot takes them, so equal labels in two groups never merge.
             if collapse_by and (selected_columns or method == "Correlation Matrix") and not plot_df.empty:
                 plot_df, plot_row_id_col, _varied = collapse_rows(
                     filtered_df, collapse_by, [*color_by, separate_by],
@@ -724,7 +724,8 @@ with col2:
 
             elif method == "Correlation Matrix":
                 fig = correlation_matrix_plot(
-                    plot_df, selected_features, font_size=st.session_state.plot_axis_label_size - 2)
+                    plot_df, selected_features, font_size=st.session_state.plot_axis_label_size - 2,
+                    collapse_by=collapse_by, within=[*color_by, separate_by])
 
             elif method in multivar_methods:
                 if method == "Dimension Reduction":
@@ -877,7 +878,9 @@ with col2:
                     facet_event = None
                     # A chart past the server's message limit or the browser's string
                     # limit would only show a raw error; explain it and keep the controls.
-                    size_message = figure_size_message(fig, separated=bool(separate_by))
+                    # Explore mode's Separate by is greyed out and never splits the matrix.
+                    size_message = figure_size_message(
+                        fig, separated=bool(separate_by) and method != "Correlation Matrix")
                     if size_message:
                         st.error(size_message)
                     elif method == "2D Feature Distribution":
@@ -910,9 +913,8 @@ with col2:
                             # The fragment's last lines rerun the app for it.
                             st.session_state["_matrix_pair"] = _pair
                             st.session_state["_plot_needs_rebuild"] = True
-                        st.caption("Pearson r on raw values over every filtered row; each pair uses the "
-                                   "rows where both features have values"
-                                   + (f", averaged per {code_span(collapse_by)} first. " if collapse_by else ". ")
+                        st.caption("Pearson r on raw values; each pair uses the "
+                                   "rows where both features have values. "
                                    + ("Click a cell to open that pair's plot."
                                       if any(trace.type != "heatmap" for trace in fig.data)
                                       else "Pick fewer features to make the cells clickable."))
@@ -959,12 +961,14 @@ with col2:
 
                     # Plot styling widgets write to session state via key=, so
                     # Streamlit reruns on change.
-                    st.subheader("📊 Plot Styling")
-                    # A matrix's colours are r, never the categorical palette.
-                    show_colormap = len(color_by) > 0 and method != "Correlation Matrix"
-                    plot_config_widget(point_based=point_based, show_colormap=show_colormap,
-                                       show_count_toggle=show_colormap or method == "Feature Histogram" or (
-                                           method in ("Dimension Reduction", "Phasor Plot", "2D Feature Distribution") and bool(separate_by)))
+                    # Explore mode's matrix is a way into the 2D plot: no styling of its own
+                    # (it follows the font sizes set there) and no script export.
+                    if method != "Correlation Matrix":
+                        st.subheader("📊 Plot Styling")
+                        show_colormap = len(color_by) > 0
+                        plot_config_widget(point_based=point_based, show_colormap=show_colormap,
+                                           show_count_toggle=show_colormap or method == "Feature Histogram" or (
+                                               method in ("Dimension Reduction", "Phasor Plot", "2D Feature Distribution") and bool(separate_by)))
 
                     _extra = {"derived_export": derived_export, "export_names_valid": export_names_valid}
                     if method in univar_methods:
@@ -1002,8 +1006,6 @@ with col2:
                         _extra["linkage"] = linkage_method.lower()
                         _extra["distance"] = distance.lower()
                         _extra["collapse_by"] = collapse_by
-                    # shortcut: the matrix is a way into the 2D plot and has no export; add a
-                    # module if it becomes a figure of its own.
                     if method != "Correlation Matrix":
                         _export_script_button(method, uploaded_file, categorical_cols, color_by, opacity_by, shape_by, separate_by, subcolor_by, delimiter=delimiter, **_extra)
 

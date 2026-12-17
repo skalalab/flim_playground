@@ -78,7 +78,7 @@ def single_feature_select_widget(feature_groups_dict, n_per_row=2, key_prefix=""
     """Render mutually exclusive feature pickers with ``n_per_row`` groups per row."""
 
     menus = []
-    for feature_group in feature_groups_dict.keys():
+    for feature_group in feature_groups_dict:
         menus.append(f"{key_prefix}_menu_{feature_group}")
 
     selected_var = "Select"
@@ -186,8 +186,9 @@ def multi_feature_select_widget(feature_groups_dict, n_per_row=2):
                 else:
                     options = feature_list
                     default = feature_list
-                if key not in st.session_state:
-                    st.session_state[key] = default
+                # Assigned on every run: picks kept while another view hid this picker are
+                # drawn empty in the browser, though they still apply, unless this run assigns them.
+                st.session_state[key] = st.session_state.get(key, default)
                 # The callback keeps "All" exclusive and preserves additive exclusions.
                 selected = st.multiselect(
                     f"{feature_group}",

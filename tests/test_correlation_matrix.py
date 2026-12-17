@@ -186,6 +186,15 @@ def test_counts_join_the_panel_titles_on_request():
     assert [a.text for a in counted.layout.annotations] == ["DMSO (n=12)", "Drug (n=12)"]
 
 
+def test_the_title_says_what_the_points_are():
+    frame = _grid_frame()
+    assert correlation_matrix_plot(frame, _GRID_FEATURES).layout.title.text == "Correlation matrix"
+    fig = correlation_matrix_plot(frame, _GRID_FEATURES, collapse_by="dish", within=["treatment", None])
+    assert fig.layout.title.text == "Correlation matrix of means per dish within treatment"
+    fig = correlation_matrix_plot(frame, _GRID_FEATURES, collapse_by="<b>dish</b>")
+    assert fig.layout.title.text == "Correlation matrix of means per &lt;b&gt;dish&lt;/b&gt;"
+
+
 def test_file_values_in_titles_are_escaped():
     frame = _grid_frame()
     frame["treatment"] = frame["treatment"].replace({"Drug": "<b>x</b>"})
@@ -329,8 +338,21 @@ def _heatmaps(at):
     return [trace for trace in traces if trace["type"] == "scatter"]
 
 
+def _title(at):
+    (chart,) = at.get("plotly_chart")
+    return json.loads(chart.proto.spec)["layout"]["title"]["text"]
+
+
 def _exports(at):
     return [b for b in at.get("download_button") if b.proto.label == _EXPORT]
+
+
+def _shown(widget):
+    """What the browser is told to show. A control that comes back keeps its value on the
+    server either way; the browser draws it empty unless this run sends the value."""
+    proto = widget.proto
+    assert proto.set_value
+    return list(proto.raw_values) if hasattr(proto, "raw_values") else proto.raw_value
 
 
 def _keys(at, kind):
@@ -349,12 +371,12 @@ def test_the_matrix_correlates_only_the_picked_features(page):
     assert points["y"] == ["tau", "tau", "area", "area"]
     assert any("Pearson r" in str(c.value) for c in at.caption)
     assert not _exports(at)
-    # The shared styling controls, without the point size.
-    assert any(w.label == "Axis Label Font Size" for w in at.number_input)
-    assert not any(w.label == "Point Size" for w in at.number_input)
+    # No styling section and no script export: the matrix is a way into the 2D plot.
+    assert not any(w.label == "Axis Label Font Size" for w in at.number_input)
+    assert not any("Plot Styling" in str(h.value) for h in at.subheader)
 
 
-def test_grouping_is_greyed_out_and_never_splits_the_matrix(page):
+def test_explore_mode_greys_out_the_2d_grouping_and_collapses_inside_it(page):
     at = _open("**Bivariate**", "2D Feature Distribution")
     at.selectbox(key=_SEPARATE).set_value("day")
     _run(at)
@@ -362,20 +384,45 @@ def test_grouping_is_greyed_out_and_never_splits_the_matrix(page):
     _run(at)
     at.multiselect(key=_PICKS).set_value(["tau", "intensity", "area"])
     _run(at)
-    # Still on screen with their values, and off.
+    # Still on screen with their values, and off; Collapse by alone is live.
     assert at.multiselect(key=_COLOR).value == ["treatment"] and at.multiselect(key=_COLOR).disabled
     assert at.selectbox(key=_SEPARATE).value == "day" and at.selectbox(key=_SEPARATE).disabled
     assert at.selectbox(key=_PICKER).disabled
     assert not at.selectbox(key=_COLLAPSE).disabled
     (points,) = _heatmaps(at)                   # one matrix over all 24 cells
     assert "<b>n:</b> 24<br>" in points["hovertemplate"]
+    assert _title(at) == "Correlation matrix"
+    # As in the 2D plot, the grouping columns cannot also be the replicate.
+    assert at.selectbox(key=_COLLAPSE).options == ["dish"]
 
-    # Replicate means are taken inside each treatment and day, as the opened plot draws them.
+    # Dish D1 exists under both treatments and both days. Its means are taken inside the
+    # greyed-out treatment and day, as the opened plot takes them, and the title says so.
     at.selectbox(key=_COLLAPSE).set_value("dish")
     _run(at)
     (points,) = _heatmaps(at)
     assert "<b>n:</b> 8<br>" in points["hovertemplate"]
-    assert any("averaged per" in str(c.value) for c in at.caption)
+    assert _title(at) == "Correlation matrix of means per dish within treatment, day"
+
+    # Switching off brings the 2D plot's own choices back, on screen too.
+    at.toggle(key=_ALL_PAIRS).set_value(False)
+    _run(at)
+    assert at.multiselect(key=_COLOR).value == _shown(at.multiselect(key=_COLOR)) == ["treatment"]
+    assert at.selectbox(key=_SEPARATE).value == _shown(at.selectbox(key=_SEPARATE)) == "day"
+    assert at.selectbox(key=_COLLAPSE).value == _shown(at.selectbox(key=_COLLAPSE)) == "dish"
+    assert not at.multiselect(key=_COLOR).disabled and not at.selectbox(key=_SEPARATE).disabled
+
+
+def test_grouping_hidden_by_another_method_comes_back_on_screen(page):
+    at = _open("**Univariate**", "Feature Comparison")
+    at.multiselect(key=_COLOR).set_value(["day"])
+    _run(at)
+    at.selectbox(key=_COLLAPSE).set_value("dish")
+    _run(at)
+    _choose(at, "**Multivariate**", "Classification")
+    assert not {_COLOR} & _keys(at, "multiselect")
+    _choose(at, "**Univariate**", "Feature Comparison")
+    assert _shown(at.multiselect(key=_COLOR)) == ["day"]
+    assert _shown(at.selectbox(key=_COLLAPSE)) == "dish"
 
 
 def test_the_switch_keeps_the_2d_settings_and_the_matrix_picks(page):
@@ -406,6 +453,12 @@ def test_the_switch_keeps_the_2d_settings_and_the_matrix_picks(page):
     _run(at)
     assert at.multiselect(key=_PICKS).value == ["tau", "area"]
 
+    # The picks reach the other methods that take many features, filled in there too.
+    at.toggle(key=_ALL_PAIRS).set_value(False)
+    _run(at)
+    _choose(at, "**Multivariate**", "Dimension Reduction")
+    assert _shown(at.multiselect(key=_PICKS)) == at.multiselect(key=_PICKS).value == ["tau", "area"]
+
 
 def test_a_clicked_cell_opens_that_pairs_plot(page):
     at = _open_matrix()
@@ -417,6 +470,8 @@ def test_a_clicked_cell_opens_that_pairs_plot(page):
     assert at.toggle(key=_ALL_PAIRS).value is False
     assert at.selectbox(key=_X_MENU).value == "area"
     assert at.selectbox(key=_Y_MENU).value == "tau"
+    # The Color by the matrix hid is drawn filled in, as the plot is coloured.
+    assert _shown(at.multiselect(key=_COLOR)) == at.multiselect(key=_COLOR).value == ["treatment"]
     (chart,) = at.get("plotly_chart")
     assert "heatmap" not in {trace["type"] for trace in json.loads(chart.proto.spec)["data"]}
     assert len(_exports(at)) == 1

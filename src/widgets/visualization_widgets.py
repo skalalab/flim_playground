@@ -162,10 +162,9 @@ def _pruned_selectbox(label, options, key, **kwargs):
     Filters and grouping controls change these lists. Prune before rendering so
     Streamlit never receives a saved value that its selectbox cannot offer.
     """
-    stored = st.session_state.get(key)
-    pruned = prune_to_options(stored, options)
-    if stored != pruned:
-        st.session_state[key] = pruned
+    # Assigned on every run: a control coming back from hiding is drawn empty in the
+    # browser, though its value still applies, unless this run assigns its key.
+    st.session_state[key] = prune_to_options(st.session_state.get(key), options)
     return st.selectbox(label, options, index=None,
                         placeholder="Choose an option...", key=key, **kwargs)
 
@@ -277,7 +276,8 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
     """Choose visual mappings and grouping independently of point decorations.
 
     ``disabled`` greys out Separate by, Color by and the point decorations, keeping
-    their values on screen: Explore mode does not use them. Collapse by stays live.
+    their values on screen. Explore mode uses Separate by and Color by only as the
+    groups Collapse by averages inside; Collapse by stays live.
     """
     preserve_analysis_controls(st.session_state, SEPARATION_KEYS)
     histogram = separate_by_mode == "histogram"
@@ -407,12 +407,10 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
     default_color = categorical_default(available_for_color)
     if COLOR_BY_KEY not in st.session_state:
         st.session_state[COLOR_BY_KEY] = default_color
-    pruned_color = prune_to_options(
+    # Assigned on every run, for the same reason as in _pruned_selectbox.
+    effective_color = st.session_state[COLOR_BY_KEY] = prune_to_options(
         st.session_state[COLOR_BY_KEY], available_for_color, fallback=default_color,
     )
-    if st.session_state[COLOR_BY_KEY] != pruned_color:
-        st.session_state[COLOR_BY_KEY] = pruned_color
-    effective_color = pruned_color
 
     # Color-grouping columns can also encode shape, subcolor, or opacity.
     # Only FC's section column is excluded from this shared option list.
@@ -515,6 +513,11 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
                      "group, holding the MEAN of every selected feature over its cells; "
                      "the clustering then compares these means."
                      if heatmap else
+                     "One point per value of this column inside each Color by and Separate "
+                     "by group, holding the MEAN of every feature over its cells; the "
+                     "matrix then correlates these replicate means. Switch Explore mode "
+                     "off to change Color by or Separate by."
+                     if disabled else
                      "One point per value of this column within each color group, "
                      "holding the MEAN X and Y of cells with both measurements. "
                      "Marginal distributions, 2D GMM, Pearson r, and regression "
