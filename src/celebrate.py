@@ -8,6 +8,7 @@ iframed, so a fixed-position overlay covers the viewport the way
 Particle styling lives in generated ``nth-child`` rules rather than inline
 ``style`` attributes, so nothing depends on how the sanitizer treats them.
 """
+import base64
 import random
 from functools import lru_cache
 from pathlib import Path
@@ -27,6 +28,7 @@ CHERRY_BLOSSOMS = "cherry blossoms"
 ROCKET_LAUNCH = "rocket launch"
 LANDING_PLANE = "landing plane"
 ARRIVING_TRAIN = "arriving train"
+MOORING_SAILBOAT = "mooring sailboat"
 
 LAST_EFFECT_KEY = "last_celebration_effect"
 
@@ -622,6 +624,18 @@ def _arriving_train_html():
     return _style([_SHARED_RULES, css]) + _celebration_asset("arriving-train.html")
 
 
+def _mooring_sailboat_html():
+    """Google's sailboat crosses a rising sea, lowers its sails and stops at a pier."""
+    # The boat is nine frames of Noto Emoji Animation (CC BY 4.0), stepped through in CSS.
+    assets = Path(__file__).with_name("celebration_assets")
+    frames = base64.b64encode((assets / "sailboat-frames.webp").read_bytes()).decode("ascii")
+    pier = "data:image/svg+xml," + quote(_celebration_asset("harbour-pier.svg"))
+    css = (_celebration_asset("mooring-sailboat.css")
+           .replace("__BOAT_FRAMES_URI__", "data:image/webp;base64," + frames)
+           .replace("__PIER_SVG_URI__", pier))
+    return _style([_SHARED_RULES, css]) + _celebration_asset("mooring-sailboat.html")
+
+
 def _emoji_rain_html(count=100):
     """Happy emoji drifting down together in a 4.5-second shower."""
     picks = []
@@ -675,6 +689,7 @@ CSS_EFFECT_BUILDERS = {
     ROCKET_LAUNCH: _rocket_launch_html,
     LANDING_PLANE: _landing_plane_html,
     ARRIVING_TRAIN: _arriving_train_html,
+    MOORING_SAILBOAT: _mooring_sailboat_html,
 }
 
 EFFECT_NAMES = (BALLOONS, *CSS_EFFECT_BUILDERS)

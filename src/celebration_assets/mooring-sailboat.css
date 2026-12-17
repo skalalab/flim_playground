@@ -1,0 +1,103 @@
+/* Google's sailboat (Noto Emoji Animation, CC BY 4.0; see LICENSE-noto-emoji.txt) sails in
+   on a rising sea, slows, lowers its sails and comes to rest at the pier, where the harbour
+   light greets it. One 5.6-second pass. The pier and the sea are drawn for this app in the
+   boat's own flat colours. */
+.fp-harbour {
+  --fp-boat: clamp(220px, 30vw, 500px);
+  --fp-sea: clamp(44px, 9vh, 96px);
+  animation-name: fp-harbour-scene;
+  animation-duration: 5.6s;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+/* Two flat bands with a scalloped top edge, drifting opposite ways. */
+.fp-harbour-sea {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  background-repeat: repeat-x; background-size: 132px 100%;
+  animation-name: fp-harbour-swell, fp-harbour-tide;
+  animation-duration: 5.6s, 5.6s;
+  animation-timing-function: linear, cubic-bezier(0.2, 0.7, 0.2, 1);
+  animation-fill-mode: forwards, forwards;
+}
+.fp-harbour-sea-back {
+  height: calc(var(--fp-sea) * 1.28); --fp-swell: 150px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 132 100' preserveAspectRatio='none'%3E%3Cpath d='M0 13 Q33 -3 66 13 T132 13 V100 H0Z' fill='%2381d4fa'/%3E%3C/svg%3E");
+}
+.fp-harbour-sea-front {
+  height: var(--fp-sea); --fp-swell: -210px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 132 100' preserveAspectRatio='none'%3E%3Cpath d='M0 16 Q33 0 66 16 T132 16 V100 H0Z' fill='%2329b6f6'/%3E%3C/svg%3E");
+}
+@keyframes fp-harbour-swell { to { background-position-x: var(--fp-swell); } }
+@keyframes fp-harbour-tide {
+  0% { transform: translateY(105%); }
+  10%, 90% { transform: translateY(0); }
+  100% { transform: translateY(105%); }
+}
+/* The pier reaches in from the right edge; its drawing is as wide as the boat. */
+.fp-harbour-pier {
+  position: absolute; right: 0; bottom: calc(var(--fp-sea) * 0.3);
+  width: var(--fp-boat); aspect-ratio: 340 / 260;
+  background: url("__PIER_SVG_URI__") center / 100% 100% no-repeat;
+}
+/* The lamp sits at 120, 53 of the 340 by 260 drawing; its glow swells once as the boat stops. */
+.fp-harbour-lamp {
+  position: absolute; left: 35.3%; top: 20.4%; width: 30%; aspect-ratio: 1; margin: -15% 0 0 -15%;
+  border-radius: 50%; opacity: 0;
+  background: radial-gradient(circle, rgba(255, 202, 40, 0.55) 0 30%, rgba(255, 202, 40, 0.24) 31% 62%, transparent 63%);
+  animation-name: fp-harbour-greet;
+  animation-duration: 1.1s;
+  animation-delay: 4s;
+  animation-timing-function: ease-out;
+  animation-fill-mode: forwards;
+}
+@keyframes fp-harbour-greet {
+  0% { opacity: 0; transform: scale(0.3); }
+  30% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.5); }
+}
+/* The boat crosses and brakes on one curve, stopping with its bow just off the pier head;
+   inside it, the hull rocks on the swell. */
+.fp-harbour-course {
+  position: absolute; right: calc(var(--fp-boat) * 0.84); bottom: calc(var(--fp-sea) * 0.62);
+  width: var(--fp-boat); height: var(--fp-boat);
+  animation-name: fp-harbour-arrive;
+  animation-duration: 4s;
+  animation-delay: 0.2s;
+  animation-timing-function: cubic-bezier(0.25, 0.7, 0.3, 1);
+  animation-fill-mode: both;
+  will-change: transform;
+}
+.fp-harbour-boat {
+  position: absolute; inset: 0; transform-origin: 50% 92%;
+  animation-name: fp-harbour-rock;
+  animation-duration: 1.4s;
+  animation-iteration-count: 4;
+  animation-direction: alternate;
+  animation-timing-function: ease-in-out;
+  animation-fill-mode: forwards;
+}
+/* Nine frames of Google's own animation, side by side: sails up until the boat is nearly
+   there, then eight steps of them coming down. */
+.fp-harbour-frames {
+  position: absolute; inset: 0; display: block;
+  background: url("__BOAT_FRAMES_URI__") 0 0 / 900% 100% no-repeat;
+  animation-name: fp-harbour-furl;
+  animation-duration: 0.4s;
+  animation-delay: 3.5s;
+  animation-timing-function: steps(8);
+  animation-fill-mode: forwards;
+}
+@keyframes fp-harbour-furl { to { background-position-x: 100%; } }
+@keyframes fp-harbour-arrive {
+  from { transform: translateX(-100vw); }
+  to { transform: translateX(0); }
+}
+@keyframes fp-harbour-rock {
+  from { transform: translateY(0.8%) rotate(-2.2deg); }
+  to { transform: translateY(-0.8%) rotate(2.2deg); }
+}
+@keyframes fp-harbour-scene {
+  0% { opacity: 0; }
+  5%, 90% { opacity: 1; }
+  100% { opacity: 0; visibility: hidden; }
+}

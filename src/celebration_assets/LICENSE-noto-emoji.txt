@@ -1,0 +1,15 @@
+sailboat-frames.webp
+
+Nine frames of the animated "sailboat" emoji (U+26F5) from Noto Emoji Animation, by Google.
+https://googlefonts.github.io/noto-emoji-animation/
+Original file: https://fonts.gstatic.com/s/e/notoemoji/latest/26f5/lottie.json
+
+Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/
+"The artwork is available under the CC BY 4.0 license."
+https://developers.googleblog.com/en/updates-to-emoji-new-characters-new-animation-new-color-customization-and-more/
+
+Adaptation: frames 100 to 125 of the 216-frame animation (the sails coming down), every
+3.125th frame, drawn at 800 pixels and laid side by side in one picture. The drawing itself
+is unchanged. The sea, pier and harbour light around it (mooring-sailboat.css,
+harbour-pier.svg) are this project's own.

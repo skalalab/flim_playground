@@ -102,6 +102,7 @@ _TOTAL_SECONDS = {
     "rocket launch": 4.0,
     "landing plane": 4.8,
     "arriving train": 5.0,
+    "mooring sailboat": 5.6,
 }
 
 
