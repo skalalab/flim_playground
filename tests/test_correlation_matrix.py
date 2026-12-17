@@ -21,9 +21,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src import dataset_io
 from src.feature_labels import format_feature_label
 from src.vis import correlation_matrix
-from src.vis.correlation_matrix import clicked_pair, correlation_matrix_plot, pairwise_pearson
+from src.vis.correlation_matrix import (
+    clicked_pair,
+    correlation_matrix_plot,
+    correlation_pages,
+    explore_r_note,
+    few_points_note,
+    pairwise_pearson,
+)
+from src.vis.gmm_tables import gmm_group_title
 from src.widgets.selection_widgets import feature_display_to_column, select_feature
-from src.widgets.visualization_widgets import COLLAPSE_BY_KEY, FD_SEPARATE_BY_KEY
+from src.widgets.visualization_widgets import (
+    COLLAPSE_BY_KEY,
+    FD_SEPARATE_BY_KEY,
+    MATRIX_PAGE_KEY,
+)
 
 _PAGE = str(Path(__file__).resolve().parents[1] / "pages" / "data_analysis.py")
 
@@ -75,6 +87,16 @@ def test_pairwise_pearson_matches_each_pairs_shared_rows():
     assert np.array_equal(np.isnan(got.to_numpy()), np.isnan(want.to_numpy())), (
         got.isna().astype(int) - want.isna().astype(int))
     np.testing.assert_allclose(got.to_numpy(), want.to_numpy(), atol=1e-9, equal_nan=True)
+
+
+def test_counts_are_each_pairs_shared_finite_rows():
+    frame = _edge_frame()
+    r, n = pairwise_pearson(frame, _FEATURES, counts=True)
+    pd.testing.assert_frame_equal(r, pairwise_pearson(frame, _FEATURES))
+    finite = {f: np.isfinite(frame[f].to_numpy(dtype=float, na_value=np.nan)) for f in _FEATURES}
+    for first in _FEATURES:
+        for second in _FEATURES:
+            assert n.loc[first, second] == (finite[first] & finite[second]).sum()
 
 
 def test_constants_and_single_values_are_blank_never_infinite():
@@ -148,7 +170,7 @@ def test_names_shrink_to_fit_before_any_is_skipped(count, size):
     assert plot_px / count >= 1.2 * size
     # The page gives the chart this width and scrolls sideways when its panel is narrower,
     # so every column is named too, whatever the feature count.
-    assert (fig.layout.meta["min_width_px"] - int(4 * size * 0.6) - 130) / count >= 1.2 * size
+    assert (fig.layout.meta["min_width_px"] - int(4 * size * 0.6)) / count >= 1.2 * size
 
 
 _GRID_FEATURES = ["tau", "intensity", "area"]
@@ -160,47 +182,108 @@ def _grid_frame():
     return frame
 
 
-def test_each_panel_correlates_only_its_own_rows():
+@pytest.mark.parametrize("collapse", [False, True])
+@pytest.mark.parametrize("color_by, separate_by", [
+    (["treatment"], "day"), (["treatment", "day"], None), ([], "day"), (["treatment"], None)])
+def test_each_page_holds_the_r_values_the_2d_plot_shows(monkeypatch, color_by, separate_by, collapse):
+    """The rule Explore mode keeps: a page's cell is the r the opened plot prints for that
+    group, missing category values included, which the 2D plot groups as 'N/A' or 'nan'.
+    Under Collapse by both read the same means, taken inside the grouping."""
+    from src.collapse import collapse_rows
+    from src.vis import distribution_2d
     frame = _grid_frame()
-    fig = correlation_matrix_plot(frame, _GRID_FEATURES, ["treatment"], "day")
-    panels = [("Day 2", "DMSO"), ("Day 2", "Drug"), ("Day 5", "DMSO"), ("Day 5", "Drug")]
-    heatmaps, points = fig.data[::2], fig.data[1::2]
-    assert len(heatmaps) == len(panels)
-    for trace, hidden, (day, treatment) in zip(heatmaps, points, panels):
-        rows = frame[(frame["day"] == day) & (frame["treatment"] == treatment)]
-        np.testing.assert_allclose(np.array(trace.z, dtype=float),
-                                   rows[_GRID_FEATURES].corr().to_numpy(), atol=1e-12)
-        assert f"{day} · {treatment}" in hidden.hovertemplate
-        assert (hidden.xaxis, hidden.yaxis) == (trace.xaxis, trace.yaxis)
-    # Separate-by levels run down the rows, Color-by groups across the columns.
-    assert [(t.xaxis, t.yaxis) for t in heatmaps] == [("x", "y"), ("x2", "y2"), ("x3", "y3"), ("x4", "y4")]
-    assert fig.layout.yaxis.domain[0] > fig.layout.yaxis3.domain[1]
-    assert fig.layout.xaxis.domain[1] < fig.layout.xaxis2.domain[0]
+    frame["treatment"] = frame["treatment"].astype(object)
+    frame.loc[[0, 1, 13], "treatment"] = np.nan
+    frame.loc[[2, 3, 20], "day"] = np.nan
+    row_id = "cell_id"
+    if collapse:
+        # Three dishes per group, so the means' r is not ±1 by construction.
+        frame["dish"] = [f"D{i % 3}" for i in range(len(frame))]
+        frame, row_id, _varied = collapse_rows(frame, "dish", [*color_by, separate_by], "cell_id")
+    fits = []
+    original = distribution_2d.distribution_fit_groups
+
+    def spy(*args, **kwargs):
+        result = original(*args, **kwargs)
+        fits.extend(result[0])
+        return result
+
+    monkeypatch.setattr(distribution_2d, "distribution_fit_groups", spy)
+    pages = correlation_pages(frame, color_by, separate_by)
+    for x, y in [("tau", "area"), ("intensity", "area")]:
+        fits.clear()
+        distribution_2d.feature_2d_distribution_plot(
+            frame, row_id, x, y, color_by=color_by, separate_by=separate_by, analysis_options={})
+        names = [gmm_group_title(fit["category"], fit["color_group"]) if separate_by and color_by
+                 else fit["category"] if separate_by else fit["color_group"] for fit in fits]
+        assert list(pages) == (names if color_by or separate_by else [None])
+        assert {"N/A", "nan"} & {part for name in pages for part in str(name).replace("::", " × ").split(" × ")}
+        for name, fit in zip(names, fits):
+            fig = correlation_matrix_plot(frame, _GRID_FEATURES, pages[name])
+            r = np.array(fig.data[0].z, dtype=float)[_GRID_FEATURES.index(y), _GRID_FEATURES.index(x)]
+            if fit["pearson"]:
+                assert r == pytest.approx(fit["pearson"][0], abs=1e-12)
+            else:
+                assert np.isnan(r)
 
 
-def test_counts_join_the_panel_titles_on_request():
+def test_the_title_says_what_r_runs_over():
     frame = _grid_frame()
-    plain = correlation_matrix_plot(frame, _GRID_FEATURES, ["treatment"], None)
-    counted = correlation_matrix_plot(frame, _GRID_FEATURES, ["treatment"], None, show_counts=True)
-    assert [a.text for a in plain.layout.annotations] == ["DMSO", "Drug"]
-    assert [a.text for a in counted.layout.annotations] == ["DMSO (n=12)", "Drug (n=12)"]
+    title = correlation_matrix_plot(frame, _GRID_FEATURES).layout.title.text
+    assert title == "Correlation matrix · r across 24 rows"
+    pages = correlation_pages(frame, ["treatment"], "day")
+    fig = correlation_matrix_plot(frame, _GRID_FEATURES, pages["Day 5 × Drug"], page="Day 5 × Drug")
+    assert fig.layout.title.text == "Correlation matrix · r across 6 rows<br>Day 5 × Drug"
+    fig = correlation_matrix_plot(frame, _GRID_FEATURES, collapse_by="dish")
+    assert fig.layout.title.text == "Correlation matrix · r across 24 dish means"
+    fig = correlation_matrix_plot(frame, _GRID_FEATURES, [0, 1, 2], page="<b>x</b>", collapse_by="<b>dish</b>")
+    assert fig.layout.title.text == ("Correlation matrix · r across 3 &lt;b&gt;dish&lt;/b&gt; means"
+                                     "<br>&lt;b&gt;x&lt;/b&gt;")
 
 
-def test_the_title_says_what_the_points_are():
+def test_the_colour_bar_lies_above_the_cells_and_takes_no_width():
+    fig = correlation_matrix_plot(_grid_frame(), _GRID_FEATURES, legend_size=30)
+    bar = fig.layout.coloraxis.colorbar
+    assert (bar.orientation, bar.x, bar.xanchor, bar.y, bar.yanchor) == ("h", 0, "left", 1, "bottom")
+    # Its row grows with its numbers' size.
+    small = correlation_matrix_plot(_grid_frame(), _GRID_FEATURES, legend_size=12)
+    assert fig.layout.margin.t - small.layout.margin.t == (3 * 30) - (3 * 12)
+
+
+def test_the_fewest_shared_points_lead_to_a_note():
     frame = _grid_frame()
-    assert correlation_matrix_plot(frame, _GRID_FEATURES).layout.title.text == "Correlation matrix"
-    fig = correlation_matrix_plot(frame, _GRID_FEATURES, collapse_by="dish", within=["treatment", None])
-    assert fig.layout.title.text == "Correlation matrix of means per dish within treatment"
-    fig = correlation_matrix_plot(frame, _GRID_FEATURES, collapse_by="<b>dish</b>")
-    assert fig.layout.title.text == "Correlation matrix of means per &lt;b&gt;dish&lt;/b&gt;"
+    frame.loc[:20, "area"] = np.nan          # area shares 3 rows with the others
+    frame.loc[0, "intensity"] = np.nan
+    # A flat feature on 2 rows has no r, so its pairs are left out of the count.
+    frame["flat"] = np.where(frame.index < 2, 1.0, np.nan)
+    fig = correlation_matrix_plot(frame, [*_GRID_FEATURES, "flat"])
+    assert fig.layout.meta["fewest_pairs"] == 3
+    assert fig.layout.title.text == "Correlation matrix · r across up to 24 rows"
+    assert few_points_note(None) is None and few_points_note(10) is None
+    assert few_points_note(2) == "Some pairs share only 2 points, and any 2 points give r = ±1."
+    assert few_points_note(4) == ("Some pairs share only 4 points. With 4 points, any r between "
+                                  "−0.95 and 0.95 is not significant (two-sided p ≥ 0.05).")
+    # The limit is where a two-sided Pearson test on that many points crosses p = 0.05.
+    from scipy import stats
+    for n in (3, 4, 9):
+        limit = float(few_points_note(n).split(" and ")[1].split(" ")[0])
+        t = limit * np.sqrt(n - 2) / np.sqrt(1 - limit ** 2)
+        assert 2 * stats.t.sf(t, n - 2) == pytest.approx(0.05, abs=0.006)
 
 
-def test_file_values_in_titles_are_escaped():
-    frame = _grid_frame()
-    frame["treatment"] = frame["treatment"].replace({"Drug": "<b>x</b>"})
-    fig = correlation_matrix_plot(frame, _GRID_FEATURES, ["treatment"], None)
-    assert "&lt;b&gt;x&lt;/b&gt;" in [a.text for a in fig.layout.annotations]
-    assert "<b>x</b>" not in fig.data[1].hovertemplate + fig.data[3].hovertemplate
+@pytest.mark.parametrize("name", ["*note*", "a_b_c", "cell`id", "ctrl::mouse::d1"])
+def test_the_explore_r_note_says_why_the_plots_r_differs(name):
+    from src.column_roles import code_span
+    assert explore_r_note(0.5, 4.0, name, name, averaged_apart=True, logged=True) == (
+        f"In Explore mode this pair had r = 0.50 over 4 {code_span(name)} means in {code_span(name)}, "
+        "each feature averaged over all its own cells (this plot uses only cells with both), "
+        "on untransformed values.")
+    assert explore_r_note(-0.2581, 14101, None, logged=True) == (
+        "In Explore mode this pair had r = -0.26 over 14,101 rows, on untransformed values.")
+    # Nothing set them apart, or the cell had no r: the plot's own r says it all.
+    assert explore_r_note(0.5, 4, None, "Day 2 × DMSO") is None
+    assert explore_r_note(None, 4, None, logged=True) is None
+    assert explore_r_note(float("nan"), 4, None, logged=True) is None
 
 
 def test_a_click_names_the_cell_under_it():
@@ -214,28 +297,36 @@ def test_a_click_names_the_cell_under_it():
     for index in range(9):
         row, column = divmod(index, 3)
         assert (points.y[index], points.x[index]) == (heatmap.y[row], heatmap.x[column])
-        assert points.customdata[index] == r[row, column]
+        assert list(points.customdata[index]) == [r[row, column], 24]
+    # The hover names the column as X and the row as Y, as the click opens them.
+    assert points.hovertemplate.startswith("X: %{x}<br>Y: %{y}<br>")
 
     class Event:
         def __init__(self, index=None):
-            # What Streamlit reports for a selected point: its own x and y.
+            # What Streamlit reports for a selected point: its own x, y and customdata.
             self.selection = {"points": [] if index is None else [
-                {"curve_number": 1, "point_index": index, "x": points.x[index], "y": points.y[index]}]}
+                {"curve_number": 1, "point_index": index, "x": points.x[index], "y": points.y[index],
+                 "customdata": list(points.customdata[index])}]}
 
-    assert clicked_pair(Event(5), _GRID_FEATURES) == ("area", "intensity")   # row 1, column 2
+    assert clicked_pair(Event(5), _GRID_FEATURES) == ("area", "intensity", r[1, 2], 24)
+    # What the browser really sends: a typed-array row, which arrives as {"0": r, "1": n}.
+    packed = Event(5)
+    packed.selection["points"][0]["customdata"] = {"0": r[1, 2], "1": 24}
+    assert clicked_pair(packed, _GRID_FEATURES) == ("area", "intensity", r[1, 2], 24)
     assert clicked_pair(Event(4), _GRID_FEATURES) is None                    # the diagonal
     assert clicked_pair(Event(), _GRID_FEATURES) is None
     assert clicked_pair(None, _GRID_FEATURES) is None
     # A selection left from before a feature was removed never names another pair.
     assert clicked_pair(Event(8), ["tau", "intensity"]) is None              # area's diagonal
     assert clicked_pair(Event(5), ["tau", "intensity"]) is None
-    assert clicked_pair(Event(3), ["intensity", "tau"]) == ("tau", "intensity")
+    assert clicked_pair(Event(3), ["intensity", "tau"])[:2] == ("tau", "intensity")
 
 
 def test_a_matrix_too_large_to_click_keeps_its_own_hover(monkeypatch):
     monkeypatch.setattr(correlation_matrix, "CLICKABLE_CELLS", 8)
     (heatmap,) = correlation_matrix_plot(_grid_frame(), _GRID_FEATURES).data
-    assert "%{z:.3f}" in heatmap.hovertemplate
+    assert "%{z:.3f}" in heatmap.hovertemplate and "%{customdata:,}" in heatmap.hovertemplate
+    assert np.array(heatmap.customdata).tolist() == [[24] * 3] * 3
 
 
 def test_select_feature_sets_one_group_and_clears_the_rest():
@@ -338,6 +429,16 @@ def _heatmaps(at):
     return [trace for trace in traces if trace["type"] == "scatter"]
 
 
+def _pair_counts(at):
+    """Each cell's n, which the hidden points carry beside r (Plotly 6 packs the array)."""
+    import base64
+    (chart,) = at.get("plotly_chart")
+    packed = json.loads(chart.proto.spec)["data"][1]["customdata"]
+    rows, columns = (int(size) for size in packed["shape"].split(","))
+    values = np.frombuffer(base64.b64decode(packed["bdata"]), dtype=packed["dtype"])
+    return set(values.reshape(rows, columns)[:, 1].tolist())
+
+
 def _title(at):
     (chart,) = at.get("plotly_chart")
     return json.loads(chart.proto.spec)["layout"]["title"]["text"]
@@ -376,7 +477,7 @@ def test_the_matrix_correlates_only_the_picked_features(page):
     assert not any("Plot Styling" in str(h.value) for h in at.subheader)
 
 
-def test_explore_mode_greys_out_the_2d_grouping_and_collapses_inside_it(page):
+def test_explore_mode_draws_one_matrix_per_2d_group(page):
     at = _open("**Bivariate**", "2D Feature Distribution")
     at.selectbox(key=_SEPARATE).set_value("day")
     _run(at)
@@ -384,32 +485,49 @@ def test_explore_mode_greys_out_the_2d_grouping_and_collapses_inside_it(page):
     _run(at)
     at.multiselect(key=_PICKS).set_value(["tau", "intensity", "area"])
     _run(at)
-    # Still on screen with their values, and off; Collapse by alone is live.
-    assert at.multiselect(key=_COLOR).value == ["treatment"] and at.multiselect(key=_COLOR).disabled
-    assert at.selectbox(key=_SEPARATE).value == "day" and at.selectbox(key=_SEPARATE).disabled
+    # The 2D plot's grouping stays live and picks the matrix; only the point controls are off.
+    assert at.multiselect(key=_COLOR).value == ["treatment"] and not at.multiselect(key=_COLOR).disabled
+    assert at.selectbox(key=_SEPARATE).value == "day" and not at.selectbox(key=_SEPARATE).disabled
     assert at.selectbox(key=_PICKER).disabled
-    assert not at.selectbox(key=_COLLAPSE).disabled
-    (points,) = _heatmaps(at)                   # one matrix over all 24 cells
-    assert "<b>n:</b> 24<br>" in points["hovertemplate"]
-    assert _title(at) == "Correlation matrix"
+    assert "One matrix per Separate by value" in at.multiselect(key=_COLOR).help
+    assert "One matrix per Separate by value" in at.selectbox(key=_SEPARATE).help
+    assert "group's matrix then correlates" in at.selectbox(key=_COLLAPSE).help
+    pages = at.button_group(key=MATRIX_PAGE_KEY)
+    assert pages.label == "day × treatment"
+    assert pages.options == ["Day 2 × DMSO", "Day 2 × Drug", "Day 5 × DMSO", "Day 5 × Drug"]
+    assert len(_heatmaps(at)) == 1 and _pair_counts(at) == {6}
+    assert _title(at) == "Correlation matrix · r across 6 rows<br>Day 2 × DMSO"
+    pages.set_value("Day 5 × Drug")
+    _run(at)
+    assert _title(at) == "Correlation matrix · r across 6 rows<br>Day 5 × Drug"
     # As in the 2D plot, the grouping columns cannot also be the replicate.
     assert at.selectbox(key=_COLLAPSE).options == ["dish"]
 
-    # Dish D1 exists under both treatments and both days. Its means are taken inside the
-    # greyed-out treatment and day, as the opened plot takes them, and the title says so.
+    # Dish D1 exists under both treatments and both days; its means are taken in each group.
     at.selectbox(key=_COLLAPSE).set_value("dish")
     _run(at)
-    (points,) = _heatmaps(at)
-    assert "<b>n:</b> 8<br>" in points["hovertemplate"]
-    assert _title(at) == "Correlation matrix of means per dish within treatment, day"
+    assert _pair_counts(at) == {2}
+    assert _title(at) == "Correlation matrix · r across 2 dish means<br>Day 5 × Drug"
+    # Two means are few enough for the page to say how large r can be by chance.
+    assert any("Some pairs share only 2 points" in str(w.value) for w in at.warning)
+    assert any("the `dish` means" in str(c.value) for c in at.caption)
 
-    # Switching off brings the 2D plot's own choices back, on screen too.
+    # No grouping: one matrix over every row, and no picker.
+    at.selectbox(key=_COLLAPSE).set_value(None)
+    at.selectbox(key=_SEPARATE).set_value(None)
+    at.multiselect(key=_COLOR).set_value([])
+    _run(at)
+    assert MATRIX_PAGE_KEY not in {w.key for w in at.button_group}
+    assert _pair_counts(at) == {24}
+    assert _title(at) == "Correlation matrix · r across 24 rows"
+
+    # Switching off brings the 2D plot's own choices back.
+    at.multiselect(key=_COLOR).set_value(["treatment"])
+    _run(at)
     at.toggle(key=_ALL_PAIRS).set_value(False)
     _run(at)
     assert at.multiselect(key=_COLOR).value == _shown(at.multiselect(key=_COLOR)) == ["treatment"]
-    assert at.selectbox(key=_SEPARATE).value == _shown(at.selectbox(key=_SEPARATE)) == "day"
-    assert at.selectbox(key=_COLLAPSE).value == _shown(at.selectbox(key=_COLLAPSE)) == "dish"
-    assert not at.multiselect(key=_COLOR).disabled and not at.selectbox(key=_SEPARATE).disabled
+    assert not at.selectbox(key=_PICKER).disabled
 
 
 def test_grouping_hidden_by_another_method_comes_back_on_screen(page):
@@ -475,8 +593,63 @@ def test_a_clicked_cell_opens_that_pairs_plot(page):
     (chart,) = at.get("plotly_chart")
     assert "heatmap" not in {trace["type"] for trace in json.loads(chart.proto.spec)["data"]}
     assert len(_exports(at)) == 1
+    # A cell's r taken under other rows or grouping is dropped, never repeated.
+    at.session_state["_matrix_origin"] = ("area", "tau", 0.5, 24, "DMSO", "another setup")
+    _run(at)
+    assert "_matrix_origin" not in at.session_state
+    assert not any("In Explore mode" in str(c.value) for c in at.caption)
     # Back to the matrix, with the same features picked.
     at.toggle(key=_ALL_PAIRS).set_value(True)
     _run(at)
     assert at.multiselect(key=_PICKS).value == ["tau", "intensity", "area"]
     assert len(_heatmaps(at)) == 1
+
+
+def test_the_opened_plot_repeats_the_cells_r_only_where_it_differs(page, monkeypatch):
+    clicks = [("area", "tau", 0.5, 12)]      # one click, on the cell X = area, Y = tau
+    monkeypatch.setattr(correlation_matrix, "clicked_pair", lambda _event, _features: clicks.pop() if clicks else None)
+    at = _open_matrix()
+    at.multiselect(key=_PICKS).set_value(["tau", "intensity", "area"])
+    _run(at)
+    assert at.selectbox(key=_X_MENU).value == "area" and at.selectbox(key=_Y_MENU).value == "tau"
+    # The cell's group is one the plot fits on its own, whose line shows the same r.
+    assert at.session_state["_matrix_origin"][4] == "DMSO"
+    assert not any("In Explore mode" in str(c.value) for c in at.caption)
+    # Logs set the plot's r apart, so the note says what the cell had.
+    at.checkbox(key="log_x_2d_area_tau").check()
+    _run(at)
+    note = "In Explore mode this pair had r = 0.50 over 12 rows in `DMSO`, on untransformed values."
+    assert any(str(c.value) == note for c in at.caption)
+    # Another grouping gives other groups: the note goes for good.
+    at.multiselect(key=_COLOR).set_value(["day"])
+    _run(at)
+    assert not any("In Explore mode" in str(c.value) for c in at.caption)
+    assert "_matrix_origin" not in at.session_state
+
+
+def test_the_averaging_note_follows_only_the_clicked_group(page, monkeypatch):
+    frame = _frame()
+    frame.loc[(frame["treatment"] == "Drug").idxmax(), "area"] = np.nan    # one Drug cell
+    monkeypatch.setattr(dataset_io, "read_table", lambda _u: (frame.copy(), {}, ",", "", ""))
+    clicks = []
+    monkeypatch.setattr(correlation_matrix, "clicked_pair", lambda _event, _features: clicks.pop() if clicks else None)
+    at = _open_matrix()
+    at.selectbox(key=_COLLAPSE).set_value("dish")
+    at.multiselect(key=_PICKS).set_value(["tau", "intensity", "area"])
+    _run(at)
+    # Every DMSO cell has both, so the plot averages the cells the matrix averaged.
+    clicks.append(("area", "tau", 0.5, 4))
+    _run(at)
+    assert at.session_state["_matrix_origin"][4] == "DMSO"
+    assert not any("In Explore mode" in str(c.value) for c in at.caption)
+    # A Drug cell has tau but no area: the matrix averaged its tau, the plot drops it.
+    at.toggle(key=_ALL_PAIRS).set_value(True)
+    _run(at)
+    at.button_group(key=MATRIX_PAGE_KEY).set_value("Drug")
+    _run(at)
+    clicks.append(("area", "tau", 0.5, 4))
+    _run(at)
+    assert at.session_state["_matrix_origin"][4] == "Drug"
+    note = ("In Explore mode this pair had r = 0.50 over 4 `dish` means in `Drug`, each feature "
+            "averaged over all its own cells (this plot uses only cells with both).")
+    assert any(str(c.value) == note for c in at.caption)

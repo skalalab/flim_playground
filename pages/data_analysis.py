@@ -1,6 +1,7 @@
 import sys
 from pathlib import Path
 
+import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
@@ -26,7 +27,13 @@ from src.export_labels import (
 from src.export_script import generate_script, get_effect_size_threshold_capture
 from src.navigation import DESKTOP_APP_URL, data_extraction_available, render_top_menu
 from src.table_session import clear_table_session, current_interpretation, current_read
-from src.vis.correlation_matrix import clicked_pair, correlation_matrix_plot
+from src.vis.correlation_matrix import (
+    clicked_pair,
+    correlation_matrix_plot,
+    correlation_pages,
+    explore_r_note,
+    few_points_note,
+)
 from src.vis.dimension_facets import focus_facet_figure
 from src.vis.dimension_reduction import dimension_reduction_plot
 from src.vis.distribution_2d import (
@@ -114,6 +121,7 @@ from src.widgets.visualization_widgets import (
     facet_focus_selection,
     get_visual_group_keys,
     histogram_bin_width_key,
+    matrix_page_widget,
     phasor_category_widget,
     phasor_params_widget,
     plot_config_widget,
@@ -189,6 +197,13 @@ def _distribution_options(selected_x, selected_y):
         max_components=int(st.session_state.get("fit_gmm_max_components", 3)),
         min_weight_threshold=float(st.session_state.get("fit_gmm_min_weight_threshold", .1)),
     )
+
+
+def _matrix_setup(rows, collapse_by, color_by, separate_by):
+    """What an Explore mode cell's r rests on besides its pair and group: the upload, the
+    filtered rows and the grouping. The opened plot repeats that r only while all hold."""
+    return (file_generation(), collapse_by, tuple(color_by), separate_by,
+            int(pd.util.hash_pandas_object(rows, index=False).sum()))
 
 
 def _export_script_button(method, uploaded_file, categorical_cols, color_by, opacity_by, shape_by, separate_by, subcolor_by, delimiter=",", **extra_params):
@@ -479,7 +494,8 @@ with col1:
                 if key.startswith(("ms_", "marginal_plot_type_selector_", "fit_regression_"))))
             if st.toggle("Explore mode", key="analysis_control_explore",
                          help="Pick many features and see the correlation of every pair. "
-                              "Click a cell to open that pair's plot."):
+                              "Click a cell to open that pair's plot; without a mouse, "
+                              "switch Explore mode off and pick X and Y."):
                 # The matrix is a view of this module under its own name from here on,
                 # so the 2D plot's branches below skip it.
                 method = "Correlation Matrix"
@@ -582,8 +598,8 @@ with col2:
                                          "Hierarchical Clustering", "Correlation Matrix"]
         fig = None
         if not filtered_df.empty:
-            # Explore mode keeps the 2D plot's grouping and point controls in place, greyed
-            # out, so what Collapse by averages inside stays on screen.
+            # Explore mode shares the 2D plot's grouping, which picks its matrices, and keeps
+            # the point controls in place, greyed out.
             explore = method == "Correlation Matrix"
             color_by, opacity_by, shape_by, separate_by, subcolor_by, collapse_by = visual_encoding_channels_widget(
                 filtered_df, categorical_cols, color_based=color_based,
@@ -594,7 +610,7 @@ with col2:
                                   "Feature Histogram": "histogram",
                                   "Hierarchical Clustering": "heatmap",
                                   "Correlation Matrix": "distribution"}.get(method, "sections"),
-                disabled=explore,
+                explore=explore,
             )
             if explore:
                 opacity_by = shape_by = None
@@ -617,14 +633,16 @@ with col2:
                 selected_columns = [selected_x, selected_y]
             elif method == "Hierarchical Clustering":
                 selected_columns = list(selected_features)
+            # The rows Explore mode correlated, which the 2D plot then thins per pair.
+            shown_df = filtered_df
             if selected_columns:
                 filtered_df = filtered_df.dropna(subset=selected_columns)
 
             plot_df = filtered_df
             plot_row_id_col, plot_row_id_label = unique_row_id_col, row_id_label
             # Correlation Matrix pairs its features itself, so it drops no rows first. Its
-            # replicate means are taken inside the greyed-out Color by and Separate by, as the
-            # opened 2D plot takes them, so equal labels in two groups never merge.
+            # replicate means are taken inside Color by and Separate by, as the opened 2D
+            # plot takes them, so equal labels in two groups never merge.
             if collapse_by and (selected_columns or method == "Correlation Matrix") and not plot_df.empty:
                 plot_df, plot_row_id_col, _varied = collapse_rows(
                     filtered_df, collapse_by, [*color_by, separate_by],
@@ -723,9 +741,14 @@ with col2:
                         st.write("Your data does not contain the required features for phasor plot.")
 
             elif method == "Correlation Matrix":
+                # One group's matrix at a time, holding the r values the 2D plot shows for it.
+                _pages = correlation_pages(plot_df, color_by, separate_by)
+                matrix_page = (matrix_page_widget(_pages, color_by, separate_by)
+                               if color_by or separate_by else None)
                 fig = correlation_matrix_plot(
-                    plot_df, selected_features, font_size=st.session_state.plot_axis_label_size - 2,
-                    collapse_by=collapse_by, within=[*color_by, separate_by])
+                    plot_df, selected_features, _pages[matrix_page], page=matrix_page,
+                    font_size=st.session_state.plot_axis_label_size - 2,
+                    legend_size=st.session_state.plot_legend_size, collapse_by=collapse_by)
 
             elif method in multivar_methods:
                 if method == "Dimension Reduction":
@@ -878,7 +901,7 @@ with col2:
                     facet_event = None
                     # A chart past the server's message limit or the browser's string
                     # limit would only show a raw error; explain it and keep the controls.
-                    # Explore mode's Separate by is greyed out and never splits the matrix.
+                    # Explore mode draws one group's matrix whatever Separate by holds.
                     size_message = figure_size_message(
                         fig, separated=bool(separate_by) and method != "Correlation Matrix")
                     if size_message:
@@ -900,10 +923,24 @@ with col2:
                     elif method == "Phasor Plot":
                         phasor_chart(fig, key=f"plot_chart_{method}")
                     elif method == "Correlation Matrix":
+                        clickable = any(trace.type != "heatmap" for trace in fig.data)
+                        # Above the matrix, which can run several screens down.
+                        st.caption(
+                            "Pearson r on "
+                            + (f"the {code_span(collapse_by)} means; each pair uses the means"
+                               if collapse_by else "untransformed values; each pair uses the rows")
+                            + " where both features have values. "
+                            + ("Click a cell to open that pair's plot." if clickable
+                               else "Pick fewer features to make the cells clickable."))
+                        _few = few_points_note(fig.layout.meta["fewest_pairs"])
+                        if _few:
+                            st.warning(_few)
                         # As wide as its column names need; a narrower panel scrolls sideways.
-                        st.html("<style>.st-key-explore_matrix{overflow-x:auto}"
-                                ".st-key-explore_matrix>div{min-width:%dpx}</style>"
-                                % fig.layout.meta["min_width_px"])
+                        # Clickable cells show the pointer, not Plotly's drag crosshair.
+                        _min_width = fig.layout.meta["min_width_px"]
+                        _cursor = ".st-key-explore_matrix .nsewdrag{cursor:pointer}" if clickable else ""
+                        st.html(f"<style>.st-key-explore_matrix{{overflow-x:auto}}"
+                                f".st-key-explore_matrix>div{{min-width:{_min_width}px}}{_cursor}</style>")
                         with st.container(key="explore_matrix"):
                             _pair = clicked_pair(dimension_reduction_chart(
                                 fig, key=f"plot_chart_{method}",
@@ -913,15 +950,37 @@ with col2:
                             # The fragment's last lines rerun the app for it.
                             st.session_state["_matrix_pair"] = _pair
                             st.session_state["_plot_needs_rebuild"] = True
-                        st.caption("Pearson r on raw values; each pair uses the "
-                                   "rows where both features have values. "
-                                   + ("Click a cell to open that pair's plot."
-                                      if any(trace.type != "heatmap" for trace in fig.data)
-                                      else "Pick fewer features to make the cells clickable."))
+                            # The opened plot repeats this cell's r while what it rests on holds.
+                            st.session_state["_matrix_origin"] = (
+                                *_pair, matrix_page,
+                                _matrix_setup(shown_df.index, collapse_by, color_by, separate_by))
                     elif method == "Hierarchical Clustering":
                         hierarchical_clustering_chart(fig, key=f"plot_chart_{method}")
                     else:
                         st.plotly_chart(fig, width='stretch', key=f"plot_chart_{method}")
+                    if method == "2D Feature Distribution":
+                        # Opened from an Explore mode cell: repeat that cell's r and say why this
+                        # plot's differs, until the pair (either way round), rows or grouping it
+                        # rests on changes.
+                        _origin = st.session_state.get("_matrix_origin")
+                        if _origin and (set(_origin[:2]) != {selected_x, selected_y} or _origin[5] != _matrix_setup(
+                                shown_df.index, collapse_by, color_by, separate_by)):
+                            del st.session_state["_matrix_origin"]
+                        elif _origin:
+                            _logs = _distribution_options(selected_x, selected_y)
+                            # The plot drops cells missing X or Y before averaging, so its means
+                            # differ only where a cell of the clicked group has one but not both.
+                            _apart = False
+                            if collapse_by:
+                                _rows = correlation_pages(shown_df, color_by, separate_by).get(
+                                    _origin[4], slice(None))
+                                _missing = shown_df[[selected_x, selected_y]].iloc[_rows].isna()
+                                _apart = bool((_missing[selected_x] != _missing[selected_y]).any())
+                            _note = explore_r_note(
+                                _origin[2], _origin[3], collapse_by, _origin[4], averaged_apart=_apart,
+                                logged=_logs["log_x"] or _logs["log_y"])
+                            if _note:
+                                st.caption(_note)
                     if method == "2D Feature Distribution" and display_table:
                         st.markdown(display_table, unsafe_allow_html=True)
                     if method == "Feature Histogram":
