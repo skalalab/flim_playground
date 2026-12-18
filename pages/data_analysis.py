@@ -954,6 +954,12 @@ with col2:
                             st.session_state["_matrix_origin"] = (
                                 *_pair, matrix_page,
                                 _matrix_setup(shown_df.index, collapse_by, color_by, separate_by))
+                            if separate_by:
+                                # Open on the clicked group's own panel, named as the grid names it.
+                                _value = plot_df[separate_by].iloc[_pages[matrix_page][0]]
+                                _focus = FACET_FOCUS_KEYS["2D Feature Distribution"]
+                                st.session_state[_focus] = "N/A" if pd.isna(_value) else str(_value)
+                                st.session_state[f"{_focus}_column"] = separate_by
                     elif method == "Hierarchical Clustering":
                         hierarchical_clustering_chart(fig, key=f"plot_chart_{method}")
                     else:

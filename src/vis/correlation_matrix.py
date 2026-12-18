@@ -164,13 +164,13 @@ def correlation_matrix_plot(frame, features, rows=None, *, page=None, font_size=
             x=np.tile(names, len(names)), y=np.repeat(names, len(names)),
             customdata=np.column_stack([r.to_numpy().ravel(), n.to_numpy().ravel()]),
             mode="markers", marker_opacity=0, showlegend=False,
-            hovertemplate=(where + hover_field("r", "%{customdata[0]:.3f}")
+            hovertemplate=(where + hover_field("r", "%{customdata[0]:.2f}")
                            + hover_field("n", "%{customdata[1]:,}") + "<extra></extra>")))
     else:
         fig.add_trace(go.Heatmap(
             z=r.to_numpy(), x=names, y=names, coloraxis="coloraxis", hoverongaps=False,
             customdata=n.to_numpy(),
-            hovertemplate=(where + hover_field("r", "%{z:.3f}")
+            hovertemplate=(where + hover_field("r", "%{z:.2f}")
                            + hover_field("n", "%{customdata:,}") + "<extra></extra>")))
 
     theme_color = get_context_theme_color()
@@ -198,10 +198,6 @@ def correlation_matrix_plot(frame, features, rows=None, *, page=None, font_size=
     # The colour bar lies flat between the title and the cells, from the plot's left edge,
     # so a matrix wider than its panel never scrolls its key out of view.
     bar_px = 14 + round(3 * legend_size) + 10      # the bar, its "r" above and numbers below
-    # Dark theme: r near 0 recedes to a grey just above the page and strong r lightens
-    # toward either pole, as RdBu's white middle does on the light theme.
-    scale = ([[0, "#92c5de"], [0.25, "#2166ac"], [0.5, "#383838"], [0.75, "#b2182b"], [1, "#f4a582"]]
-             if theme_color == "white" else "RdBu_r")
     fig.update_layout(
         title={"text": heading, "font": {"color": theme_color}},
         # The page's shared styling resets tick fonts; it reads the fitted size back from here.
@@ -213,7 +209,7 @@ def correlation_matrix_plot(frame, features, rows=None, *, page=None, font_size=
         margin={"t": 20 + title_px + bar_px},
         # No cutoff: the nearest hidden point is the cell under the pointer.
         hoverdistance=-1,
-        coloraxis={"cmin": -1, "cmax": 1, "cmid": 0, "colorscale": scale,
+        coloraxis={"cmin": -1, "cmax": 1, "cmid": 0, "colorscale": "RdBu_r",
                    "colorbar": {"title": {"text": "r", "side": "top", "font": {"color": theme_color}},
                                 "tickfont": {"color": theme_color}, "orientation": "h",
                                 # Longer as its numbers grow, so they never turn on their side.

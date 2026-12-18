@@ -325,7 +325,7 @@ def test_a_click_names_the_cell_under_it():
 def test_a_matrix_too_large_to_click_keeps_its_own_hover(monkeypatch):
     monkeypatch.setattr(correlation_matrix, "CLICKABLE_CELLS", 8)
     (heatmap,) = correlation_matrix_plot(_grid_frame(), _GRID_FEATURES).data
-    assert "%{z:.3f}" in heatmap.hovertemplate and "%{customdata:,}" in heatmap.hovertemplate
+    assert "%{z:.2f}" in heatmap.hovertemplate and "%{customdata:,}" in heatmap.hovertemplate
     assert np.array(heatmap.customdata).tolist() == [[24] * 3] * 3
 
 
@@ -653,3 +653,22 @@ def test_the_averaging_note_follows_only_the_clicked_group(page, monkeypatch):
     note = ("In Explore mode this pair had r = 0.50 over 4 `dish` means in `Drug`, each feature "
             "averaged over all its own cells (this plot uses only cells with both).")
     assert any(str(c.value) == note for c in at.caption)
+
+
+def test_a_clicked_cell_opens_its_separate_by_panel(page, monkeypatch):
+    clicks = []
+    monkeypatch.setattr(correlation_matrix, "clicked_pair", lambda _event, _features: clicks.pop() if clicks else None)
+    at = _open("**Bivariate**", "2D Feature Distribution")
+    at.selectbox(key=_SEPARATE).set_value("day")
+    _run(at)
+    at.toggle(key=_ALL_PAIRS).set_value(True)
+    _run(at)
+    at.multiselect(key=_PICKS).set_value(["tau", "intensity", "area"])
+    _run(at)
+    at.button_group(key=MATRIX_PAGE_KEY).set_value("Day 5 × Drug")
+    _run(at)
+    clicks.append(("area", "tau", 0.5, 6))
+    _run(at)
+    # The 2D plot promotes the clicked group's panel, not the overview of every day.
+    (chart,) = at.get("plotly_chart")
+    assert json.loads(chart.proto.spec)["layout"]["meta"]["facet_focus"]["applied"] == "Day 5"
