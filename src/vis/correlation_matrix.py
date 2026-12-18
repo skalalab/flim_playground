@@ -22,7 +22,18 @@ from .helpers import hover_field
 from .plot_defaults import WEBGL_POINT_THRESHOLD, get_context_theme_color
 
 
-def pairwise_pearson(frame, features, rows=None, chunk_rows=None, counts=False):
+def replicate_codes(frame, collapse_by, slot_cols):
+    """One code per row naming its Collapse by replicate, grouped as ``collapse_rows`` groups.
+
+    The key is ``collapse_by`` plus the distinct ``slot_cols`` present, with missing values
+    their own group, so equal labels in two Color by or Separate by groups stay apart.
+    """
+    keys = list(dict.fromkeys(column for column in [collapse_by, *slot_cols]
+                              if column and column in frame.columns))
+    return frame.groupby(keys, sort=False, observed=True, dropna=False).ngroup().to_numpy()
+
+
+def pairwise_pearson(frame, features, rows=None, chunk_rows=None, counts=False, replicates=None):
     """Pearson r of every feature pair over the rows where both are finite.
 
     The pairs of ``DataFrame.corr()``, from masked matrix products summed over row
@@ -30,38 +41,67 @@ def pairwise_pearson(frame, features, rows=None, chunk_rows=None, counts=False):
     float copy costs gigabytes. ``rows`` (positions) limits it to one panel's rows.
     NaN where a pair shares fewer than two rows or either feature is constant on them.
     ``counts=True`` also returns each pair's number of shared rows, as a second frame.
+
+    ``replicates`` (one code per frame row, from ``replicate_codes``) correlates replicate
+    means instead, each pair's means taken over the rows holding both features, as the 2D
+    plot takes them after dropping rows missing X or Y. Counts are then replicates.
     """
     # Float columns are read as views; only each chunk is copied.
     columns = [series.to_numpy() if series.dtype == np.float64
                else series.to_numpy(dtype=float, na_value=np.nan)
                for series in (frame[feature] for feature in features)]
     take = np.arange(len(frame)) if rows is None else np.asarray(rows)
+    if replicates is not None:
+        # Each replicate's rows together, so its means are complete before the next starts.
+        codes = np.asarray(replicates)[take]
+        order = np.argsort(codes, kind="stable")
+        take, codes = take[order], codes[order]
     # About 80 MB per chunk array, however many features.
     chunk_rows = chunk_rows or max(1, 10_000_000 // max(len(features), 1))
 
-    def chunks():
-        for start in range(0, len(take), chunk_rows):
-            positions = take[start:start + chunk_rows]
-            values = np.column_stack([column[positions] for column in columns])
+    def chunks(positions):
+        for start in range(0, len(positions), chunk_rows):
+            part = positions[start:start + chunk_rows]
+            values = np.column_stack([column[part] for column in columns])
             yield values, np.isfinite(values)    # pandas counts ±inf as missing too
 
     count = len(features)
     total, present = np.zeros(count), np.zeros(count)
-    for values, valid in chunks():
+    for values, valid in chunks(take):
         total += np.where(valid, values, 0.0).sum(axis=0)
         present += valid.sum(axis=0)
     # Centred first, so the sums below cannot cancel on a large value with a small spread.
     centre = np.divide(total, present, out=np.zeros(count), where=present > 0)
     shared, sums, squares, products = (np.zeros((count, count)) for _ in range(4))
-    for values, valid in chunks():
-        mask = valid.astype(float)
-        centred = np.where(valid, values - centre, 0.0)
-        # The inputs are finite; macOS Accelerate raises stray FP flags on any matmul.
-        with np.errstate(all="ignore"):
-            shared += mask.T @ mask
-            sums += centred.T @ mask              # [i, j]: x_i summed where i and j are finite
-            squares += (centred ** 2).T @ mask
-            products += centred.T @ centred
+    if replicates is None:
+        for values, valid in chunks(take):
+            mask = valid.astype(float)
+            centred = np.where(valid, values - centre, 0.0)
+            # The inputs are finite; macOS Accelerate raises stray FP flags on any matmul.
+            with np.errstate(all="ignore"):
+                shared += mask.T @ mask
+                sums += centred.T @ mask              # [i, j]: x_i summed where i and j are finite
+                squares += (centred ** 2).T @ mask
+                products += centred.T @ centred
+    else:
+        # The same four sums, over replicate means instead of rows. Memory stays one pair
+        # matrix; time adds one pass over the pairs per replicate (8 s at 10,000 replicates
+        # of 200 features, measured 2026-12-17).
+        for replicate in np.split(take, np.flatnonzero(np.diff(codes)) + 1):
+            held, summed = np.zeros((count, count)), np.zeros((count, count))
+            for values, valid in chunks(replicate):
+                mask = valid.astype(float)
+                with np.errstate(all="ignore"):
+                    held += mask.T @ mask                                  # rows holding both
+                    summed += np.where(valid, values - centre, 0.0).T @ mask
+            # [i, j]: the replicate's mean of x_i over rows holding x_j too, the 2D plot's
+            # mean X for that pair; the transpose is its mean Y. No such row, no point.
+            has = held > 0
+            means = np.divide(summed, held, out=np.zeros((count, count)), where=has)
+            shared += has
+            sums += means
+            squares += means ** 2
+            products += means * means.T
     with np.errstate(divide="ignore", invalid="ignore"):
         spread = squares - sums ** 2 / shared   # [i, j]: x_i's spread on the pair's rows
         r = (products - sums * sums.T / shared) / np.sqrt(spread * spread.T)
@@ -120,13 +160,13 @@ def correlation_pages(frame, color_by=(), separate_by=None):
 
 
 def correlation_matrix_plot(frame, features, rows=None, *, page=None, font_size=12,
-                            legend_size=18, collapse_by=None):
+                            legend_size=18, collapse_by=None, replicates=None):
     """One heatmap of Pearson r over ``rows`` (positions; every row when None).
 
-    ``page`` names those rows' group on the title's second line; ``collapse_by`` only words
-    the title, as ``frame`` already holds its means. ``legend_size`` is the colour bar's text
-    size, which sets the room above the cells. Returns None after a message when there is
-    nothing to draw.
+    ``page`` names those rows' group in the title. With ``replicates`` (see
+    ``pairwise_pearson``) r runs over replicate means, which the title counts and calls
+    ``collapse_by`` means. ``legend_size`` is the colour bar's text size, which sets the room
+    above the cells. Returns None after a message when there is nothing to draw.
     """
     if len(features) < 2:
         st.write("Please select at least two features for the correlation matrix.")
@@ -148,7 +188,9 @@ def correlation_matrix_plot(frame, features, rows=None, *, page=None, font_size=
     points = go.Scattergl if cells >= WEBGL_POINT_THRESHOLD else go.Scatter
 
     count_rows = len(frame) if rows is None else len(rows)
-    r, n = pairwise_pearson(frame, features, rows=rows, counts=True)
+    if replicates is not None:
+        count_rows = len(np.unique(np.asarray(replicates)[slice(None) if rows is None else rows]))
+    r, n = pairwise_pearson(frame, features, rows=rows, counts=True, replicates=replicates)
     # Only pairs that have an r: blank ones say nothing to note.
     with_r = np.isfinite(r.to_numpy()) & ~np.eye(len(features), dtype=bool)
     fewest = int(n.to_numpy()[with_r].min()) if with_r.any() else None
@@ -242,24 +284,18 @@ def few_points_note(fewest):
             f"−{shown} and {shown} is not significant (two-sided p ≥ 0.05).")
 
 
-def explore_r_note(r, n, collapse_by, page=None, averaged_apart=False, logged=False):
-    """For a 2D plot opened from a matrix cell: the cell's r, and why the plot's r differs.
+def explore_r_note(r, n, collapse_by, page=None, logged=False):
+    """For a 2D plot opened from a matrix cell: the cell's r, when the plot's differs.
 
-    The cell's group is one the plot fits on its own, so the two differ only when Collapse
-    by averaged each feature over all its own cells, where the plot keeps only cells with
-    both (``averaged_apart``), or when the plot takes logs, which the matrix never does
-    (``logged``). None when neither holds or the cell had no r.
+    The cell's group, rows and means are the ones the plot uses, so the two differ only
+    when the plot took a log, which the matrix never does (``logged``: a log actually
+    applied). None otherwise, or when the cell had no r.
     """
-    if r is None or not np.isfinite(r) or not (averaged_apart or logged):
+    if r is None or not np.isfinite(r) or not logged:
         return None
     points = f"{int(n):,} {code_span(collapse_by)} means" if collapse_by else f"{int(n):,} rows"
     where = f" in {code_span(page)}" if page is not None else ""
-    why = []
-    if averaged_apart:
-        why.append("each feature averaged over all its own cells (this plot uses only cells with both)")
-    if logged:
-        why.append("without Log X or Log Y")
-    return f"In Explore mode this pair had r = {r:.2f} over {points}{where}, " + ", ".join(why) + "."
+    return f"In Explore mode this pair had r = {r:.2f} over {points}{where}, without Log X or Log Y."
 
 
 def clicked_pair(event, features):

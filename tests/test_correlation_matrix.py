@@ -28,6 +28,7 @@ from src.vis.correlation_matrix import (
     explore_r_note,
     few_points_note,
     pairwise_pearson,
+    replicate_codes,
 )
 from src.vis.gmm_tables import gmm_group_title
 from src.widgets.selection_widgets import feature_display_to_column, select_feature
@@ -188,18 +189,23 @@ def _grid_frame():
 def test_each_page_holds_the_r_values_the_2d_plot_shows(monkeypatch, color_by, separate_by, collapse):
     """The rule Explore mode keeps: a page's cell is the r the opened plot prints for that
     group, missing category values included, which the 2D plot groups as 'N/A' or 'nan'.
-    Under Collapse by both read the same means, taken inside the grouping."""
+    Under Collapse by, each pair's means are taken over the rows holding both, as the page's
+    2D path drops rows missing X or Y before averaging."""
     from src.collapse import collapse_rows
     from src.vis import distribution_2d
     frame = _grid_frame()
     frame["treatment"] = frame["treatment"].astype(object)
     frame.loc[[0, 1, 13], "treatment"] = np.nan
     frame.loc[[2, 3, 20], "day"] = np.nan
-    row_id = "cell_id"
+    # Gaps that differ between features, so a dish holds some features on rows lacking others.
+    frame.loc[[4, 9], "area"] = np.nan
+    frame.loc[[5, 16], "tau"] = np.nan
+    frame.loc[[7], "intensity"] = np.nan
+    codes = None
     if collapse:
         # Three dishes per group, so the means' r is not ±1 by construction.
         frame["dish"] = [f"D{i % 3}" for i in range(len(frame))]
-        frame, row_id, _varied = collapse_rows(frame, "dish", [*color_by, separate_by], "cell_id")
+        codes = replicate_codes(frame, "dish", [*color_by, separate_by])
     fits = []
     original = distribution_2d.distribution_fit_groups
 
@@ -212,19 +218,53 @@ def test_each_page_holds_the_r_values_the_2d_plot_shows(monkeypatch, color_by, s
     pages = correlation_pages(frame, color_by, separate_by)
     for x, y in [("tau", "area"), ("intensity", "area")]:
         fits.clear()
+        shown, row_id = frame.dropna(subset=[x, y]), "cell_id"
+        if collapse:
+            shown, row_id, _varied = collapse_rows(shown, "dish", [*color_by, separate_by], "cell_id")
         distribution_2d.feature_2d_distribution_plot(
-            frame, row_id, x, y, color_by=color_by, separate_by=separate_by, analysis_options={})
+            shown, row_id, x, y, color_by=color_by, separate_by=separate_by, analysis_options={})
         names = [gmm_group_title(fit["category"], fit["color_group"]) if separate_by and color_by
-                 else fit["category"] if separate_by else fit["color_group"] for fit in fits]
-        assert list(pages) == (names if color_by or separate_by else [None])
+                 else fit["category"] if separate_by else fit["color_group"] if color_by else None
+                 for fit in fits]
+        # Same groups in the same order; a group with no row holding both is no line of
+        # the plot, and its page has no r for the pair.
+        fitted = dict(zip(names, fits))
+        assert names == [name for name in pages if name in fitted]
         assert {"N/A", "nan"} & {part for name in pages for part in str(name).replace("::", " × ").split(" × ")}
-        for name, fit in zip(names, fits):
-            fig = correlation_matrix_plot(frame, _GRID_FEATURES, pages[name])
+        for name, rows in pages.items():
+            fig = correlation_matrix_plot(frame, _GRID_FEATURES, rows, replicates=codes)
             r = np.array(fig.data[0].z, dtype=float)[_GRID_FEATURES.index(y), _GRID_FEATURES.index(x)]
-            if fit["pearson"]:
+            fit = fitted.get(name)
+            if fit and fit["pearson"]:
                 assert r == pytest.approx(fit["pearson"][0], abs=1e-12)
             else:
                 assert np.isnan(r)
+
+
+def test_replicate_means_are_taken_per_pair_over_rows_holding_both():
+    """Against pandas: for each pair, drop rows missing either, average per replicate, correlate."""
+    rng = np.random.default_rng(7)
+    rows = 400
+    frame = pd.DataFrame(rng.normal(size=(rows, 4)), columns=list("abcd"))
+    frame["dish"] = rng.integers(0, 12, rows).astype(str).astype(object)
+    frame.loc[rng.random(rows) < 0.05, "dish"] = np.nan      # its own replicate, as in collapse_rows
+    for column in "abcd":
+        frame.loc[rng.random(rows) < 0.25, column] = np.nan
+    # A dish holding a and b only on separate rows has no (a, b) mean at all.
+    frame.loc[len(frame)] = {"a": 1.0, "dish": "lone"}
+    frame.loc[len(frame)] = {"b": 2.0, "dish": "lone"}
+    take = np.arange(0, len(frame), 2).tolist() + [len(frame) - 1]
+    codes = replicate_codes(frame, "dish", [])
+    r, n = pairwise_pearson(frame, list("abcd"), rows=take, chunk_rows=37, counts=True,
+                            replicates=codes)
+    page = frame.iloc[take]
+    for x in "abcd":
+        for y in "abcd":
+            if x == y:
+                continue
+            means = page.dropna(subset=[x, y]).groupby("dish", dropna=False)[[x, y]].mean()
+            assert n.at[x, y] == len(means), (x, y)
+            assert r.at[x, y] == pytest.approx(means[x].corr(means[y]), abs=1e-12), (x, y)
 
 
 def test_the_title_says_what_r_runs_over():
@@ -234,9 +274,12 @@ def test_the_title_says_what_r_runs_over():
     pages = correlation_pages(frame, ["treatment"], "day")
     fig = correlation_matrix_plot(frame, _GRID_FEATURES, pages["Day 5 × Drug"], page="Day 5 × Drug")
     assert fig.layout.title.text == "Correlation matrix across 6 rows in Day 5 × Drug"
-    fig = correlation_matrix_plot(frame, _GRID_FEATURES, collapse_by="dish")
-    assert fig.layout.title.text == "Correlation matrix across 24 dish means"
-    fig = correlation_matrix_plot(frame, _GRID_FEATURES, [0, 1, 2], page="<b>x</b>", collapse_by="<b>dish</b>")
+    frame["dish"] = [f"D{i % 3}" for i in range(len(frame))]
+    codes = replicate_codes(frame, "dish", [])
+    fig = correlation_matrix_plot(frame, _GRID_FEATURES, collapse_by="dish", replicates=codes)
+    assert fig.layout.title.text == "Correlation matrix across 3 dish means"
+    fig = correlation_matrix_plot(frame, _GRID_FEATURES, [0, 1, 2], page="<b>x</b>",
+                                  collapse_by="<b>dish</b>", replicates=codes)
     assert fig.layout.title.text == ("Correlation matrix across 3 &lt;b&gt;dish&lt;/b&gt; means"
                                      " in &lt;b&gt;x&lt;/b&gt;")
 
@@ -274,9 +317,8 @@ def test_the_fewest_shared_points_lead_to_a_note():
 @pytest.mark.parametrize("name", ["*note*", "a_b_c", "cell`id", "ctrl::mouse::d1"])
 def test_the_explore_r_note_says_why_the_plots_r_differs(name):
     from src.column_roles import code_span
-    assert explore_r_note(0.5, 4.0, name, name, averaged_apart=True, logged=True) == (
+    assert explore_r_note(0.5, 4.0, name, name, logged=True) == (
         f"In Explore mode this pair had r = 0.50 over 4 {code_span(name)} means in {code_span(name)}, "
-        "each feature averaged over all its own cells (this plot uses only cells with both), "
         "without Log X or Log Y.")
     assert explore_r_note(-0.2581, 14101, None, logged=True) == (
         "In Explore mode this pair had r = -0.26 over 14,101 rows, without Log X or Log Y.")
@@ -639,9 +681,12 @@ def test_the_opened_plot_repeats_the_cells_r_only_where_it_differs(page, monkeyp
     assert "_matrix_origin" not in at.session_state
 
 
-def test_the_averaging_note_follows_only_the_clicked_group(page, monkeypatch):
+def test_collapsed_pages_average_each_pair_over_rows_holding_both(page, monkeypatch):
     frame = _frame()
-    frame.loc[(frame["treatment"] == "Drug").idxmax(), "area"] = np.nan    # one Drug cell
+    drug_d1 = (frame["treatment"] == "Drug") & (frame["dish"] == "D1")
+    # Drug's D1 holds tau only on its Day 5 rows and area only on its Day 2 rows.
+    frame.loc[drug_d1 & (frame["day"] == "Day 5"), "area"] = np.nan
+    frame.loc[drug_d1 & (frame["day"] == "Day 2"), "tau"] = np.nan
     monkeypatch.setattr(dataset_io, "read_table", lambda _u: (frame.copy(), {}, ",", "", ""))
     clicks = []
     monkeypatch.setattr(correlation_matrix, "clicked_pair", lambda _event, _features: clicks.pop() if clicks else None)
@@ -649,22 +694,33 @@ def test_the_averaging_note_follows_only_the_clicked_group(page, monkeypatch):
     at.selectbox(key=_COLLAPSE).set_value("dish")
     at.multiselect(key=_PICKS).set_value(["tau", "intensity", "area"])
     _run(at)
-    # Every DMSO cell has both, so the plot averages the cells the matrix averaged.
-    clicks.append(("area", "tau", 0.5, 4))
-    _run(at)
-    assert at.session_state["_matrix_origin"][4] == "DMSO"
-    assert not any("In Explore mode" in str(c.value) for c in at.caption)
-    # A Drug cell has tau but no area: the matrix averaged its tau, the plot drops it.
-    at.toggle(key=_ALL_PAIRS).set_value(True)
-    _run(at)
     at.button_group(key=MATRIX_PAGE_KEY).set_value("Drug")
     _run(at)
-    clicks.append(("area", "tau", 0.5, 4))
+    # As in the 2D plot, D1 gives tau and area no mean: that pair shares one dish, the rest two.
+    assert _pair_counts(at) == {1, 2}
+    assert _title(at) == "Correlation matrix across 2 dish means in Drug"
+    # The cell and the plot average the same rows, so opening it adds no note.
+    clicks.append(("area", "intensity", 0.5, 2))
     _run(at)
     assert at.session_state["_matrix_origin"][4] == "Drug"
-    note = ("In Explore mode this pair had r = 0.50 over 4 `dish` means in `Drug`, each feature "
-            "averaged over all its own cells (this plot uses only cells with both).")
-    assert any(str(c.value) == note for c in at.caption)
+    assert not any("In Explore mode" in str(c.value) for c in at.caption)
+
+
+def test_a_log_the_plot_cannot_take_adds_no_note(page, monkeypatch):
+    frame = _frame()
+    frame.loc[0, "area"] = 0.0      # Log X skips area, so the plot's r stays the cell's
+    monkeypatch.setattr(dataset_io, "read_table", lambda _u: (frame.copy(), {}, ",", "", ""))
+    clicks = [("area", "tau", 0.5, 12)]
+    monkeypatch.setattr(correlation_matrix, "clicked_pair", lambda _event, _features: clicks.pop() if clicks else None)
+    at = _open_matrix()
+    at.multiselect(key=_PICKS).set_value(["tau", "intensity", "area"])
+    _run(at)
+    at.checkbox(key="log_x_2d_area_tau").check()
+    _run(at)
+    assert not any("In Explore mode" in str(c.value) for c in at.caption)
+    at.checkbox(key="log_y_2d_area_tau").check()
+    _run(at)
+    assert any("In Explore mode" in str(c.value) for c in at.caption)
 
 
 def test_a_clicked_cell_opens_its_separate_by_panel(page, monkeypatch):

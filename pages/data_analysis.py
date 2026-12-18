@@ -33,6 +33,7 @@ from src.vis.correlation_matrix import (
     correlation_pages,
     explore_r_note,
     few_points_note,
+    replicate_codes,
 )
 from src.vis.dimension_facets import focus_facet_figure
 from src.vis.dimension_reduction import dimension_reduction_plot
@@ -639,10 +640,9 @@ with col2:
 
             plot_df = filtered_df
             plot_row_id_col, plot_row_id_label = unique_row_id_col, row_id_label
-            # Correlation Matrix pairs its features itself, so it drops no rows first. Its
-            # replicate means are taken inside Color by and Separate by, as the opened 2D
-            # plot takes them, so equal labels in two groups never merge.
-            if collapse_by and (selected_columns or method == "Correlation Matrix") and not plot_df.empty:
+            # Correlation Matrix pairs its features and averages them itself, per pair, so it
+            # drops and collapses nothing here.
+            if collapse_by and selected_columns and not plot_df.empty:
                 plot_df, plot_row_id_col, _varied = collapse_rows(
                     filtered_df, collapse_by, [*color_by, separate_by],
                     unique_row_id_col)
@@ -744,10 +744,14 @@ with col2:
                 _pages = correlation_pages(plot_df, color_by, separate_by)
                 matrix_page = (matrix_page_widget(_pages, color_by, separate_by)
                                if color_by or separate_by else None)
+                # Replicate means taken inside Color by and Separate by, as the opened 2D plot
+                # takes them, so equal labels in two groups never merge.
                 fig = correlation_matrix_plot(
                     plot_df, selected_features, _pages[matrix_page], page=matrix_page,
                     font_size=st.session_state.plot_axis_label_size - 2,
-                    legend_size=st.session_state.plot_legend_size, collapse_by=collapse_by)
+                    legend_size=st.session_state.plot_legend_size, collapse_by=collapse_by,
+                    replicates=(replicate_codes(plot_df, collapse_by, [*color_by, separate_by])
+                                if collapse_by else None))
 
             elif method in multivar_methods:
                 if method == "Dimension Reduction":
@@ -968,17 +972,12 @@ with col2:
                             del st.session_state["_matrix_origin"]
                         elif _origin:
                             _logs = _distribution_options(selected_x, selected_y)
-                            # The plot drops cells missing X or Y before averaging, so its means
-                            # differ only where a cell of the clicked group has one but not both.
-                            _apart = False
-                            if collapse_by:
-                                _rows = correlation_pages(shown_df, color_by, separate_by).get(
-                                    _origin[4], slice(None))
-                                _missing = shown_df[[selected_x, selected_y]].iloc[_rows].isna()
-                                _apart = bool((_missing[selected_x] != _missing[selected_y]).any())
+                            # Only a log the plot actually took: it skips a feature holding
+                            # zero or a negative value, whose r then stays the cell's.
                             _note = explore_r_note(
-                                _origin[2], _origin[3], collapse_by, _origin[4], averaged_apart=_apart,
-                                logged=_logs["log_x"] or _logs["log_y"])
+                                _origin[2], _origin[3], collapse_by, _origin[4],
+                                logged=any(_logs[f"log_{axis}"] and not (plot_df[feature] <= 0).any()
+                                           for axis, feature in (("x", selected_x), ("y", selected_y))))
                             if _note:
                                 st.caption(_note)
                     if method == "2D Feature Distribution" and display_table:
