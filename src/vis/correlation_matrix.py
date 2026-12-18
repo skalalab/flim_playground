@@ -84,9 +84,10 @@ def pairwise_pearson(frame, features, rows=None, chunk_rows=None, counts=False, 
                 squares += (centred ** 2).T @ mask
                 products += centred.T @ centred
     else:
-        # The same four sums, over replicate means instead of rows. Memory stays one pair
-        # matrix; time adds one pass over the pairs per replicate (8 s at 10,000 replicates
-        # of 200 features, measured 2026-12-17).
+        # The same four sums, over replicate means instead of rows. Memory stays one pair matrix.
+        # shortcut: one pass over the pairs per replicate (8 s at 10,000 replicates of 200
+        # features, 17 s at 5,000 of 1,000, measured 2026-12-17); add up the replicates
+        # without gaps in one matrix product if such tables come up.
         for replicate in np.split(take, np.flatnonzero(np.diff(codes)) + 1):
             held, summed = np.zeros((count, count)), np.zeros((count, count))
             for values, valid in chunks(replicate):
@@ -183,7 +184,7 @@ def correlation_matrix_plot(frame, features, rows=None, *, page=None, font_size=
     # Fit before skipping: the names shrink until every column has room for its own, and
     # each row is as tall as its name. Only past MIN_LABEL_PX are names left out.
     label_size = max(MIN_LABEL_PX, min(font_size, int(PLOT_WIDTH_PX / len(features) / NAME_PITCH)))
-    height = max(200, min(max(int(NAME_PITCH * label_size + 2) * len(features), 300), 1200))
+    height = min(max(int(NAME_PITCH * label_size + 2) * len(features), 300), 1200)
     clickable = cells <= CLICKABLE_CELLS
     points = go.Scattergl if cells >= WEBGL_POINT_THRESHOLD else go.Scatter
 
@@ -251,16 +252,18 @@ def correlation_matrix_plot(frame, features, rows=None, *, page=None, font_size=
                "subtitle": {"text": hint, "font": {"color": theme_color, "size": 14}}},
         # The page's shared styling resets tick fonts; it reads the fitted size back from here.
         # ...and gives the chart the width at which every column has room for its name:
-        # the columns at the rows' pitch, then the row names.
-        meta={"label_size": label_size, "fewest_pairs": fewest,
-              "min_width_px": int(NAME_PITCH * label_size + 2) * len(features) + label_px},
+        # the columns at the rows' pitch, then the row names. No wider than the square cells
+        # can use: their side stops at the capped height, and more width would be blank.
+        meta={"label_size": label_size, "fewest_pairs": fewest, "clickable": clickable,
+              "min_width_px": min(int(NAME_PITCH * label_size + 2) * len(features), height) + label_px},
         height=height + 40 + label_px + title_px + bar_px,
         margin={"t": 20 + title_px + bar_px},
         # No cutoff: the nearest hidden point is the cell under the pointer.
         hoverdistance=-1,
         coloraxis={"cmin": -1, "cmax": 1, "cmid": 0, "colorscale": "RdBu_r",
-                   "colorbar": {"title": {"text": "r", "side": "top", "font": {"color": theme_color}},
-                                "tickfont": {"color": theme_color}, "orientation": "h",
+                   "colorbar": {"title": {"text": "r", "side": "top",
+                                          "font": {"color": theme_color, "size": legend_size}},
+                                "tickfont": {"color": theme_color, "size": legend_size}, "orientation": "h",
                                 # Longer as its numbers grow, so they never turn on their side.
                                 "lenmode": "pixels", "len": max(240, 12 * legend_size), "thickness": 14,
                                 "x": 0, "xanchor": "left", "y": 1, "yanchor": "bottom", "ypad": 6}})

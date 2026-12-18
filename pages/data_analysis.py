@@ -586,8 +586,7 @@ with col2:
         cut_from = {d["name"]: d["source"] for d in created if "cuts" in d}
         filtered_df = filters_widget(st.session_state.vis_df, categorical_cols)
         # Offer encoding controls supported by the selected plot.
-        point_based = method not in ["Feature Histogram", "Classification", "Hierarchical Clustering",
-                                     "Correlation Matrix"]
+        point_based = method not in ["Feature Histogram", "Classification", "Hierarchical Clustering"]
         color_based = method not in [ "Classification"]
         separate_by_available = method in ["Feature Comparison", "Feature Histogram", "Dimension Reduction", "Phasor Plot", "2D Feature Distribution", "Correlation Matrix"]
         # Feature Comparison preserves group identity on the x axis when subcolor is used.
@@ -603,7 +602,7 @@ with col2:
             explore = method == "Correlation Matrix"
             color_by, opacity_by, shape_by, separate_by, subcolor_by, collapse_by = visual_encoding_channels_widget(
                 filtered_df, categorical_cols, color_based=color_based,
-                point_based=point_based or explore, separate_by_available=separate_by_available,
+                point_based=point_based, separate_by_available=separate_by_available,
                 subcolor_available=subcolor_available, collapse_available=collapse_available,
                 separate_by_mode={"Dimension Reduction": "facets", "Phasor Plot": "subplots",
                                   "2D Feature Distribution": "distribution",
@@ -898,9 +897,6 @@ with col2:
                         # The bar legend's column titles follow the legend size.
                         fig.update_layout(legend_grouptitlefont_size=st.session_state.plot_legend_size)
                     if method == "Correlation Matrix":
-                        # Its colour bar is the legend.
-                        fig.update_coloraxes(colorbar_tickfont_size=st.session_state.plot_legend_size,
-                                             colorbar_title_font_size=st.session_state.plot_legend_size)
                         # The names keep the size fitted to the feature count.
                         fig.update_xaxes(tickfont_size=fig.layout.meta["label_size"])
                         fig.update_yaxes(tickfont_size=fig.layout.meta["label_size"])
@@ -929,14 +925,13 @@ with col2:
                     elif method == "Phasor Plot":
                         phasor_chart(fig, key=f"plot_chart_{method}")
                     elif method == "Correlation Matrix":
-                        clickable = any(trace.type != "heatmap" for trace in fig.data)
                         _few = few_points_note(fig.layout.meta["fewest_pairs"])
                         if _few:
                             st.warning(_few)
                         # As wide as its column names need; a narrower panel scrolls sideways.
                         # Clickable cells show the pointer, not Plotly's drag crosshair.
                         _min_width = fig.layout.meta["min_width_px"]
-                        _cursor = ".st-key-explore_matrix .nsewdrag{cursor:pointer}" if clickable else ""
+                        _cursor = ".st-key-explore_matrix .nsewdrag{cursor:pointer}" if fig.layout.meta["clickable"] else ""
                         st.html(f"<style>.st-key-explore_matrix{{overflow-x:auto}}"
                                 f".st-key-explore_matrix>div{{min-width:{_min_width}px}}{_cursor}</style>")
                         with st.container(key="explore_matrix"):

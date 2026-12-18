@@ -170,8 +170,14 @@ def test_names_shrink_to_fit_before_any_is_skipped(count, size):
     plot_px = fig.layout.height - fig.layout.margin.t - 40 - int(4 * size * 0.6)    # "f000"
     assert plot_px / count >= 1.2 * size
     # The page gives the chart this width and scrolls sideways when its panel is narrower,
-    # so every column is named too, whatever the feature count.
+    # so every column is named too, while the square cells can still grow that wide.
     assert (fig.layout.meta["min_width_px"] - int(4 * size * 0.6)) / count >= 1.2 * size
+
+
+def test_the_chart_is_no_wider_than_its_square_cells_can_use():
+    """The cells are square and stop growing at 1,200 px, so more width would be blank."""
+    fig = correlation_matrix_plot(_wide_frame(200), [f"f{i:03d}" for i in range(200)])
+    assert fig.layout.meta["min_width_px"] == 1200 + int(4 * 10 * 0.6)      # the cells, then "f000"
 
 
 _GRID_FEATURES = ["tau", "intensity", "area"]
