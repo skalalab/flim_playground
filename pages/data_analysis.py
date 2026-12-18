@@ -1,6 +1,7 @@
 import sys
 from pathlib import Path
 
+import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
@@ -26,6 +27,14 @@ from src.export_labels import (
 from src.export_script import generate_script, get_effect_size_threshold_capture
 from src.navigation import DESKTOP_APP_URL, data_extraction_available, render_top_menu
 from src.table_session import clear_table_session, current_interpretation, current_read, upload_key
+from src.vis.correlation_matrix import (
+    clicked_pair,
+    correlation_matrix_plot,
+    correlation_pages,
+    explore_r_note,
+    few_points_note,
+    replicate_codes,
+)
 from src.vis.dimension_facets import focus_facet_figure
 from src.vis.dimension_reduction import dimension_reduction_plot
 from src.vis.distribution_2d import (
@@ -99,12 +108,14 @@ from src.widgets.review_table_widget import (
 )
 from src.widgets.selection_widgets import (
     multi_feature_select_widget,
+    select_feature,
     single_feature_select_widget,
     twod_single_feature_select_widget,
 )
 from src.widgets.visualization_widgets import (
     FACET_FOCUS_KEYS,
     HISTOGRAM_BIN_WIDTH_PREFIX,
+    PICKER_COL_KEY,
     SEPARATION_KEYS,
     _compute_channel_harmonics,
     facet_chart_suffix,
@@ -112,6 +123,7 @@ from src.widgets.visualization_widgets import (
     facet_focus_selection,
     get_visual_group_keys,
     histogram_bin_width_key,
+    matrix_page_widget,
     phasor_category_widget,
     phasor_params_widget,
     plot_config_widget,
@@ -126,7 +138,9 @@ render_top_menu(space_below="0.5rem")
 
 # Preserve fit inputs as well as layout when a method hides their widgets.
 # Otherwise a method switch can reset the fit and discard its saved export names.
-preserve_analysis_controls(st.session_state, (*SEPARATION_KEYS, *derived_fit_control_keys(st.session_state)))
+# Views without point encodings hide the Shape/Opacity column picker too.
+preserve_analysis_controls(st.session_state, (
+    *SEPARATION_KEYS, *derived_fit_control_keys(st.session_state), PICKER_COL_KEY))
 # GMM and other methods hide Bin Width; keep each feature's raw/log choices.
 preserve_analysis_controls(st.session_state, tuple(
     key for key in st.session_state if key.startswith(HISTOGRAM_BIN_WIDTH_PREFIX)))
@@ -196,6 +210,13 @@ def _distribution_options(selected_x, selected_y):
         max_components=int(st.session_state.get("fit_gmm_max_components", 3)),
         min_weight_threshold=float(st.session_state.get("fit_gmm_min_weight_threshold", .1)),
     )
+
+
+def _matrix_setup(rows, collapse_by, color_by, separate_by):
+    """What an Explore mode cell's r rests on besides its pair and group: the upload, the
+    filtered rows and the grouping. The opened plot repeats that r only while all hold."""
+    return (file_generation(), collapse_by, tuple(color_by), separate_by,
+            int(pd.util.hash_pandas_object(rows, index=False).sum()))
 
 
 def _export_script_button(method, uploaded_file, categorical_cols, color_by, opacity_by, shape_by, separate_by, subcolor_by, delimiter=",", **extra_params):
@@ -472,6 +493,24 @@ with col1:
                     help="Download the table with the categorical features created for this upload.")
         # A thin rule between the table's own lines and the feature pickers (33 px with its gaps).
         st.html("<hr style='margin:0; border:0; border-top:1px solid currentColor; opacity:0.2'>")
+        if method == "2D Feature Distribution":
+            # A clicked matrix cell: point the pickers at its pair before they render,
+            # then leave the matrix.
+            _pair = st.session_state.pop("_matrix_pair", None)
+            if _pair:
+                select_feature(feature_groups_dict, "2d_x", _pair[0], st.session_state)
+                select_feature(feature_groups_dict, "2d_y", _pair[1], st.session_state)
+                st.session_state["analysis_control_explore"] = False
+            # Each view hides the other's controls; keep both sets for switching back.
+            preserve_analysis_controls(st.session_state, tuple(
+                key for key in st.session_state
+                if key.startswith(("ms_", "marginal_plot_type_selector_", "fit_regression_"))))
+            if st.toggle("Explore mode", key="analysis_control_explore",
+                         help="Pick many features and see the correlation of every pair. "
+                              "Click a cell to open that pair's plot."):
+                # The matrix is a view of this module under its own name from here on,
+                # so the 2D plot's branches below skip it.
+                method = "Correlation Matrix"
         if method in univar_methods:
             selected_var = single_feature_select_widget(feature_groups_dict, n_per_row=2)
             if method == "Feature Comparison":
@@ -494,7 +533,7 @@ with col1:
                 selected_x, selected_y = twod_single_feature_select_widget(feature_groups_dict, n_per_row=2)
             elif method == "Phasor Plot":
                 selected_channel, selected_harmonic, f = phasor_params_widget(feature_groups_dict)
-        elif method in multivar_methods:
+        elif method in multivar_methods or method == "Correlation Matrix":
             selected_features = multi_feature_select_widget(feature_groups_dict, n_per_row=2)
             if method == "Dimension Reduction":                
                 dr_method = st.radio("Dimension Reduction Method", ["UMAP", "PCA", "t-SNE"], horizontal=True, key="analysis_control_dr_method")
@@ -561,15 +600,18 @@ with col2:
         # Offer encoding controls supported by the selected plot.
         point_based = method not in ["Feature Histogram", "Classification", "Hierarchical Clustering"]
         color_based = method not in [ "Classification"]
-        separate_by_available = method in ["Feature Comparison", "Feature Histogram", "Dimension Reduction", "Phasor Plot", "2D Feature Distribution"]
+        separate_by_available = method in ["Feature Comparison", "Feature Histogram", "Dimension Reduction", "Phasor Plot", "2D Feature Distribution", "Correlation Matrix"]
         # Feature Comparison preserves group identity on the x axis when subcolor is used.
         subcolor_available = method in ["Feature Comparison"]
         # Collapse averages replicate measurements within each color group; Phasor
         # draws those means over its cells instead of replacing them.
         collapse_available = method in ["Feature Comparison", "2D Feature Distribution", "Phasor Plot",
-                                         "Hierarchical Clustering"]
+                                         "Hierarchical Clustering", "Correlation Matrix"]
         fig = None
         if not filtered_df.empty:
+            # Explore mode shares the 2D plot's grouping, which picks its matrices, and keeps
+            # the point controls in place, greyed out.
+            explore = method == "Correlation Matrix"
             color_by, opacity_by, shape_by, separate_by, subcolor_by, collapse_by = visual_encoding_channels_widget(
                 filtered_df, categorical_cols, color_based=color_based,
                 point_based=point_based, separate_by_available=separate_by_available,
@@ -577,8 +619,12 @@ with col2:
                 separate_by_mode={"Dimension Reduction": "facets", "Phasor Plot": "subplots",
                                   "2D Feature Distribution": "distribution",
                                   "Feature Histogram": "histogram",
-                                  "Hierarchical Clustering": "heatmap"}.get(method, "sections"),
+                                  "Hierarchical Clustering": "heatmap",
+                                  "Correlation Matrix": "distribution"}.get(method, "sections"),
+                explore=explore,
             )
+            if explore:
+                opacity_by = shape_by = None
             # Keep any notices about channels dropped by collapse beside their controls.
             collapse_note = st.container()
             if method == "Feature Comparison":
@@ -598,11 +644,15 @@ with col2:
                 selected_columns = [selected_x, selected_y]
             elif method == "Hierarchical Clustering":
                 selected_columns = list(selected_features)
+            # The rows Explore mode correlated, which the 2D plot then thins per pair.
+            shown_df = filtered_df
             if selected_columns:
                 filtered_df = filtered_df.dropna(subset=selected_columns)
 
             plot_df = filtered_df
             plot_row_id_col, plot_row_id_label = unique_row_id_col, row_id_label
+            # Correlation Matrix pairs its features and averages them itself, per pair, so it
+            # drops and collapses nothing here.
             if collapse_by and selected_columns and not plot_df.empty:
                 plot_df, plot_row_id_col, _varied = collapse_rows(
                     filtered_df, collapse_by, [*color_by, separate_by],
@@ -700,6 +750,20 @@ with col2:
                     else:
                         st.write("Your data does not contain the required features for phasor plot.")
 
+            elif method == "Correlation Matrix":
+                # One group's matrix at a time, holding the r values the 2D plot shows for it.
+                _pages = correlation_pages(plot_df, color_by, separate_by)
+                matrix_page = (matrix_page_widget(_pages, color_by, separate_by)
+                               if color_by or separate_by else None)
+                # Replicate means taken inside Color by and Separate by, as the opened 2D plot
+                # takes them, so equal labels in two groups never merge.
+                fig = correlation_matrix_plot(
+                    plot_df, selected_features, _pages[matrix_page], page=matrix_page,
+                    font_size=st.session_state.plot_axis_label_size - 2,
+                    legend_size=st.session_state.plot_legend_size, collapse_by=collapse_by,
+                    replicates=(replicate_codes(plot_df, collapse_by, [*color_by, separate_by])
+                                if collapse_by else None))
+
             elif method in multivar_methods:
                 if method == "Dimension Reduction":
                     if len(selected_features) < 2:
@@ -767,7 +831,8 @@ with col2:
                         show_counts=st.session_state.get("plot_show_group_counts", False))
 
             if fig is not None:
-                _count_module(uploaded_file, method)
+                # Explore mode is a view of 2D Feature Distribution, not a module of its own.
+                _count_module(uploaded_file, "2D Feature Distribution" if explore else method)
                 if data_export_ready:
                     export_frame = gmm_df
                     fit_settings = dict(
@@ -840,14 +905,23 @@ with col2:
                     if focus_key is not None:
                         facet_focus = facet_focus_selection(fig, focus_key)
                         focus_facet_figure(fig, facet_focus)
+                    if method == "2D Feature Distribution" and facet_focus is not None:
+                        # The main plot lists every panel's statistics; a promoted panel only its own.
+                        display_table = meta["distribution_level_statistics"][facet_focus]
                     fig = apply_plot_styling(fig, st.session_state.plot_point_size, st.session_state.plot_axis_label_size, st.session_state.plot_legend_size)
                     if method == "Hierarchical Clustering":
                         # The bar legend's column titles follow the legend size.
                         fig.update_layout(legend_grouptitlefont_size=st.session_state.plot_legend_size)
+                    if method == "Correlation Matrix":
+                        # The names keep the size fitted to the feature count.
+                        fig.update_xaxes(tickfont_size=fig.layout.meta["label_size"])
+                        fig.update_yaxes(tickfont_size=fig.layout.meta["label_size"])
                     facet_event = None
                     # A chart past the server's message limit or the browser's string
                     # limit would only show a raw error; explain it and keep the controls.
-                    size_message = figure_size_message(fig, separated=bool(separate_by))
+                    # Explore mode draws one group's matrix whatever Separate by holds.
+                    size_message = figure_size_message(
+                        fig, separated=bool(separate_by) and method != "Correlation Matrix")
                     if size_message:
                         st.error(size_message)
                     elif method == "2D Feature Distribution":
@@ -866,12 +940,61 @@ with col2:
                             on_select="rerun", selection_mode="points")
                     elif method == "Phasor Plot":
                         phasor_chart(fig, key=f"plot_chart_{method}")
+                    elif method == "Correlation Matrix":
+                        _few = few_points_note(fig.layout.meta["fewest_pairs"])
+                        if _few:
+                            st.warning(_few)
+                        # As wide as its column names need; a narrower panel scrolls sideways.
+                        # Clickable cells show the pointer, not Plotly's drag crosshair.
+                        _min_width = fig.layout.meta["min_width_px"]
+                        _cursor = ".st-key-explore_matrix .nsewdrag{cursor:pointer}" if fig.layout.meta["clickable"] else ""
+                        st.html(f"<style>.st-key-explore_matrix{{overflow-x:auto}}"
+                                f".st-key-explore_matrix>div{{min-width:{_min_width}px}}{_cursor}</style>")
+                        with st.container(key="explore_matrix"):
+                            _pair = clicked_pair(dimension_reduction_chart(
+                                fig, key=f"plot_chart_{method}",
+                                on_select="rerun", selection_mode="points"), selected_features)
+                        if _pair:
+                            # The pickers are already drawn; the next run sets them first.
+                            # The fragment's last lines rerun the app for it.
+                            st.session_state["_matrix_pair"] = _pair
+                            st.session_state["_plot_needs_rebuild"] = True
+                            # The opened plot repeats this cell's r while what it rests on holds.
+                            st.session_state["_matrix_origin"] = (
+                                *_pair, matrix_page,
+                                _matrix_setup(shown_df.index, collapse_by, color_by, separate_by))
+                            if separate_by:
+                                # Open on the clicked group's own panel, named as the grid names it.
+                                _value = plot_df[separate_by].iloc[_pages[matrix_page][0]]
+                                _focus = FACET_FOCUS_KEYS["2D Feature Distribution"]
+                                st.session_state[_focus] = "N/A" if pd.isna(_value) else str(_value)
+                                st.session_state[f"{_focus}_column"] = separate_by
                     elif method == "Hierarchical Clustering":
                         hierarchical_clustering_chart(fig, key=f"plot_chart_{method}")
                     else:
                         st.plotly_chart(fig, width='stretch', key=f"plot_chart_{method}")
+                    if method == "2D Feature Distribution":
+                        # Opened from an Explore mode cell: repeat that cell's r and say why this
+                        # plot's differs, until the pair (either way round), rows or grouping it
+                        # rests on changes.
+                        _origin = st.session_state.get("_matrix_origin")
+                        if _origin and (set(_origin[:2]) != {selected_x, selected_y} or _origin[5] != _matrix_setup(
+                                shown_df.index, collapse_by, color_by, separate_by)):
+                            del st.session_state["_matrix_origin"]
+                        elif _origin:
+                            _logs = _distribution_options(selected_x, selected_y)
+                            # Only a log the plot actually took: it skips a feature holding
+                            # zero or a negative value, whose r then stays the cell's.
+                            _note = explore_r_note(
+                                _origin[2], _origin[3], collapse_by, _origin[4],
+                                logged=any(_logs[f"log_{axis}"] and not (plot_df[feature] <= 0).any()
+                                           for axis, feature in (("x", selected_x), ("y", selected_y))))
+                            if _note:
+                                st.caption(_note)
                     if method == "2D Feature Distribution" and display_table:
-                        st.markdown(display_table, unsafe_allow_html=True)
+                        # Keyed for the style that shows its names as plain, coloured text.
+                        with st.container(key="distribution_statistics"):
+                            st.markdown(display_table, unsafe_allow_html=True)
                     if method == "Feature Histogram":
                         if data_export_ready and "gmm_component_tables" in fig.layout.meta:
                             component_tables = fig.layout.meta["gmm_component_tables"]
@@ -909,11 +1032,14 @@ with col2:
 
                     # Plot styling widgets write to session state via key=, so
                     # Streamlit reruns on change.
-                    st.subheader("📊 Plot Styling")
-                    show_colormap = len(color_by) > 0
-                    plot_config_widget(point_based=point_based, show_colormap=show_colormap,
-                                       show_count_toggle=show_colormap or method == "Feature Histogram" or (
-                                           method in ("Dimension Reduction", "Phasor Plot", "2D Feature Distribution") and bool(separate_by)))
+                    # Explore mode's matrix is a way into the 2D plot: no styling of its own
+                    # (it follows the font sizes set there) and no script export.
+                    if method != "Correlation Matrix":
+                        st.subheader("📊 Plot Styling")
+                        show_colormap = len(color_by) > 0
+                        plot_config_widget(point_based=point_based, show_colormap=show_colormap,
+                                           show_count_toggle=show_colormap or method == "Feature Histogram" or (
+                                               method in ("Dimension Reduction", "Phasor Plot", "2D Feature Distribution") and bool(separate_by)))
 
                     _extra = {"derived_export": derived_export, "export_names_valid": export_names_valid}
                     if method in univar_methods:
@@ -951,7 +1077,8 @@ with col2:
                         _extra["linkage"] = linkage_method.lower()
                         _extra["distance"] = distance.lower()
                         _extra["collapse_by"] = collapse_by
-                    _export_script_button(method, uploaded_file, categorical_cols, color_by, opacity_by, shape_by, separate_by, subcolor_by, delimiter=delimiter, **_extra)
+                    if method != "Correlation Matrix":
+                        _export_script_button(method, uploaded_file, categorical_cols, color_by, opacity_by, shape_by, separate_by, subcolor_by, delimiter=delimiter, **_extra)
 
                     # Requests raised by this run's widgets (the reorder flag, a palette
                     # pruned by plot_config_widget, a facet click) are known only here.

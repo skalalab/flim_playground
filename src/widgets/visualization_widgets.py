@@ -3,6 +3,7 @@ import re
 import streamlit as st
 from streamlit_sortables import sort_items
 
+from src.column_roles import code_span
 from src.emojis import sad_emoji
 from src.natural_sort import natural_tuple_sort
 from src.vis.dimension_facets import as_facet_key, facet_focus_from_click
@@ -45,6 +46,11 @@ OPACITY_BY_KEY = "vis_encoding_opacity_by"
 
 # Collapse controls row aggregation and is not passed to get_point_visual_mappings.
 COLLAPSE_BY_KEY = "vis_encoding_collapse_by"
+# What Separate by and Color by do in Explore mode: one matrix per group, as the 2D plot
+# fits one r per group.
+_EXPLORE_GROUPING_HELP = ("One matrix per Separate by value and Color by group, holding the r "
+                          "values the 2D plot shows for that group; pick one above the matrix. "
+                          "Clear both for one matrix over every row.")
 # Histogram owns its section choice independently of FC and FD.
 HISTOGRAM_SEPARATE_BY_KEY = "vis_encoding_histogram_separate_by"
 HISTOGRAM_BIN_WIDTH_PREFIX = "analysis_control_hist_bin_width_"
@@ -57,8 +63,13 @@ PHASOR_CATEGORY_KEY = "vis_encoding_phasor_category"
 _PHASOR_CATEGORY_COLUMN_KEY = "vis_encoding_phasor_category_column"
 _PHASOR_LAST_CATEGORY_KEY = "vis_encoding_phasor_last_category"
 FD_SEPARATE_BY_KEY = "vis_encoding_fd_separate_by"
+# Explore mode's matrix page, kept like the Phasor category while the matrix is hidden.
+MATRIX_PAGE_KEY = "vis_encoding_matrix_page"
+_MATRIX_PAGE_COLUMN_KEY = "vis_encoding_matrix_page_column"
+_MATRIX_LAST_PAGE_KEY = "vis_encoding_matrix_last_page"
 SEPARATION_KEYS = (*DR_FACET_KEYS, PHASOR_SEPARATE_BY_KEY, PHASOR_CATEGORY_KEY,
                    _PHASOR_CATEGORY_COLUMN_KEY, _PHASOR_LAST_CATEGORY_KEY,
+                   MATRIX_PAGE_KEY, _MATRIX_PAGE_COLUMN_KEY, _MATRIX_LAST_PAGE_KEY,
                    FD_SEPARATE_BY_KEY, FD_POINT_MODE_KEY, _FD_LAST_POINT_MODE_KEY,
                    HISTOGRAM_SEPARATE_BY_KEY)
 
@@ -127,8 +138,12 @@ def _retain_category(category_key, last_category_key):
         st.session_state[last_category_key] = category
 
 
-def _category_widget(categories, separate_by, category_key, column_key, last_category_key):
-    """Select from plot-provided category order with state scoped to one method."""
+def _category_widget(categories, separate_by, category_key, column_key, last_category_key,
+                     label=None):
+    """Select from plot-provided category order with state scoped to one method.
+
+    ``separate_by`` identifies the grouping: a new one starts again from the first category.
+    """
     if not categories:
         return None
     previous_column = st.session_state.get(column_key)
@@ -138,7 +153,7 @@ def _category_widget(categories, separate_by, category_key, column_key, last_cat
     st.session_state[category_key] = category
     st.session_state[last_category_key] = category
     st.session_state[column_key] = separate_by
-    label = f"{separate_by} category"
+    label = label or f"{separate_by} category"
     # A segment's label is Markdown, where a combined value such as ctrl::mouse::day1
     # draws ":mouse:" as an emoji; the dropdown shows every value as typed.
     if len(categories) <= 6 and not any(re.search(r":[\w+-]+:", str(c)) for c in categories):
@@ -156,16 +171,25 @@ def phasor_category_widget(categories, separate_by):
                             _PHASOR_CATEGORY_COLUMN_KEY, _PHASOR_LAST_CATEGORY_KEY)
 
 
+def matrix_page_widget(pages, color_by, separate_by):
+    """Pick which group's matrix Explore mode draws, named as the 2D plot names groups."""
+    label = " × ".join(part for part in (separate_by, "::".join(color_by)) if part)
+    # A label is Markdown: color_by [treatment, mouse, day] would draw ":mouse:" as an emoji.
+    if re.search(r":[\w+-]+:", label):
+        label = code_span(label)
+    return _category_widget(list(pages), (separate_by, *color_by), MATRIX_PAGE_KEY,
+                            _MATRIX_PAGE_COLUMN_KEY, _MATRIX_LAST_PAGE_KEY, label=label)
+
+
 def _pruned_selectbox(label, options, key, **kwargs):
     """Preserve a keyed selection while clearing values absent from current options.
 
     Filters and grouping controls change these lists. Prune before rendering so
     Streamlit never receives a saved value that its selectbox cannot offer.
     """
-    stored = st.session_state.get(key)
-    pruned = prune_to_options(stored, options)
-    if stored != pruned:
-        st.session_state[key] = pruned
+    # Assigned on every run: a control coming back from hiding is drawn empty in the
+    # browser, though its value still applies, unless this run assigns its key.
+    st.session_state[key] = prune_to_options(st.session_state.get(key), options)
     return st.selectbox(label, options, index=None,
                         placeholder="Choose an option...", key=key, **kwargs)
 
@@ -273,8 +297,12 @@ def comparison_overlay_widget(selected_var, color_by, separate_by, collapse_by):
             "Overlay", options, key=key, label_visibility="collapsed", width=160)
 
 
-def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=True, point_based=True, separate_by_available=False, subcolor_available=False, collapse_available=False, separate_by_mode="sections"):
-    """Choose visual mappings and grouping independently of point decorations."""
+def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=True, point_based=True, separate_by_available=False, subcolor_available=False, collapse_available=False, separate_by_mode="sections", explore=False):
+    """Choose visual mappings and grouping independently of point decorations.
+
+    ``explore`` is 2D Feature Distribution's Explore mode: its matrices draw no points, so
+    the point decorations stay on screen greyed out, and the grouping help describes pages.
+    """
     preserve_analysis_controls(st.session_state, SEPARATION_KEYS)
     histogram = separate_by_mode == "histogram"
     point_based = point_based and not histogram
@@ -363,7 +391,8 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
             elif subplots or distribution or histogram:
                 separate_by = _pruned_selectbox(
                     "Separate by", present_categories, key=separator_key,
-                    help=("Show a separate histogram section for each category. "
+                    help=(_EXPLORE_GROUPING_HELP if explore else
+                          "Show a separate histogram section for each category. "
                          "Histograms and GMM fits use individual observations within each "
                          "category and color group. The separation column cannot also be "
                          "used for Color by."
@@ -402,12 +431,10 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
     default_color = categorical_default(available_for_color)
     if COLOR_BY_KEY not in st.session_state:
         st.session_state[COLOR_BY_KEY] = default_color
-    pruned_color = prune_to_options(
+    # Assigned on every run, for the same reason as in _pruned_selectbox.
+    effective_color = st.session_state[COLOR_BY_KEY] = prune_to_options(
         st.session_state[COLOR_BY_KEY], available_for_color, fallback=default_color,
     )
-    if st.session_state[COLOR_BY_KEY] != pruned_color:
-        st.session_state[COLOR_BY_KEY] = pruned_color
-    effective_color = pruned_color
 
     # Color-grouping columns can also encode shape, subcolor, or opacity.
     # Only FC's section column is excluded from this shared option list.
@@ -428,7 +455,7 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
                         "Point encoding", modes, selection_mode="single",
                         format_func=str.title, key=mode_key,
                         on_change=_retain_point_mode, args=(mode_key, last_mode_key, modes),
-                        label_visibility="collapsed",
+                        label_visibility="collapsed", disabled=explore,
                         help=("**Opacity** varies point transparency across ordered "
                              "categories. **Shape** changes the marker for each category. "
                              "The selected column follows the active mode; clear it to "
@@ -443,7 +470,7 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
                     )
                     column = _picker_selectbox(
                         PICKER_LABELS[point_mode], available_for_decoration,
-                        disabled=point_mode == "subcolor" and not effective_color,
+                        disabled=explore or point_mode == "subcolor" and not effective_color,
                         label_visibility="collapsed",
                     )
                     opacity_by, shape_by, subcolor_by = point_encoding_channels(
@@ -451,7 +478,7 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
                     )
             else:
                 shape_by = _picker_selectbox(PICKER_LABELS["shape"],
-                                             available_for_decoration)
+                                             available_for_decoration, disabled=explore)
 
     with cols[at["color"]]:
         color_by = st.multiselect(
@@ -459,7 +486,8 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
             available_for_color,
             key=COLOR_BY_KEY,
             select_all=False,
-            help=("Groups that share a color. Histograms and GMM fits use individual "
+            help=(_EXPLORE_GROUPING_HELP if explore else
+                  "Groups that share a color. Histograms and GMM fits use individual "
                  "observations within each category and color group."
                  if histogram else
                  "Groups that share a color. Statistical models are calculated within "
@@ -488,7 +516,12 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
         with cols[at["collapse"]]:
             collapse_by = _pruned_selectbox(
                 "Collapse by", available_for_collapse, COLLAPSE_BY_KEY,
-                help=("One point per value of this column within each category and color "
+                # Explore mode first: it also has the distribution layout.
+                help=("One point per value of this column inside each Color by and Separate "
+                     "by group, holding the MEAN of every feature over its cells; each "
+                     "group's matrix then correlates its replicate means."
+                     if explore else
+                     "One point per value of this column within each category and color "
                      "group, holding the MEAN X and Y of cells with both measurements. "
                      "Marginal distributions, 2D GMM, Pearson r, and regression use "
                      "these replicate points. Log transforms apply after averaging."
@@ -519,7 +552,7 @@ def visual_encoding_channels_widget(filtered_df, categorical_cols, color_based=T
     if "opacity" in at:
         with cols[at["opacity"]]:
             opacity_by = _pruned_selectbox("Opacity by", available_for_decoration,
-                                           OPACITY_BY_KEY)
+                                           OPACITY_BY_KEY, disabled=explore)
 
     return color_by, opacity_by, shape_by, separate_by, subcolor_by, collapse_by
 

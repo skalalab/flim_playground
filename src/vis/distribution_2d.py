@@ -396,7 +396,9 @@ def feature_2d_distribution_plot(df, unique_row_id_col, selected_x,
             group = result['color_group']
             # Group and level names are file values: a code span keeps them literal
             # (ctrl::mouse::day1 holds ":mouse:", which Markdown draws as an emoji).
-            label = code_span(gmm_group_title(level, group) if separate_by else group)
+            # The page styles the spans as plain text, the group in its plot colour.
+            named = f"<span style='color:{color_map[group]}'>{code_span(group)}</span>"
+            label = f"{code_span(level)} × {named}" if separate_by else named
             # A model belongs to its own panel; colour already encodes Color by
             # and leaves no channel to attribute an overlay on the overview.
             overlay_axes = dict(zip(('xaxis', 'yaxis'), panel_axis[level])) if separate_by else {}
@@ -526,6 +528,9 @@ def feature_2d_distribution_plot(df, unique_row_id_col, selected_x,
     statistics = _join_level_blocks(statistics_summaries, panels, separate_by)
     table_md = _join_level_blocks(summaries, panels, separate_by)
     meta = dict(gmm_component_tables=component_tables, distribution_statistics=statistics)
+    if separate_by:
+        # A promoted panel lists only its own level's lines.
+        meta['distribution_level_statistics'] = statistics_summaries
     if separate_by:
         for panel in composition['panels']:
             fig.add_annotation(

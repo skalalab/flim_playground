@@ -326,3 +326,18 @@ def test_2d_export_fits_gmm_with_only_two_replicates_per_color(tmp_path, monkeyp
     ns = _run_export(tmp_path, monkeypatch, frame, _export_state())
     assert len(ns["df"]) == 4
     assert ns["df"]["2D_GMM_group"].notna().all()
+
+
+def test_a_promoted_panel_lists_only_its_own_statistics(page):
+    at, _, _ = page(collapse=None, separate="day")
+    focus = vw.FACET_FOCUS_KEYS["2D Feature Distribution"]
+
+    def days():
+        lines = [line for m in at.markdown for line in str(m.value).splitlines() if "Pearson r =" in line]
+        return {day for line in lines for day in ("Day 0", "Day 1") if f"`{day}` ×" in line}
+
+    # The overview lists every panel's groups.
+    assert days() == {"Day 0", "Day 1"}
+    at.session_state[focus], at.session_state[f"{focus}_column"] = "Day 1", "day"
+    at.run(timeout=90)
+    assert days() == {"Day 1"}

@@ -1,5 +1,7 @@
 """Structured 2D GMM tables expose fitted values without parsing legacy HTML."""
 
+import re
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -102,6 +104,11 @@ def test_separated_metadata_uses_fitted_stats_and_canonical_source_labels(monkey
     assert "flim-gmm-table" in legacy_summary
 
 
+def _plain(text):
+    """The statistics without each group's colour span, leaving the names' code spans."""
+    return re.sub(r"<span style='color:[^']*'>(.*?)</span>", r"\1", text)
+
+
 def test_separated_statistics_list_every_level_and_keep_the_legacy_summary(monkeypatch):
     monkeypatch.setattr(distribution_2d, "_find_best_gmm", lambda values, **_kwargs: StubGMM(values, 2))
     fig, legacy_summary, _ = distribution_2d.feature_2d_distribution_plot(
@@ -115,7 +122,7 @@ def test_separated_statistics_list_every_level_and_keep_the_legacy_summary(monke
     assert code_span('day') not in statistics
     for level in meta["distribution_categories"]:
         for text in (statistics, legacy_summary):
-            assert f"**{code_span(f'{level} × ctrl')}:**" in text
+            assert f"**{code_span(level)} × {code_span('ctrl')}:**" in _plain(text)
     assert "Pearson r" in statistics
     assert "Regression R²" in statistics
     assert "flim-gmm-table" not in statistics

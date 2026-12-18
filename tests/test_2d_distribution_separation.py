@@ -1,4 +1,6 @@
 """One overview beside a column of highlight maps, all fitted per level x color."""
+import re
+
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
@@ -201,6 +203,11 @@ def test_styling_shrinks_panel_points_and_sizes_row_labels_by_the_legend_font():
     assert all(annotation.font.size == 14 for annotation in styled.layout.annotations)
 
 
+def _plain(text):
+    """The statistics without each group's colour span, leaving the names' code spans."""
+    return re.sub(r"<span style='color:[^']*'>(.*?)</span>", r"\1", text)
+
+
 def test_statistics_list_every_level_in_panel_order_and_no_category_metadata():
     fig, table_md, _ = plot(frame())
     meta = fig.layout.meta
@@ -212,9 +219,12 @@ def test_statistics_list_every_level_in_panel_order_and_no_category_metadata():
     # No heading names a level; each line's own title does, in panel order.
     assert code_span("day") not in statistics
     for text in (table_md, statistics):
-        positions = [text.index(code_span(f"{level} × ctrl"))
+        positions = [_plain(text).index(f"{code_span(level)} × {code_span('ctrl')}")
                     for level in ["Day 2", "Day 10", "N/A"]]
         assert positions == sorted(positions)
+    # A promoted panel lists only its own level's lines, kept apart in panel order.
+    assert list(meta["distribution_level_statistics"]) == ["Day 2", "Day 10", "N/A"]
+    assert all(block in statistics for block in meta["distribution_level_statistics"].values())
     assert statistics.count("Pearson r =") == 5
     assert "flim-gmm-table" not in statistics
     # BIC keeps every group of this fixture at a single component, so the split
@@ -250,12 +260,10 @@ def test_level_names_with_markdown_metacharacters_do_not_leak_formatting():
     statistics = fig.layout.meta["distribution_statistics"]
     for text in (table_md, statistics):
         for name in (linked, starred):
-            assert f"**{code_span(f'{name} × ctrl')}:**" in text
+            assert f"**{code_span(name)} × {code_span('ctrl')}:**" in _plain(text)
             # Every occurrence of the raw name sits inside a code span, so
             # none is left as loose Markdown for the renderer to interpret.
-            assert text.count(name) == sum(
-                text.count(code_span(f"{name} × {group}"))
-                for group in ("ctrl", "drug"))
+            assert text.count(name) == text.count(code_span(name))
 
 
 def test_models_fit_each_category_colour_group_and_labels_stay_qualified(monkeypatch):

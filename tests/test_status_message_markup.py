@@ -268,7 +268,9 @@ def test_the_pearson_line_spans_its_group():
         df, unique_row_id_col="cell_id", selected_x="x", selected_y="y",
         color_by=["arm"])
 
-    assert f"**{code_span(EMOJI_VALUE)}:** Pearson r" in statistics, statistics
+    # Inside its colour span, the group is still one code span.
+    assert re.search(rf"\*\*<span style='color:[^']*'>{re.escape(code_span(EMOJI_VALUE))}</span>:\*\* Pearson r",
+                     statistics), statistics
     assert "::" not in _prose(statistics), statistics
 
 
