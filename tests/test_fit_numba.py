@@ -148,6 +148,33 @@ def test_scan_does_not_try_more_steps_for_a_curve_without_photons():
     assert len(with_empty) == len(alone)
 
 
+def _record_steps(monkeypatch):
+    """The 0.1-bin steps scan_shift tries, read from its irf_shift calls."""
+    tried, real = [], fit_numba.irf_shift
+    def spy(irf, shift, up=None):
+        tried.append(int(shift * 10))
+        return real(irf, shift, up)
+    monkeypatch.setattr(fit_numba, "irf_shift", spy)
+    return tried
+
+
+def test_scan_tries_exactly_the_window_when_no_best_step_is_on_its_edge(monkeypatch):
+    irf = _irf()
+    curves = _curves(6, irf=irf_shift(irf, fit_numba.shift_of(7)))
+    tried = _record_steps(monkeypatch)
+    fit_numba.scan_shift(curves, irf, DURATION, 0.0, 2, 2)
+    assert tried == [-20, -10, 0, 10, 20] + list(range(21))
+
+
+def test_scan_does_not_walk_when_the_gate_starts_after_the_irf_peak(monkeypatch):
+    """A gate that excludes the IRF's peak leaves the shift weakly identified; walking would chase a falling cost."""
+    irf = _irf()
+    curves = _curves(6, irf=irf_shift(irf, fit_numba.shift_of(7)))
+    tried = _record_steps(monkeypatch)
+    fit_numba.scan_shift(curves, irf, DURATION, 0.0, 2, 2, start=55)
+    assert min(tried) >= -20 and max(tried) <= 20
+
+
 def test_the_recipe_is_the_one_the_experiment_measured(monkeypatch):
     """The same 15 random starts for every curve, lifetime steps of at most 3x, 1,000 evaluations (200 in the shift scan).
 

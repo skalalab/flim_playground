@@ -13,7 +13,9 @@ def fit_curves(duration, time_bins, decay_curves, irf, num_components, fitting_a
     fixed_lifetimes: optional dict mapping 't1'/'t2'/'t3' to a lifetime in ns to hold; None or 0
                      leaves that component free. Example: {'t1': 0.4, 't2': None} holds t1 only.
     fit_shift:       also find each curve's IRF shift ("shift", in bins), in steps of 0.1 bin inside
-                     shift_guess +/- shift_halfwidth. The halfwidth defaults to irf_fwhm_bins(irf):
+                     shift_guess +/- shift_halfwidth and, while the best whole-bin step is the lowest,
+                     one bin at a time below it, at most one shift_halfwidth further and only while the
+                     moved IRF's peak stays inside the gate. The halfwidth defaults to irf_fwhm_bins(irf):
                      twice the main peak's half-maximum span, with a minimum of two bins.
     Free components come back by ascending lifetime; a fixed one stays in its slot. A curve that
     cannot be fitted (no photons, a missing value) is NaN, and so is every curve when the IRF is

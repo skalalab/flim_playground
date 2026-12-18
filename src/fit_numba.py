@@ -328,7 +328,9 @@ def scan_shift(curves, irf, duration, guess, halfwidth, num_components, wls=Fals
     """Per curve, the shift step (tenths of a bin, irf_shift's int(shift * 10)) with the lowest cost.
 
     Tries the steps inside guess +/- halfwidth: every 1 bin first, then every 0.1 bin around the
-    best ones. Returns the steps and the result rows at them; NaN for a curve that no step could
+    best ones. While a curve's best whole-bin step is the lowest tried, it also tries one bin lower,
+    at most one halfwidth below the window and only while the IRF's peak, moved there, stays inside
+    the gate. Returns the steps and the result rows at them; NaN for a curve that no step could
     fit. progress receives the fraction done.
     """
     P = 2 * num_components + 1
@@ -354,7 +356,13 @@ def scan_shift(curves, irf, duration, guess, halfwidth, num_components, wls=Fals
     cost = fit(coarse, 0.0, 0.5)[0]
     fitted = np.isfinite(cost).any(axis=0)  # False: every fit of the curve failed, so it must not pick a step or widen the range
     if fitted.any():
+        # The guess is a cross-correlation lag, late by the decay's own delay, so the best step can lie below the window.
+        low, peak = coarse[0] - int(10 * halfwidth), int(np.argmax(irf))
+        while (np.argmin(cost[:, fitted], axis=0) == 0).any() and coarse[0] - 10 >= low and start <= peak + (coarse[0] - 10) / 10:
+            coarse = np.insert(coarse, 0, coarse[0] - 10)
+            cost = np.vstack([fit(coarse[:1], 0.5, 0.0)[0], cost])
         best = coarse[np.argmin(cost[:, fitted], axis=0)]
+        steps = np.arange(min(steps[0], coarse[0]), steps[-1] + 1)
         steps = steps[(steps >= best.min() - 10) & (steps <= best.max() + 10)]
         cost, rows = fit(steps, 0.5, 0.5)
         cells = np.flatnonzero(np.isfinite(cost).any(axis=0))

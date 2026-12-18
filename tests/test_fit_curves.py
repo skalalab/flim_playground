@@ -142,9 +142,9 @@ def test_the_shift_is_a_tenth_of_a_bin_step_that_irf_shift_reproduces():
     np.testing.assert_allclose(np.median(results["t2"]), 3.5, rtol=0.05)
 
 
-@pytest.mark.parametrize("truth, found", [(15.5, 15.5), (17.5, 16.0), (8.5, 8.5), (6.5, 8.0)])
+@pytest.mark.parametrize("truth, found", [(15.5, 15.5), (17.5, 16.0), (8.5, 8.5), (6.5, 6.5), (3.5, 4.0)])
 def test_the_shift_range_is_the_guess_plus_and_minus_the_irf_width(truth, found):
-    """A shift outside the range comes back as the bound nearest to it."""
+    """A shift above the range, or more than one halfwidth below it, comes back as the bound nearest to it."""
     irf = _irf()
     assert irf_fwhm_bins(irf) == 4
     results = fit_curves(DURATION, T, _curves(4, irf=irf_shift(irf, truth)), irf, 2, "MLE", fit_shift=True, shift_guess=12.0)
