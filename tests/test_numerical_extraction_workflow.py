@@ -46,7 +46,7 @@ def workflow(tmp_path, monkeypatch):
         "num_channels": 1, "flim_decay_input_type": "Decay (2D)",
         "fov_name_col": "image_name", "unique_cell_id_col": "cell_id",
         "Decay (2D)": {"available_feature_extractors": ["Lifetime fit"],
-                       "file_types": ["Decay", "IRF"], "duration": 12.5, "time_bins": 16},
+                       "file_types": ["Decay", "IRF"], "laser_rate": 0.08, "bin_width_ps": 781.25},
         "ch1": {"channel_name": "NADH", "imaging_modality": "FLIM", "input_type": "Decay (2D)",
                 "Decay (2D)": {"selected_feature_extractors": ["Lifetime fit"],
                                "num_components": 2,
@@ -197,7 +197,7 @@ def test_each_automatic_metadata_save_failure_preserves_edits_and_blocks_run(wor
         assert not button(app, "Start extraction").disabled
 
 
-@pytest.mark.parametrize("change", ["folder", "suffix", "channel", "duration", "rescan", "profile"])
+@pytest.mark.parametrize("change", ["folder", "suffix", "channel", "bin_width", "rescan", "profile"])
 def test_source_setup_edits_invalidate_preparation(workflow, change):
     app, folder, state, cfg_path = workflow
     prepare_and_calibrate(app)
@@ -208,8 +208,8 @@ def test_source_setup_edits_invalidate_preparation(workflow, change):
         app.text_input(key="NADH_Decay (2D)_Decay_suffix").set_value("missing.csv")
     elif change == "channel":
         app.checkbox(key="has_channel_ch1").set_value(False)
-    elif change == "duration":
-        app.number_input(key="2D_decay_duration").set_value(10.0)
+    elif change == "bin_width":
+        app.number_input(key="2D_decay_bin_width").set_value(800.0)
     elif change == "rescan":
         button(app, "Rescan folder").click()
     else:
@@ -332,7 +332,7 @@ def test_step_round_trip_restores_source_controls_in_browser(workflow, monkeypat
     from streamlit.elements.lib import policies
     app, folder, _, _ = workflow
     monkeypatch.setattr(policies, "_shown_default_value_warning", False)
-    app.number_input(key="2D_decay_duration").set_value(10.0).run(timeout=30)
+    app.number_input(key="2D_decay_bin_width").set_value(800.0).run(timeout=30)
     button(app, "Start calibration").click().run(timeout=30)
     app.radio[0].set_value("**Categorical** (e.g. treatment, day)").run(timeout=30)
     app.radio[0].set_value("**Numerical** (e.g. lifetime, morphology)").run(timeout=30)
@@ -347,8 +347,8 @@ def test_step_round_trip_restores_source_controls_in_browser(workflow, monkeypat
         proto = app.text_input(key=key).proto
         assert proto.set_value, key
         assert proto.value == value, key
-    proto = app.number_input(key="2D_decay_duration").proto
-    assert proto.set_value and proto.value == 10.0
+    proto = app.number_input(key="2D_decay_bin_width").proto
+    assert proto.set_value and proto.value == 800.0
     proto = app.checkbox(key="has_channel_ch1").proto
     assert proto.set_value and proto.value is True
     assert app.session_state["prepared_extraction"] is not None
@@ -389,18 +389,18 @@ def test_calibration_replaces_metadata_settings_and_reports_the_saved_record(wor
     settings = next(e for e in app.expander if e.label == "Metadata settings")
     assert settings.text_input(key="fov_metadata_folder_path").value == str(folder)
     assert settings.checkbox(key="has_channel_ch1").value is True
-    assert settings.number_input(key="2D_decay_duration").value == 12.5
+    assert settings.number_input(key="2D_decay_bin_width").value == 781.25
     assert button(app, "Optimize for Shifts")
     notes = [s.value for s in app.success if s.value.startswith("Metadata is saved automatically")]
     assert notes == [f"Metadata is saved automatically to {prepared.metadata_path}"]
     assert not any("Metadata is saved" in c.value for c in app.caption)
     # Editing a metadata setting discards the session and brings the settings back out.
-    settings.number_input(key="2D_decay_duration").set_value(10.0).run(timeout=30)
+    settings.number_input(key="2D_decay_bin_width").set_value(800.0).run(timeout=30)
     assert not app.exception
     run(app)
     assert app.session_state["prepared_extraction"] is None
     assert not [e for e in app.expander if e.label == "Metadata settings"]
-    assert app.number_input(key="2D_decay_duration").value == 10.0
+    assert app.number_input(key="2D_decay_bin_width").value == 800.0
     assert button(app, "Start calibration")
     assert not [s for s in app.success if s.value.startswith("Metadata is saved automatically")]
     assert app.dataframe  # The metadata view is back.

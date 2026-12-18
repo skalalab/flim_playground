@@ -12,7 +12,7 @@ import tifffile
 
 from src.config import (
     FOREGROUND_MASK_HELP,
-    get_default_2D_decay_config,
+    get_default_2D_decay_bin_width,
     get_default_file_suffixes,
     get_default_laser_rate,
     get_fov_name_col,
@@ -20,14 +20,15 @@ from src.config import (
 )
 from src.decay_io import (
     clear_ptu_reference_cache,
+    decay_2d_time_axis,
     read_decay_metadata,
     read_decay_with_frames,
 )
 from src.emojis import sad_emoji
-from src.file_io import MaskError, peek_image, read_image_axes, read_mask_shape
+from src.file_io import MaskError, get_irf, peek_image, read_image_axes, read_mask_shape
 from src.table_budget import memory_budget_bytes
 from src.widgets.analysis_widget_state import control_default, number_input_default
-from src.widgets.laser_rate_widget import laser_rate_input
+from src.widgets.laser_rate_widget import bin_width_input, laser_rate_input
 
 
 def load_data_suffix_widget(input_types, selected_channels, selected_ch_num_components, selected_feature_extractors):
@@ -551,30 +552,55 @@ def decay_frame_warning(fov_df, channel_names):
     )
 
 
+def _count_2d_decay_columns(decay_path):
+    """``(error_detail, columns)`` from a 2D decay CSV's first row; extraction reads the rest."""
+    try:
+        return "", pd.read_csv(decay_path, header=None, nrows=1).shape[1]
+    except Exception as e:
+        return f"{decay_path}: {e}", None
+
+
 @st.cache_data(show_spinner="Reading 2D decay files...")
 def _scan_2d_decay_files(decay_paths):
-    """Return ``(error_detail, time_bins)`` from the first 2D decay CSV.
+    """Return ``(error_detail, columns)``: the column count every 2D decay CSV shares.
 
-    Only the first file is read, though the full path tuple identifies the cached
-    result. The caller adds channel context to errors.
+    The caller adds channel context to errors.
     """
-    for decay_path in decay_paths:
-        try:
-            decay_data = pd.read_csv(decay_path, header=None)
-        except Exception as e:
-            return str(e), None
-        return "", decay_data.shape[1]
-    return "no decay files to check", None
+    first = None
+    for path, (error_detail, columns) in zip(decay_paths, _each_file(_count_2d_decay_columns, decay_paths)):
+        if error_detail != "":
+            return error_detail, None
+        if first is None:
+            first = (path, columns)
+        elif columns != first[1]:
+            return f"{path} has {columns} columns, but {first[0]} has {first[1]}", None
+    if first is None:
+        return "no decay files to check", None
+    return "", first[1]
 
 
-def check_raw_2D_decay_data(fov_df, channel_name):
+def check_raw_2D_decay_data(fov_df, channel_name, time_bins):
+    """Return ``(error_msg, columns)``: every FOV's decay CSV has the same column count, at
+    least ``time_bins``, the bins in one laser period. Later columns are zero padding."""
     decay_column_name = f"{channel_name}_Decay"
     if decay_column_name not in fov_df.columns:
         return f"Error: Decay data path not found for {channel_name}", None
-    error_detail, time_bins = _scan_2d_decay_files(_column_values(fov_df, decay_column_name))
+    error_detail, columns = _scan_2d_decay_files(_column_values(fov_df, decay_column_name))
     if error_detail != "":
-        return f"Error reading decay data for {channel_name}: {error_detail}", None
-    return "", time_bins
+        return f"Error in the decay data for {channel_name}: {error_detail}", None
+    if columns == 1:  # read with commas, as extraction reads them
+        return f"Error: The decay files for {channel_name} read as one column. Separate the values in each row with commas.", None
+    if columns < time_bins:
+        return (f"Error: The decay files for {channel_name} have {columns} columns, fewer than the "
+                f"{time_bins} bins in one laser period. Check the laser rate and bin width."), None
+    return "", columns
+
+
+@st.cache_data(show_spinner=False)
+def _check_text_irf(irf_path, channel_name, time_bins, columns):
+    """``get_irf``'s error for a text IRF of a 2D decay channel, cached like the scans above."""
+    row = pd.Series({f"{channel_name}_IRF": irf_path, f"{channel_name}_decay_columns": columns})
+    return get_irf(row, channel_name, time_bins)[0]
 
 
 def _each_file(check, paths, *args, at_once=FILES_AT_ONCE):
@@ -780,6 +806,7 @@ def clear_folder_scan_caches():
     load_list_data_from_folder_widget.clear()
     _scan_decay_files.clear()
     _scan_2d_decay_files.clear()
+    _check_text_irf.clear()
     _scan_intensity_images.clear()
     _scan_masks.clear()
     clear_ptu_reference_cache()
@@ -908,16 +935,25 @@ def check_assign_channel_widget(fov_df, selected_channels, flim_decay_input_type
                 if decay_col_name not in fov_df.columns:
                     return "Error: File paths for decay data are not provided.", None
                 if flim_decay_input_type == "Decay (2D)":
-                    if duration is not None:
-                        fov_df["duration"] = duration
-                    else:
-                        return "Error: Duration is not provided.", None
-                    if time_bins is not None:
-                        error_msg, time_bins = check_raw_2D_decay_data(fov_df, channel_name)
-                        if error_msg == "":
-                            time_bins_list.append(time_bins)
-                        else:
-                            return error_msg, None
+                    if time_bins is None:
+                        return "Error: Enter a laser rate above 0 MHz.", None
+                    if time_bins < 10:
+                        return (f"Error: One laser period holds only {time_bins} bins; at least 10 are needed. "
+                                "Check the laser rate and bin width."), None
+                    fov_df["duration"] = duration
+                    error_msg, columns = check_raw_2D_decay_data(fov_df, channel_name, time_bins)
+                    if error_msg != "":
+                        return error_msg, None
+                    time_bins_list.append(time_bins)
+                    # The readers check every file against it and keep the first time_bins values.
+                    fov_df[f"{channel_name}_decay_columns"] = columns
+                    if f"{channel_name}_IRF" in fov_df.columns:
+                        for irf_path in fov_df[f"{channel_name}_IRF"].dropna().unique():
+                            # prepare_extraction checks a PTU IRF's timing from its header.
+                            if Path(irf_path).suffix.lower() != ".ptu":
+                                error_msg = _check_text_irf(str(irf_path), channel_name, time_bins, columns)
+                                if error_msg != "":
+                                    return error_msg, None
                 else: # 3/4D decay
                     has_3_4D_decay = True
                     with cols[i]:
@@ -978,16 +1014,15 @@ def lifetime_data_config_widget(selected_feature_extractors, input_type):
         if "Lifetime fit free" in extractors:
             fit_free = True
     if input_type == "Decay (2D)":
-        default_2D_decay_duration, default_2D_decay_time_bins = get_default_2D_decay_config()
-        cols = st.columns(3 if fit_free else 2)
+        cols = st.columns(2)
         with cols[0]:
-            duration = st.number_input("Duration (**ns**)", value=number_input_default(st.session_state, "2D_decay_duration", default_2D_decay_duration), min_value=0.0, max_value=100.0, key="2D_decay_duration")
+            laser_rate = laser_rate_input("Laser rate **(MHz)**", get_default_laser_rate(input_type), key="2D_decay_laser_rate")
         with cols[1]:
-            time_bins = st.number_input("Time bins", value=number_input_default(st.session_state, "2D_decay_time_bins", default_2D_decay_time_bins), min_value=10, key="2D_decay_time_bins")
-        if fit_free:
-            default_laser_rate = get_default_laser_rate(input_type)
-            with cols[2]:
-                laser_rate = laser_rate_input("Laser rate **(MHz)**", default_laser_rate, key="2D_decay_laser_rate")
+            bin_width = bin_width_input("Bin width **(ps)**", get_default_2D_decay_bin_width(), key="2D_decay_bin_width")
+        if laser_rate > 0:
+            time_bins, duration = decay_2d_time_axis(laser_rate, bin_width)
+        if not fit_free:
+            laser_rate = None  # The page reads a rate as fit-free being on.
     else:
         if fit_free:
             default_laser_rate = get_default_laser_rate(input_type)

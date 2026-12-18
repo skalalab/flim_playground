@@ -107,13 +107,15 @@ def _check_calibrated_phasors(features, metadata, raw_curves, irf, cell_ids=None
         )
 
 
-@pytest.mark.parametrize(("mode", "lifetime_extractors", "background"), [
-    ("fit_only", ["Lifetime fit"], None),
-    ("fit_free_only", ["Lifetime fit free"], "Tail mean"),
-    ("fit_and_fit_free", ["Lifetime fit", "Lifetime fit free"], "Pre-rise median"),
+@pytest.mark.parametrize(("mode", "lifetime_extractors", "background", "columns"), [
+    ("fit_only", ["Lifetime fit"], None, 200),
+    ("fit_free_only", ["Lifetime fit free"], "Tail mean", 200),
+    ("fit_and_fit_free", ["Lifetime fit", "Lifetime fit free"], "Pre-rise median", 200),
+    # Written as writers pad them: 200 bins in 256 columns, the IRF too. Tail mean would read the zeros.
+    ("padded_fit_and_fit_free", ["Lifetime fit", "Lifetime fit free"], "Tail mean", 256),
 ])
 def test_real_tcell_extraction_from_configuration_through_export(
-    tmp_path, monkeypatch, mode, lifetime_extractors, background,
+    tmp_path, monkeypatch, mode, lifetime_extractors, background, columns,
 ):
     started = time.monotonic()
     summary = {"mode": mode, "stage": "setup", "source_sha256": {}}
@@ -141,6 +143,10 @@ def test_real_tcell_extraction_from_configuration_through_export(
         source_bytes = source.read_bytes()
         summary["source_sha256"][source.name] = hashlib.sha256(source_bytes).hexdigest()
         shutil.copy2(source, data_dir / source.name)
+        if columns > 200:
+            values = np.loadtxt(source, delimiter="," if source.suffix == ".csv" else None)
+            padding = [(0, 0)] * (values.ndim - 1) + [(0, columns - 200)]
+            np.savetxt(data_dir / source.name, np.pad(values, padding), delimiter=",")
         if source.suffix == ".csv":
             raw = np.loadtxt(source, delimiter=",")
             fov = source.name.removesuffix("_filtered.csv")
@@ -159,11 +165,11 @@ def test_real_tcell_extraction_from_configuration_through_export(
     run(app, "choose_2d_input")
     app.text_input(key="channel_name_ch1_default").set_value(_CHANNEL)
     app.multiselect(key=f"{_INPUT}_ch1_feature_extractors_default").set_value(extractors)
-    app.number_input(key=f"{_INPUT}_duration_default").set_value(20.0)
-    app.number_input(key=f"{_INPUT}_time_bins_default").set_value(200)
+    # 50 MHz and 100 ps: one 20 ns period of 200 bins, as the tables were written.
+    app.number_input(key=f"laser_rate_{_INPUT}_default_mhz").set_value(50.0)
+    app.number_input(key=f"{_INPUT}_bin_width_default").set_value(100.0)
     app.multiselect(key="categorical_cols_default").set_value(["condition"])
     run(app, "select_extractors")
-    assert bool([w for w in app.number_input if w.key == f"laser_rate_{_INPUT}_default_mhz"]) == has_fit_free
     assert bool([w for w in app.radio if w.key == f"fit_free_calibration_{_INPUT}_default"]) == has_fit_free
     heading = next(h for h in app.subheader if h.value == "Shared FLIM settings")
     assert heading.proto.help == "Applies to all FLIM channels."
@@ -171,7 +177,6 @@ def test_real_tcell_extraction_from_configuration_through_export(
     if has_fit:
         app.number_input(key=f"num_components_ch1_{_INPUT}_default").set_value(2)
     if has_fit_free:
-        app.number_input(key=f"laser_rate_{_INPUT}_default_mhz").set_value(50.0)
         app.radio(key=f"fit_free_calibration_{_INPUT}_default").set_value("IRF")
         app.selectbox(key=f"fit_free_background_{_INPUT}_default").set_value(background)
     app.text_input(key=f"ch1_{_INPUT}_Decay_default").set_value("_filtered.csv")
@@ -181,7 +186,7 @@ def test_real_tcell_extraction_from_configuration_through_export(
     no_errors(app)
     saved = toml.load(config_path)["profiles"]["default"]
     assert saved["ch1"][_INPUT]["selected_feature_extractors"] == extractors
-    assert ("laser_rate" in saved[_INPUT]) == has_fit_free
+    assert saved[_INPUT]["laser_rate"] == 0.05 and saved[_INPUT]["bin_width_ps"] == 100.0
     assert ("fit_free_calibration" in saved[_INPUT]) == has_fit_free
     assert saved[_INPUT].get("fit_free_background") == background
 
@@ -198,6 +203,7 @@ def test_real_tcell_extraction_from_configuration_through_export(
     assert set(metadata["image_name"]) == set(_FOV_COUNTS)
     assert metadata["duration"].eq(20.0).all()
     assert metadata["time_bins"].eq(200).all()
+    assert metadata[f"{_CHANNEL}_decay_columns"].eq(columns).all()
     assert ("laser_rate" in metadata) == has_fit_free
     assert ("fit_free_calibration_method" in metadata) == has_fit_free
     if has_fit_free:

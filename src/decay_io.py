@@ -61,6 +61,20 @@ def _ptu_time_axis(ptu):
     return time_bins, float(time_bins * resolution * 1e9)
 
 
+def decay_2d_time_axis(laser_rate_ghz, bin_width_ps):
+    """Return ``(time_bins, duration_ns)`` for 2D decay tables, by ``_ptu_time_axis``'s rule.
+
+    A table has no header, so the user gives the laser rate and the bin width.
+    ``time_bins`` is floor(laser period / bin width), the bins in one period: the
+    columns after them are the writer's zero padding to a power of two (625 bins
+    written as 1024 columns). ``duration_ns`` is time_bins x bin width.
+    """
+    # 0.001 bin of slack covers float error and a repeating width typed to six decimals
+    # (10 ns / 384 = 26.041667 ps gives 383.999995); it never adds a bin to an exact count.
+    time_bins = math.floor(1000 / (laser_rate_ghz * bin_width_ps) + 1e-3)
+    return time_bins, time_bins * bin_width_ps / 1000
+
+
 def _msg_channel_oob(channel, filename, num_channels):
     return f"Error: Channel index {channel} out of range for {filename} (available: 0-{num_channels - 1})"
 

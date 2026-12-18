@@ -135,7 +135,7 @@ def preserve_source_controls(ctx):
     Fitting controls need no key: they rebuild from the prepared settings.
     """
     keys = {
-        "fov_metadata_folder_path", "2D_decay_duration", "2D_decay_time_bins",
+        "fov_metadata_folder_path", "2D_decay_bin_width",
         "2D_decay_laser_rate_mhz", "laser_rate_mhz",
         "fluorescence_lifetime_standard_lifetime",
     }

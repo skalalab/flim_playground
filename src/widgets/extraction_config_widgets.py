@@ -2,14 +2,14 @@
 
 import streamlit as st
 
-from src.config import DEFAULT_2D_DECAY_DURATION_NS, FIT_FREE_BACKGROUND_METHODS, default_laser_rate
-from src.widgets.laser_rate_widget import laser_rate_input
+from src.config import FIT_FREE_BACKGROUND_METHODS, default_bin_width_ps, default_laser_rate
+from src.widgets.laser_rate_widget import bin_width_input, laser_rate_input
 
 
 _FLIM_SETTINGS_KEY = "_extraction_flim_settings"
 _SHARED_FIELDS = (
     "laser_rate", "fit_free_calibration", "fluorescence_lifetime_standard_lifetime",
-    "fit_free_background", "duration", "time_bins",
+    "fit_free_background", "bin_width_ps",
 )
 
 
@@ -64,7 +64,10 @@ def render_shared_flim_settings(cfg, profile, has_flim):
                 break
         with st.container(border=True):
             st.subheader("Shared FLIM settings", help="Applies to all FLIM channels.")
-            cols = st.columns(4 if has_fit_free else 1)
+            tabular = input_type == "Decay (2D)"
+            # One line for the format and its timing; fit-free's methods take a second line.
+            width = 3 if tabular else 2
+            cols = st.columns(width if has_fit_free or tabular else 1)
             with cols[0]:
                 input_type = st.selectbox(
                     "FLIM input format", cfg["flim_decay_input_types"],
@@ -78,14 +81,22 @@ def render_shared_flim_settings(cfg, profile, has_flim):
                     key=f"flim_decay_input_type_{profile}",
                 )
             settings = cfg.setdefault(input_type, {})
-            if has_fit_free:
+            if has_fit_free or tabular:
                 with cols[1]:
                     settings["laser_rate"] = laser_rate_input(
                         f"Laser rate **(MHz)** for {input_type}",
                         default_laser_rate(input_type, settings),
                         key=f"laser_rate_{input_type}_{profile}",
                     )
+            if tabular:
                 with cols[2]:
+                    settings["bin_width_ps"] = bin_width_input(
+                        f"Bin width **(ps)** for {input_type}", default_bin_width_ps(settings),
+                        key=f"{input_type}_bin_width_{profile}",
+                    )
+            if has_fit_free:
+                cols = st.columns(width)
+                with cols[0]:
                     options = ["IRF", "Fluorescence Lifetime Standard"]
                     method = settings.get("fit_free_calibration", "IRF")
                     settings["fit_free_calibration"] = st.radio(
@@ -101,7 +112,7 @@ def render_shared_flim_settings(cfg, profile, has_flim):
                             key=f"fluorescence_lifetime_standard_lifetime_{input_type}_{profile}",
                         )
                         st.caption("Provide channel-specific Fluorescence lifetime standard file suffixes below in the File suffixes section.")
-                with cols[3]:
+                with cols[1]:
                     background = settings.get("fit_free_background", FIT_FREE_BACKGROUND_METHODS[0])
                     settings["fit_free_background"] = st.selectbox(
                         "Fit free background subtraction method", FIT_FREE_BACKGROUND_METHODS,
@@ -120,19 +131,6 @@ def render_shared_flim_settings(cfg, profile, has_flim):
                             "Pre-rise median gives 0 for low-count decays whose early bins are mostly empty. "
                             "Use No correction for decays already offset-removed."
                         ),
-                    )
-            if input_type == "Decay (2D)":
-                cols = st.columns(2)
-                with cols[0]:
-                    settings["duration"] = st.number_input(
-                        f"{input_type} duration (**ns**)",
-                        value=settings.get("duration", DEFAULT_2D_DECAY_DURATION_NS), min_value=0.0, max_value=100.0,
-                        key=f"{input_type}_duration_{profile}",
-                    )
-                with cols[1]:
-                    settings["time_bins"] = st.number_input(
-                        f"{input_type} time bins", value=settings.get("time_bins", 1024),
-                        min_value=10, key=f"{input_type}_time_bins_{profile}",
                     )
 
     cfg["flim_decay_input_type"] = input_type

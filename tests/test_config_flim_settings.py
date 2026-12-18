@@ -103,9 +103,8 @@ def test_hidden_shared_values_survive_saving_and_reopening(
         "fit_free_background": "Pre-rise median",
     }
     if input_type == _TABULAR:
-        at.number_input(key=f"{_TABULAR}_duration_default").set_value(24.0).run()
-        at.number_input(key=f"{_TABULAR}_time_bins_default").set_value(512).run()
-        expected.update(duration=24.0, time_bins=512)
+        at.number_input(key=f"{_TABULAR}_bin_width_default").set_value(48.828).run()
+        expected.update(bin_width_ps=48.828)
 
     selector = at.selectbox(key="imaging_modality_ch1_default")
     assert "Intensity-only" in selector.options
@@ -130,8 +129,7 @@ def test_hidden_shared_values_survive_saving_and_reopening(
     assert at.number_input(key=f"fluorescence_lifetime_standard_lifetime_{input_type}_default").value == 3.5
     assert at.selectbox(key=f"fit_free_background_{input_type}_default").value == "Pre-rise median"
     if input_type == _TABULAR:
-        assert at.number_input(key=f"{_TABULAR}_duration_default").value == 24.0
-        assert at.number_input(key=f"{_TABULAR}_time_bins_default").value == 512
+        assert at.number_input(key=f"{_TABULAR}_bin_width_default").value == 48.828
 
 
 def test_unsaved_values_are_independent_per_format_and_profile(tmp_path, monkeypatch):
@@ -142,7 +140,7 @@ def test_unsaved_values_are_independent_per_format_and_profile(tmp_path, monkeyp
     at.number_input(key=f"laser_rate_{_RAW}_default_mhz").set_value(60.0).run()
     at.selectbox(key="flim_decay_input_type_default").set_value(_TABULAR).run()
     at.number_input(key=f"laser_rate_{_TABULAR}_default_mhz").set_value(90.0).run()
-    at.number_input(key=f"{_TABULAR}_duration_default").set_value(26.0).run()
+    at.number_input(key=f"{_TABULAR}_bin_width_default").set_value(26.0).run()
     at.selectbox(key="flim_decay_input_type_default").set_value(_RAW).run()
     assert at.number_input(key=f"laser_rate_{_RAW}_default_mhz").value == 60.0
 
@@ -152,7 +150,7 @@ def test_unsaved_values_are_independent_per_format_and_profile(tmp_path, monkeyp
     assert at.number_input(key=f"laser_rate_{_RAW}_default_mhz").value == 60.0
     at.selectbox(key="flim_decay_input_type_default").set_value(_TABULAR).run()
     assert at.number_input(key=f"laser_rate_{_TABULAR}_default_mhz").value == 90.0
-    assert at.number_input(key=f"{_TABULAR}_duration_default").value == 26.0
+    assert at.number_input(key=f"{_TABULAR}_bin_width_default").value == 26.0
     _profile_selector(at).set_value("second").run()
     assert at.number_input(key=f"laser_rate_{_TABULAR}_second_mhz").value == 110.0
     _healthy(at)
@@ -241,12 +239,13 @@ def test_fit_free_controls_follow_live_selection_and_retain_hidden_values(
     lifetime_key = f"fluorescence_lifetime_standard_lifetime_{input_type}_default"
     irf_key = f"ch1_{input_type}_IRF_default"
 
-    assert not [w for w in at.number_input if w.key == laser_key]
+    # A 2D table's laser rate sets its time axis, so it shows without fit-free.
+    assert bool([w for w in at.number_input if w.key == laser_key]) == (input_type == _TABULAR)
     assert not at.radio
     assert bool([w for w in at.text_input if w.key == irf_key]) == (input_type != _PREFITTED)
     if input_type == _TABULAR:
-        assert at.number_input(key=f"{input_type}_duration_default").value == 20.0
-        assert at.number_input(key=f"{input_type}_time_bins_default").value == 1024
+        assert at.number_input(key=laser_key).value == 50.0
+        assert at.number_input(key=f"{input_type}_bin_width_default").value == 32.0
 
     # A single rerun must reflect the new extractor choice above the picker.
     at.multiselect(key=feature_key).set_value(["Lifetime fit free"]).run()
@@ -255,7 +254,8 @@ def test_fit_free_controls_follow_live_selection_and_retain_hidden_values(
     at.number_input(key=lifetime_key).set_value(3.5).run()
 
     at.multiselect(key=feature_key).set_value(["Lifetime fit"]).run()
-    assert not [w for w in at.number_input if w.key in (laser_key, lifetime_key)]
+    assert not [w for w in at.number_input if w.key == lifetime_key]
+    assert bool([w for w in at.number_input if w.key == laser_key]) == (input_type == _TABULAR)
     assert not at.radio
     assert bool([w for w in at.text_input if w.key == irf_key]) == (input_type != _PREFITTED)
     at.run()  # Hidden widgets are cleaned up before the save.
@@ -275,7 +275,7 @@ def test_fit_free_controls_follow_live_selection_and_retain_hidden_values(
     assert bool([w for w in at.text_input if w.key == irf_key]) == (input_type != _PREFITTED)
     at.multiselect(key=feature_key).set_value([]).run()
     assert not at.radio  # Deliberately clearing the picker must stay cleared.
-    assert not [w for w in at.number_input if w.key == laser_key]
+    assert bool([w for w in at.number_input if w.key == laser_key]) == (input_type == _TABULAR)
     _healthy(at)
 
 
@@ -296,19 +296,20 @@ def test_default_laser_rate_seeds_an_unsaved_2d_rate_from_the_window(tmp_path, m
     assert config.get_default_laser_rate(_RAW) == 0.08
 
 
-@pytest.mark.parametrize(("shared", "expected_mhz"), [
-    ({}, 50.0),
-    ({"duration": 12.5, "time_bins": 200}, 80.0),
-    ({"duration": 12.5, "laser_rate": 0.04}, 40.0),
+@pytest.mark.parametrize(("shared", "expected_mhz", "expected_ps"), [
+    ({}, 50.0, 32.0),
+    ({"duration": 12.5, "time_bins": 200}, 80.0, 62.5),
+    ({"duration": 12.5, "laser_rate": 0.04}, 40.0, 32.0),
+    ({"duration": 12.5, "time_bins": 200, "bin_width_ps": 48.828}, 80.0, 48.828),
 ])
-def test_configuration_seeds_a_new_2d_laser_rate_from_its_duration(
-    tmp_path, monkeypatch, shared, expected_mhz,
+def test_configuration_seeds_2d_timing_from_an_older_profile_window(
+    tmp_path, monkeypatch, shared, expected_mhz, expected_ps,
 ):
     profile = _profile(input_type=_TABULAR, extractors=["Lifetime fit free"])
     profile[_TABULAR] = shared
     at, _ = _open(tmp_path, monkeypatch, {"default": profile})
     assert at.number_input(key=f"laser_rate_{_TABULAR}_default_mhz").value == pytest.approx(expected_mhz)
-    assert at.number_input(key=f"{_TABULAR}_duration_default").value == shared.get("duration", 20.0)
+    assert at.number_input(key=f"{_TABULAR}_bin_width_default").value == pytest.approx(expected_ps)
 
 
 def test_fit_free_controls_only_consider_active_flim_channels_and_format(tmp_path, monkeypatch):

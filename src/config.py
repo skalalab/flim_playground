@@ -5,7 +5,6 @@ from pathlib import Path
 
 import toml
 
-
 BUILTIN_FEATURE_EXTRACTORS = (
     "Lifetime fit", "Lifetime fit free", "Intensity morphology",
     "Intensity texture", "Dry-mass statistics", "Spatial texture",
@@ -317,24 +316,35 @@ def get_selected_feature_extractors(input_types: dict, channel_keys: list) -> di
         selected_feature_extractors[channel_key] = cfg.get(channel_key, {}).get(input_type, {}).get("selected_feature_extractors", [])
     return selected_feature_extractors
 
-# Window default for a 2D decay table; the laser-rate seed assumes one period per window.
+# A 2D decay table's period seeds the laser rate: 1 / 20 ns = 50 MHz.
 DEFAULT_2D_DECAY_DURATION_NS = 20.0
+DEFAULT_2D_DECAY_BIN_WIDTH_PS = 32.0
 
 # Background estimate subtracted from each cell's decay before the phasor; the first is the default.
 # "No correction", not "None": pandas reads "None" in the metadata CSV back as NaN.
 FIT_FREE_BACKGROUND_METHODS = ("Tail mean", "Pre-rise median", "No correction")
 
-def get_default_2D_decay_config() -> tuple:
-    cfg = _load_active_profile_cfg()
-    default_duration = cfg.get("Decay (2D)", {}).get("duration", DEFAULT_2D_DECAY_DURATION_NS)
-    default_time_bins = cfg.get("Decay (2D)", {}).get("time_bins", 1024)
-    return default_duration, default_time_bins
+def default_bin_width_ps(settings: dict) -> float:
+    """Return the saved 2D decay bin width in ps, or a seed for a profile without one.
+
+    Profiles saved before the bin width existed hold a duration and time-bin count.
+    """
+    if "bin_width_ps" in settings:
+        return settings["bin_width_ps"]
+    duration, time_bins = settings.get("duration"), settings.get("time_bins")
+    if isinstance(duration, (int, float)) and isinstance(time_bins, int) and duration > 0 and time_bins > 0:
+        return duration / time_bins * 1000
+    return DEFAULT_2D_DECAY_BIN_WIDTH_PS
+
+def get_default_2D_decay_bin_width() -> float:
+    return default_bin_width_ps(_load_active_profile_cfg().get("Decay (2D)", {}))
 
 def default_laser_rate(input_type: str, settings: dict) -> float:
     """Return the saved laser rate in GHz, or a seed for a profile without one.
 
-    A 2D decay table has no header to read the rate from, so the seed assumes
-    the window spans one laser period: 1 / duration, 50 MHz for the 20 ns default.
+    A 2D decay table has no header to read the rate from. A profile saved before
+    the rate was always asked for holds one period's duration: the seed is 1 /
+    duration, 50 MHz for the 20 ns default.
     """
     if "laser_rate" in settings:
         return settings["laser_rate"]

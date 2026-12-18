@@ -229,9 +229,12 @@ def get_decay_curves(metadata_df, input_type, channel_name, time_bins, shift=Tru
             if len(decays.shape) != 2:
                 return _decay_shape_msg("2D data", decays.shape), None
                 
-            if decays.shape[1] != time_bins:
-                return _time_bins_msg(decays.shape[1], time_bins), None 
-            
+            columns = int(row.get(f"{channel_name}_decay_columns", time_bins))
+            if decays.shape[1] != columns:
+                return (f"Decay file {os.path.basename(decay_path)} has {decays.shape[1]} columns, "
+                        f"but the decay files had {columns} when the folder was checked."), None
+            decays = decays.iloc[:, :time_bins]  # one laser period; the rest is zero padding
+
             if shift:
                 # Divide a target of 30 samples across FOVs, allowing at least one each.
                 samples_per_experiment = max(1, 30 // num_fovs)
@@ -315,19 +318,21 @@ def get_lifetime_standard(metadata_df, channel_name, time_bins):
         data = load_image(path)
         if data.ndim != 3:
             return f"{label} must be 3D, got {data.ndim} with shape {data.shape}.", None
+        # A 2D decay channel's standard has its decay files' length; it keeps one period's bins.
+        length = int(row.get(f"{channel_name}_decay_columns", time_bins))
         axis = row.get(f"{channel_name}_fluorescence_lifetime_standard_time_axis")
         if axis is not None and not pd.isna(axis):
-            if int(axis) != float(axis) or int(axis) not in range(3) or data.shape[int(axis)] != time_bins:
-                return f"Invalid time axis {axis} for {label}: shape={data.shape}, time bins={time_bins}.", None
+            if int(axis) != float(axis) or int(axis) not in range(3) or data.shape[int(axis)] != length:
+                return f"Invalid time axis {axis} for {label}: shape={data.shape}; the decays have {length} values each.", None
             axis = int(axis)
         else:
-            matches = data.shape.count(time_bins)
+            matches = data.shape.count(length)
             if matches == 0:
-                return f"Cannot find the time axis ({time_bins} bins) for {label} dimensions: {data.shape}.", None
+                return f"{label} has no axis of {length} values, the decays' length: dimensions {data.shape}.", None
             if matches > 1:
                 return f"Ambiguous time axis for {label} dimensions: {data.shape}.", None
-            axis = data.shape.index(time_bins)
-        return "", (data, axis)
+            axis = data.shape.index(length)
+        return "", (np.split(data, [time_bins], axis=axis)[0], axis)
     except Exception as e:
         return f"Error reading {label} at {path}: {e}", None
 
@@ -365,7 +370,9 @@ def get_irf(metadata_df, channel_name, time_bins):
     if irf.ndim != 1:
         return (f"IRF for {channel_name} must be one column (IRF values) or two columns (time bin, IRF value). "
                 f"Got shape {irf.shape}."), None
-    if len(irf) != time_bins:
-        return (f"IRF for {channel_name} has {len(irf)} values, but the decay data has {time_bins} time bins. "
-                "Provide one value per time bin."), None
-    return "", irf
+    # A 2D decay channel's IRF has its decay files' length; it keeps one period's bins.
+    length = int(first_row.get(f"{channel_name}_decay_columns", time_bins))
+    if len(irf) != length:
+        return (f"IRF for {channel_name} has {len(irf)} values, but the decays have {length} each. "
+                "The IRF needs the same length."), None
+    return "", irf[:time_bins]
