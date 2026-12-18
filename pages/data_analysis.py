@@ -494,8 +494,7 @@ with col1:
                 if key.startswith(("ms_", "marginal_plot_type_selector_", "fit_regression_"))))
             if st.toggle("Explore mode", key="analysis_control_explore",
                          help="Pick many features and see the correlation of every pair. "
-                              "Click a cell to open that pair's plot; without a mouse, "
-                              "switch Explore mode off and pick X and Y."):
+                              "Click a cell to open that pair's plot."):
                 # The matrix is a view of this module under its own name from here on,
                 # so the 2D plot's branches below skip it.
                 method = "Correlation Matrix"
@@ -927,14 +926,6 @@ with col2:
                         phasor_chart(fig, key=f"plot_chart_{method}")
                     elif method == "Correlation Matrix":
                         clickable = any(trace.type != "heatmap" for trace in fig.data)
-                        # Above the matrix, which can run several screens down.
-                        st.caption(
-                            "Pearson r on "
-                            + (f"the {code_span(collapse_by)} means; each pair uses the means"
-                               if collapse_by else "untransformed values; each pair uses the rows")
-                            + " where both features have values. "
-                            + ("Click a cell to open that pair's plot." if clickable
-                               else "Pick fewer features to make the cells clickable."))
                         _few = few_points_note(fig.layout.meta["fewest_pairs"])
                         if _few:
                             st.warning(_few)

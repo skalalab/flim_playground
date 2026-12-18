@@ -183,23 +183,30 @@ def correlation_matrix_plot(frame, features, rows=None, *, page=None, font_size=
     # Fixed to the cells' edges, first row on top: the hidden points would pad an
     # automatic range, leaving a blank border where a click lands on the wrong cell.
     edges = [-0.5, len(features) - 0.5]
-    fig.update_xaxes(**axis, tickangle=-90, range=edges)
-    fig.update_yaxes(**axis, range=edges[::-1])
+    # Square cells: equal units on both axes. The roomier axis gives up its far side (the
+    # height is fitted to the rows, the width to the panel) instead of stretching its cells.
+    fig.update_xaxes(**axis, tickangle=-90, range=edges, constrain="domain", constraintoward="left")
+    fig.update_yaxes(**axis, range=edges[::-1], scaleanchor="x", scaleratio=1,
+                     constrain="domain", constraintoward="top")
     # The rotated x labels sit under the matrix; reserve their length so they do not
     # squeeze the plot (labels hold markup such as <sub>, which takes no width).
     label_px = int(max(len(re.sub(r"<[^>]+>", "", label)) for label in labels) * label_size * 0.6)
     # The title says what r runs over; "up to" when some pair shares fewer rows than there
-    # are. The group takes a line of its own: Plotly never wraps a title.
+    # are. One line with the group (Plotly never wraps a title), the hint a second.
     count = ("up to " if fewest is not None and fewest < count_rows else "") + f"{count_rows:,}"
-    heading = ("Correlation matrix · r across "
+    heading = ("Correlation matrix across "
                + (f"{count} {html.escape(str(collapse_by))} means" if collapse_by else f"{count} rows")
-               + (f"<br>{html.escape(str(page))}" if page is not None else ""))
-    title_px = 64 if page is not None else 40
+               + (f" in {html.escape(str(page))}" if page is not None else ""))
+    # Under the title, where it is read first: what a cell does.
+    hint = ("Click a cell to open the 2D plot of its two features" if clickable
+            else "Pick fewer features to make the cells clickable")
+    title_px = 64
     # The colour bar lies flat between the title and the cells, from the plot's left edge,
     # so a matrix wider than its panel never scrolls its key out of view.
     bar_px = 14 + round(3 * legend_size) + 10      # the bar, its "r" above and numbers below
     fig.update_layout(
-        title={"text": heading, "font": {"color": theme_color}},
+        title={"text": heading, "font": {"color": theme_color},
+               "subtitle": {"text": hint, "font": {"color": theme_color, "size": 14}}},
         # The page's shared styling resets tick fonts; it reads the fitted size back from here.
         # ...and gives the chart the width at which every column has room for its name:
         # the columns at the rows' pitch, then the row names.
@@ -251,7 +258,7 @@ def explore_r_note(r, n, collapse_by, page=None, averaged_apart=False, logged=Fa
     if averaged_apart:
         why.append("each feature averaged over all its own cells (this plot uses only cells with both)")
     if logged:
-        why.append("on untransformed values")
+        why.append("without Log X or Log Y")
     return f"In Explore mode this pair had r = {r:.2f} over {points}{where}, " + ", ".join(why) + "."
 
 

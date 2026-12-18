@@ -230,15 +230,15 @@ def test_each_page_holds_the_r_values_the_2d_plot_shows(monkeypatch, color_by, s
 def test_the_title_says_what_r_runs_over():
     frame = _grid_frame()
     title = correlation_matrix_plot(frame, _GRID_FEATURES).layout.title.text
-    assert title == "Correlation matrix · r across 24 rows"
+    assert title == "Correlation matrix across 24 rows"
     pages = correlation_pages(frame, ["treatment"], "day")
     fig = correlation_matrix_plot(frame, _GRID_FEATURES, pages["Day 5 × Drug"], page="Day 5 × Drug")
-    assert fig.layout.title.text == "Correlation matrix · r across 6 rows<br>Day 5 × Drug"
+    assert fig.layout.title.text == "Correlation matrix across 6 rows in Day 5 × Drug"
     fig = correlation_matrix_plot(frame, _GRID_FEATURES, collapse_by="dish")
-    assert fig.layout.title.text == "Correlation matrix · r across 24 dish means"
+    assert fig.layout.title.text == "Correlation matrix across 24 dish means"
     fig = correlation_matrix_plot(frame, _GRID_FEATURES, [0, 1, 2], page="<b>x</b>", collapse_by="<b>dish</b>")
-    assert fig.layout.title.text == ("Correlation matrix · r across 3 &lt;b&gt;dish&lt;/b&gt; means"
-                                     "<br>&lt;b&gt;x&lt;/b&gt;")
+    assert fig.layout.title.text == ("Correlation matrix across 3 &lt;b&gt;dish&lt;/b&gt; means"
+                                     " in &lt;b&gt;x&lt;/b&gt;")
 
 
 def test_the_colour_bar_lies_above_the_cells_and_takes_no_width():
@@ -258,7 +258,7 @@ def test_the_fewest_shared_points_lead_to_a_note():
     frame["flat"] = np.where(frame.index < 2, 1.0, np.nan)
     fig = correlation_matrix_plot(frame, [*_GRID_FEATURES, "flat"])
     assert fig.layout.meta["fewest_pairs"] == 3
-    assert fig.layout.title.text == "Correlation matrix · r across up to 24 rows"
+    assert fig.layout.title.text == "Correlation matrix across up to 24 rows"
     assert few_points_note(None) is None and few_points_note(10) is None
     assert few_points_note(2) == "Some pairs share only 2 points, and any 2 points give r = ±1."
     assert few_points_note(4) == ("Some pairs share only 4 points. With 4 points, any r between "
@@ -277,9 +277,9 @@ def test_the_explore_r_note_says_why_the_plots_r_differs(name):
     assert explore_r_note(0.5, 4.0, name, name, averaged_apart=True, logged=True) == (
         f"In Explore mode this pair had r = 0.50 over 4 {code_span(name)} means in {code_span(name)}, "
         "each feature averaged over all its own cells (this plot uses only cells with both), "
-        "on untransformed values.")
+        "without Log X or Log Y.")
     assert explore_r_note(-0.2581, 14101, None, logged=True) == (
-        "In Explore mode this pair had r = -0.26 over 14,101 rows, on untransformed values.")
+        "In Explore mode this pair had r = -0.26 over 14,101 rows, without Log X or Log Y.")
     # Nothing set them apart, or the cell had no r: the plot's own r says it all.
     assert explore_r_note(0.5, 4, None, "Day 2 × DMSO") is None
     assert explore_r_note(None, 4, None, logged=True) is None
@@ -293,6 +293,11 @@ def test_a_click_names_the_cell_under_it():
     assert heatmap.hoverinfo == "skip" and points.marker.opacity == 0
     # The axes end at the cells' edges, so the nearest hidden point is the cell under the pointer.
     assert fig.layout.xaxis.range == (-0.5, 2.5) and fig.layout.yaxis.range == (2.5, -0.5)
+    # Square cells: equal units on both axes, the roomier one giving up its far side
+    # instead of stretching its cells (ranges kept, so clicks still land on their cell).
+    assert fig.layout.yaxis.scaleanchor == "x" and fig.layout.yaxis.scaleratio == 1
+    assert fig.layout.xaxis.constrain == fig.layout.yaxis.constrain == "domain"
+    assert (fig.layout.xaxis.constraintoward, fig.layout.yaxis.constraintoward) == ("left", "top")
     r = np.array(heatmap.z, dtype=float)
     for index in range(9):
         row, column = divmod(index, 3)
@@ -444,6 +449,11 @@ def _title(at):
     return json.loads(chart.proto.spec)["layout"]["title"]["text"]
 
 
+def _subtitle(at):
+    (chart,) = at.get("plotly_chart")
+    return json.loads(chart.proto.spec)["layout"]["title"]["subtitle"]["text"]
+
+
 def _exports(at):
     return [b for b in at.get("download_button") if b.proto.label == _EXPORT]
 
@@ -470,7 +480,7 @@ def test_the_matrix_correlates_only_the_picked_features(page):
     _run(at)
     (points,) = _heatmaps(at)
     assert points["y"] == ["tau", "tau", "area", "area"]
-    assert any("Pearson r" in str(c.value) for c in at.caption)
+    assert _subtitle(at) == "Click a cell to open the 2D plot of its two features"
     assert not _exports(at)
     # No styling section and no script export: the matrix is a way into the 2D plot.
     assert not any(w.label == "Axis Label Font Size" for w in at.number_input)
@@ -496,10 +506,10 @@ def test_explore_mode_draws_one_matrix_per_2d_group(page):
     assert pages.label == "day × treatment"
     assert pages.options == ["Day 2 × DMSO", "Day 2 × Drug", "Day 5 × DMSO", "Day 5 × Drug"]
     assert len(_heatmaps(at)) == 1 and _pair_counts(at) == {6}
-    assert _title(at) == "Correlation matrix · r across 6 rows<br>Day 2 × DMSO"
+    assert _title(at) == "Correlation matrix across 6 rows in Day 2 × DMSO"
     pages.set_value("Day 5 × Drug")
     _run(at)
-    assert _title(at) == "Correlation matrix · r across 6 rows<br>Day 5 × Drug"
+    assert _title(at) == "Correlation matrix across 6 rows in Day 5 × Drug"
     # As in the 2D plot, the grouping columns cannot also be the replicate.
     assert at.selectbox(key=_COLLAPSE).options == ["dish"]
 
@@ -507,10 +517,12 @@ def test_explore_mode_draws_one_matrix_per_2d_group(page):
     at.selectbox(key=_COLLAPSE).set_value("dish")
     _run(at)
     assert _pair_counts(at) == {2}
-    assert _title(at) == "Correlation matrix · r across 2 dish means<br>Day 5 × Drug"
+    assert _title(at) == "Correlation matrix across 2 dish means in Day 5 × Drug"
     # Two means are few enough for the page to say how large r can be by chance.
     assert any("Some pairs share only 2 points" in str(w.value) for w in at.warning)
-    assert any("the `dish` means" in str(c.value) for c in at.caption)
+    # What a cell does is said under the title, not in a caption.
+    assert _subtitle(at) == "Click a cell to open the 2D plot of its two features"
+    assert not any("Pearson r on" in str(c.value) for c in at.caption)
 
     # No grouping: one matrix over every row, and no picker.
     at.selectbox(key=_COLLAPSE).set_value(None)
@@ -519,7 +531,7 @@ def test_explore_mode_draws_one_matrix_per_2d_group(page):
     _run(at)
     assert MATRIX_PAGE_KEY not in {w.key for w in at.button_group}
     assert _pair_counts(at) == {24}
-    assert _title(at) == "Correlation matrix · r across 24 rows"
+    assert _title(at) == "Correlation matrix across 24 rows"
 
     # Switching off brings the 2D plot's own choices back.
     at.multiselect(key=_COLOR).set_value(["treatment"])
@@ -618,7 +630,7 @@ def test_the_opened_plot_repeats_the_cells_r_only_where_it_differs(page, monkeyp
     # Logs set the plot's r apart, so the note says what the cell had.
     at.checkbox(key="log_x_2d_area_tau").check()
     _run(at)
-    note = "In Explore mode this pair had r = 0.50 over 12 rows in `DMSO`, on untransformed values."
+    note = "In Explore mode this pair had r = 0.50 over 12 rows in `DMSO`, without Log X or Log Y."
     assert any(str(c.value) == note for c in at.caption)
     # Another grouping gives other groups: the note goes for good.
     at.multiselect(key=_COLOR).set_value(["day"])
