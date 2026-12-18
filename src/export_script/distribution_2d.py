@@ -315,7 +315,7 @@ for g in color_groups:
             pass
 
 # Every level's model is drawn in that level's own panel, never on the overview,
-# and every level's statistics are printed (the app lists them all as well).
+# and every level's statistics are printed (the app lists them all on its overview).
 panel_by_level = {slot_key: slot_ax
                   for slot_ax, slot_key in zip(slot_axes, slot_keys)
                   if slot_key is not None}

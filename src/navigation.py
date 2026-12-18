@@ -181,6 +181,13 @@ def render_top_menu(space_below="0"):
         /* Captions keep the page's full text color, dark on light pages and light on dark
            ones, like the plots' text: Streamlit fades them to 60%, 3.7:1 on white. */
         [data-testid="stCaptionContainer"] {opacity: 1;}
+        /* Data Analysis, 2D Feature Distribution: each statistics line names its group in
+           code spans, which keep file values literal, shown here as plain text so the Color
+           by group takes its plot colour. If Streamlit renames this element, the names only
+           look like code again. */
+        .st-key-distribution_statistics [data-testid="stMarkdownContainer"] code {
+            color: inherit; background: none; padding: 0;
+            font-family: inherit; font-size: inherit; font-weight: inherit;}
         /* Data Analysis: the uploader's own "+" (Add files) sits beside the loaded table
            instead of on a row below it, 27 px of the left column. These are Streamlit's
            internal names; if one changes, the "+" only goes back under the table. */

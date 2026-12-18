@@ -660,7 +660,12 @@ def test_a_clicked_cell_opens_its_separate_by_panel(page, monkeypatch):
     monkeypatch.setattr(correlation_matrix, "clicked_pair", lambda _event, _features: clicks.pop() if clicks else None)
     at = _open("**Bivariate**", "2D Feature Distribution")
     at.selectbox(key=_SEPARATE).set_value("day")
+    at.selectbox(key=_X_MENU).set_value("tau")
     _run(at)
+    at.selectbox(key=_Y_MENU).set_value("intensity")
+    _run(at)
+    # The overview lists every group's statistics.
+    assert _statistics_days(at) == {"Day 2", "Day 5"}
     at.toggle(key=_ALL_PAIRS).set_value(True)
     _run(at)
     at.multiselect(key=_PICKS).set_value(["tau", "intensity", "area"])
@@ -669,6 +674,14 @@ def test_a_clicked_cell_opens_its_separate_by_panel(page, monkeypatch):
     _run(at)
     clicks.append(("area", "tau", 0.5, 6))
     _run(at)
-    # The 2D plot promotes the clicked group's panel, not the overview of every day.
+    # The 2D plot promotes the clicked group's panel, not the overview of every day,
+    # and lists only that panel's statistics.
     (chart,) = at.get("plotly_chart")
     assert json.loads(chart.proto.spec)["layout"]["meta"]["facet_focus"]["applied"] == "Day 5"
+    assert _statistics_days(at) == {"Day 5"}
+
+
+def _statistics_days(at):
+    lines = [line for m in at.markdown for line in str(m.value).splitlines() if "Pearson r =" in line]
+    assert lines
+    return {day for line in lines for day in ("Day 2", "Day 5") if f"`{day}` ×" in line}

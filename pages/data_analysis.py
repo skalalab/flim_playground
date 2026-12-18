@@ -887,6 +887,9 @@ with col2:
                     if focus_key is not None:
                         facet_focus = facet_focus_selection(fig, focus_key)
                         focus_facet_figure(fig, facet_focus)
+                    if method == "2D Feature Distribution" and facet_focus is not None:
+                        # The main plot lists every panel's statistics; a promoted panel only its own.
+                        display_table = meta["distribution_level_statistics"][facet_focus]
                     fig = apply_plot_styling(fig, st.session_state.plot_point_size, st.session_state.plot_axis_label_size, st.session_state.plot_legend_size)
                     if method == "Hierarchical Clustering":
                         # The bar legend's column titles follow the legend size.
@@ -988,7 +991,9 @@ with col2:
                             if _note:
                                 st.caption(_note)
                     if method == "2D Feature Distribution" and display_table:
-                        st.markdown(display_table, unsafe_allow_html=True)
+                        # Keyed for the style that shows its names as plain, coloured text.
+                        with st.container(key="distribution_statistics"):
+                            st.markdown(display_table, unsafe_allow_html=True)
                     if method == "Feature Histogram":
                         if data_export_ready and "gmm_component_tables" in fig.layout.meta:
                             component_tables = fig.layout.meta["gmm_component_tables"]
