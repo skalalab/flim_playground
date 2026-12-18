@@ -24,8 +24,8 @@ authors:
 repository-code: "https://github.com/skalalab/flim_playground"
 url: "https://skalalab.github.io/flim_playground_doc/"
 license: MIT
-version: "1.17.1"
-date-released: "2026-12-16"
+version: "1.17.2"
+date-released: "2026-12-18"
 keywords:
   - FLIM
   - fluorescence lifetime imaging
