@@ -129,7 +129,7 @@ def plot_confusion_matrix(y_test, y_pred, axis_label_size=12, legend_size=12):
     cm = confusion_matrix(y_test, y_pred, labels=classes)
     
     fig, ax = plt.subplots()
-    ConfusionMatrixDisplay(confusion_matrix=cm, display_labels=classes).plot(cmap='Blues', ax=ax, colorbar=False, text_kw={'fontsize': legend_size})
+    ConfusionMatrixDisplay(confusion_matrix=cm, display_labels=classes).plot(cmap='Blues', ax=ax, colorbar=False, values_format='d', text_kw={'fontsize': legend_size})
     ax.set_title("Confusion Matrix", fontsize=axis_label_size)
     ax.set_xlabel("Predicted Label", fontsize=axis_label_size)
     ax.set_ylabel("True Label", fontsize=axis_label_size)
