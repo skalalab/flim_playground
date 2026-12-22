@@ -123,13 +123,21 @@ def plot_roc_curve(y_test, y_score, axis_label_size=12, legend_size=12, metrics=
 def plot_confusion_matrix(y_test, y_pred, axis_label_size=12, legend_size=12):
     """Plot the confusion matrix, computed separately for plotting.
 
-    ``legend_size`` sizes the cell counts and tick labels.
+    Each square shows its share of the true label over its count, and is shaded by the
+    share, so the diagonal is each class's recall. ``legend_size`` sizes the shares and tick labels.
     """
     classes = np.unique(y_test)
     cm = confusion_matrix(y_test, y_pred, labels=classes)
+    share = cm / cm.sum(axis=1, keepdims=True)
     
     fig, ax = plt.subplots()
-    ConfusionMatrixDisplay(confusion_matrix=cm, display_labels=classes).plot(cmap='Blues', ax=ax, colorbar=False, values_format='d', text_kw={'fontsize': legend_size})
+    ConfusionMatrixDisplay(confusion_matrix=share, display_labels=classes).plot(
+        cmap='Blues', ax=ax, colorbar=False, include_values=False, im_kw={'vmin': 0, 'vmax': 1})
+    size = legend_size * min(1, 4 / len(classes))  # The squares shrink with more classes, so the text does too.
+    for (row, column), part in np.ndenumerate(share):
+        style = {'ha': 'center', 'color': 'white' if part > 0.65 else 'black'}
+        ax.text(column, row, f"{part:.1%}", va='bottom', fontsize=size, **style)
+        ax.text(column, row + 0.08, f"n = {cm[row, column]:,}", va='top', fontsize=size * 0.6, **style)
     ax.set_title("Confusion Matrix", fontsize=axis_label_size)
     ax.set_xlabel("Predicted Label", fontsize=axis_label_size)
     ax.set_ylabel("True Label", fontsize=axis_label_size)

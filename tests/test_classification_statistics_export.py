@@ -194,3 +194,15 @@ def test_export_keeps_the_app_matplotlib_default_font():
         },
     }
     assert "font.family" not in generate_script(state)
+
+
+def test_confusion_matrix_shows_and_shades_the_share_of_each_true_label():
+    y_test = np.repeat(["big", "small"], [2000, 10])
+    y_pred = np.repeat(["big", "small", "big", "small"], [1500, 500, 1, 9])
+    fig = plot_confusion_matrix(y_test, y_pred)
+    ax = fig.axes[0]
+    texts = [text.get_text() for text in ax.texts]
+    assert texts == ["75.0%", "n = 1,500", "25.0%", "n = 500", "10.0%", "n = 1", "90.0%", "n = 9"]
+    np.testing.assert_allclose(ax.images[0].get_array(), [[.75, .25], [.1, .9]])
+    assert ax.images[0].get_clim() == (0, 1)   # one colour scale, whatever the class sizes
+    plt.close(fig)
