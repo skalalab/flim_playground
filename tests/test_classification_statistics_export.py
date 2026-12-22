@@ -2,6 +2,7 @@
 
 import re
 import runpy
+from types import SimpleNamespace
 
 import matplotlib
 
@@ -172,7 +173,7 @@ def test_reporting_preserves_model_outputs_and_saved_figures(classification_case
                                       expected["classifier"].feature_importances_)
         app_fi = plot_feature_importance(
             expected["classifier"], expected["X_train"].columns,
-            axis_label_size=styles["axis_label_size"], bar_label_size=styles["legend_size"])
+            axis_label_size=styles["axis_label_size"])
         np.testing.assert_array_equal(
             [patch.get_width() for patch in namespace["fig_fi"].axes[0].patches],
             [patch.get_width() for patch in app_fi.axes[0].patches])
@@ -207,6 +208,20 @@ def test_confusion_matrix_shows_and_shades_the_share_of_each_true_label():
     assert texts == ["75.0%", "n = 1,500", "25.0%", "n = 500", "10.0%", "n = 1", "90.0%", "n = 9"]
     np.testing.assert_allclose(ax.images[0].get_array(), [[.75, .25], [.1, .9]])
     assert ax.images[0].get_clim() == (0, 1)   # one colour scale, whatever the class sizes
+    plt.close(fig)
+
+
+@pytest.mark.parametrize("class_count", [2, 3, 4, 5, 8])
+@pytest.mark.parametrize("legend_size", [8, 18, 40])
+def test_confusion_matrix_text_follows_the_font_size_until_it_fills_the_square(class_count, legend_size):
+    y = np.repeat([f"c{i}" for i in range(class_count)], 10_000)   # all correct: "100.0%" is the widest share
+    fig = plot_confusion_matrix(y, y, legend_size=legend_size)
+    fig.canvas.draw()
+    ax = fig.axes[0]
+    square = ax.get_window_extent().width / class_count
+    assert max(text.get_window_extent().width for text in ax.texts) < square
+    if legend_size == 8:   # small enough to fit everywhere, so nothing shrinks it further
+        assert ax.texts[0].get_fontsize() == 8
     plt.close(fig)
 
 
@@ -264,3 +279,38 @@ def test_roc_legend_stays_inside_the_plot(names):
         if names == ["a", "b"] and folds is None:   # fits as it is, so it keeps the chosen size
             assert legend.get_texts()[0].get_fontsize() == 18
         plt.close(fig)
+
+
+def test_axis_font_size_sets_the_tick_labels_and_legend_font_size_does_not():
+    y = np.repeat(["a", "b"], 20)
+    score = np.linspace(0, 1, 40)
+    model = SimpleNamespace(feature_importances_=np.array([.7, .3]))
+    for legend_size in (8, 30):
+        for fig in (plot_roc_curve(y, np.column_stack([1 - score, score]), axis_label_size=16, legend_size=legend_size),
+                    plot_confusion_matrix(y, y, axis_label_size=16, legend_size=legend_size),
+                    plot_feature_importance(model, ["f1", "f2"], axis_label_size=16)):
+            ax = fig.axes[0]
+            assert ax.xaxis.label.get_fontsize() == 16
+            # 2 points under the axis titles, as in every other method
+            assert {label.get_fontsize() for label in [*ax.get_xticklabels(), *ax.get_yticklabels()]} == {14}
+            plt.close(fig)
+
+
+@pytest.mark.parametrize("names, tilted", [(["a", "b", "c"], False), (["2DG", "Antimycin", "Cyanide", "IAA", "control"], True)])
+def test_long_class_names_tilt_instead_of_running_together(names, tilted):
+    y = np.repeat(names, 10)
+    fig = plot_confusion_matrix(y, y, axis_label_size=24, legend_size=18)
+    labels = fig.axes[0].get_xticklabels()
+    assert [label.get_text() for label in labels] == sorted(names)
+    assert {label.get_rotation() for label in labels} == {45.0 if tilted else 0.0}
+    assert {label.get_fontsize() for label in labels} == {22}   # the size set in the app is kept
+    plt.close(fig)
+
+
+def test_many_feature_names_stay_inside_their_rows():
+    model = SimpleNamespace(feature_importances_=np.linspace(1, 0, 60))
+    fig = plot_feature_importance(model, [f"Lifetime fit_nadh: g{i}" for i in range(60)], axis_label_size=24)
+    fig.canvas.draw()
+    boxes = [label.get_window_extent() for label in fig.axes[0].get_yticklabels()]
+    assert all(upper.y0 >= lower.y1 for upper, lower in zip(boxes, boxes[1:]))
+    plt.close(fig)

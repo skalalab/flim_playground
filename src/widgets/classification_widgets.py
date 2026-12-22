@@ -378,7 +378,8 @@ def classification_plot_widget(results, classification_method, threshold_method)
     )
 
     def show(fig):
-        st.pyplot(fig)
+        # Named here because the crop ignores the part of an axis title that is wider than its plot.
+        st.pyplot(fig, bbox_extra_artists=[fig.axes[0].xaxis.label, fig.axes[0].yaxis.label])
         plt.close(fig)   # pyplot keeps every figure it made until closed, across reruns
 
     # A small chevron folds the tables away. Not an expander: the "Results by" expander
@@ -447,5 +448,5 @@ def classification_plot_widget(results, classification_method, threshold_method)
 
     if classification_method in ["Random Forest", "Gradient Boosting"]:
         show(plot_feature_importance(model, results['X_train'].columns,
-                                     axis_label_size=axis_label_size, bar_label_size=legend_size))
+                                     axis_label_size=axis_label_size))
     st.markdown("---")

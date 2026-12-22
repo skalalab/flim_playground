@@ -151,7 +151,7 @@ def plot_roc_curve(y_test, y_score, axis_label_size=12, legend_size=12, metrics=
     ax.set_xlabel("False Positive Rate", fontsize=axis_label_size)
     ax.set_ylabel("True Positive Rate", fontsize=axis_label_size)
     ax.set_title("ROC Curve", fontsize=axis_label_size)
-    ax.tick_params(axis='both', labelsize=legend_size)
+    ax.tick_params(axis='both', labelsize=axis_label_size - 2)
     ax.set_aspect('equal', adjustable='box')
     fig.tight_layout()
     ax.apply_aspect()
@@ -166,7 +166,7 @@ def plot_confusion_matrix(y_test, y_pred, axis_label_size=12, legend_size=12):
     """Plot the confusion matrix, computed separately for plotting.
 
     Each square shows its share of the true label over its count, and is shaded by the
-    share, so the diagonal is each class's recall. ``legend_size`` sizes the shares and tick labels.
+    share, so the diagonal is each class's recall. ``legend_size`` sizes the text in the squares.
     """
     classes = np.unique(y_test)
     cm = confusion_matrix(y_test, y_pred, labels=classes)
@@ -175,7 +175,7 @@ def plot_confusion_matrix(y_test, y_pred, axis_label_size=12, legend_size=12):
     fig, ax = plt.subplots()
     ConfusionMatrixDisplay(confusion_matrix=share, display_labels=classes).plot(
         cmap='Blues', ax=ax, colorbar=False, include_values=False, im_kw={'vmin': 0, 'vmax': 1})
-    size = legend_size * min(1, 4 / len(classes))  # The squares shrink with more classes, so the text does too.
+    size = min(legend_size, 64 / len(classes))  # 64 points over the class count is about the largest that fits a square.
     for (row, column), part in np.ndenumerate(share):
         style = {'ha': 'center', 'color': 'white' if part > 0.65 else 'black'}
         ax.text(column, row, f"{part:.1%}", va='bottom', fontsize=size, **style)
@@ -183,12 +183,17 @@ def plot_confusion_matrix(y_test, y_pred, axis_label_size=12, legend_size=12):
     ax.set_title("Confusion Matrix", fontsize=axis_label_size)
     ax.set_xlabel("Predicted Label", fontsize=axis_label_size)
     ax.set_ylabel("True Label", fontsize=axis_label_size)
-    ax.tick_params(axis='both', labelsize=legend_size)
+    ax.tick_params(axis='both', labelsize=axis_label_size - 2)
+    names = ax.get_xticklabels()
+    if max(name.get_window_extent().width for name in names) > ax.get_window_extent().height / len(classes):
+        for name in names:   # Names wider than their square would run together.
+            name.set(rotation=45, ha='right', rotation_mode='anchor')
     ax.set_aspect('equal', adjustable='box')
     return fig
 
-def plot_feature_importance(classifier, feature_names, axis_label_size=12, bar_label_size=12):
-    fig, ax = plt.subplots(figsize=(24,12))
+def plot_feature_importance(classifier, feature_names, axis_label_size=12):
+    # About twice as wide as the other two plots, like its place on the page, so equal font sizes look equal.
+    fig, ax = plt.subplots(figsize=(10, 5))
     feature_importances = pd.Series(classifier.feature_importances_, index=feature_names)
     feature_importances = feature_importances.sort_values(ascending=False)
     # Draw on this figure's own axes: Streamlit renders visitors in parallel threads, and
@@ -204,11 +209,11 @@ def plot_feature_importance(classifier, feature_names, axis_label_size=12, bar_l
     ax.set_ylabel("Features", fontsize=axis_label_size)
     ax.set_title('Feature Importances from Random Forest', fontsize=axis_label_size)
     for label in ax.get_xticklabels():
-        label.set(rotation=45, ha='right', fontsize=bar_label_size)
+        label.set(rotation=45, ha='right', fontsize=axis_label_size - 2)
     for label in ax.get_yticklabels():
-        label.set_fontsize(bar_label_size)
+        # 200 points over the feature count is about the largest that fits a row.
+        label.set_fontsize(min(axis_label_size - 2, 200 / len(feature_names)))
     ax.invert_yaxis()
-    fig.tight_layout()
     return fig
 
 def calculate_metrics(y_test, y_pred):

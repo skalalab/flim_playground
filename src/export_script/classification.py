@@ -109,7 +109,8 @@ if result["per_group"]:
 fig_roc = plot_roc_curve(y_test, y_score, axis_label_size=AXIS_LABEL_SIZE,
                          legend_size=LEGEND_SIZE, metrics=metrics, threshold_value=threshold_values,
                          folds=result["folds"])
-fig_roc.savefig("roc_curve.svg", format="svg", bbox_inches="tight")
+fig_roc.savefig("roc_curve.svg", format="svg", bbox_inches="tight",  # a long axis title is not cropped
+                bbox_extra_artists=[fig_roc.axes[0].xaxis.label, fig_roc.axes[0].yaxis.label])
 
 fig_cm = plot_confusion_matrix(y_test, y_pred, axis_label_size=AXIS_LABEL_SIZE, legend_size=LEGEND_SIZE)
 fig_cm.savefig("confusion_matrix.svg", format="svg", bbox_inches="tight")
@@ -120,7 +121,7 @@ actual_clf = classifier
 if hasattr(classifier, 'named_steps'):
     actual_clf = list(classifier.named_steps.values())[-1]
 if hasattr(actual_clf, 'feature_importances_'):
-    fig_fi = plot_feature_importance(actual_clf, feature_cols, axis_label_size=AXIS_LABEL_SIZE, bar_label_size=LEGEND_SIZE)
+    fig_fi = plot_feature_importance(actual_clf, feature_cols, axis_label_size=AXIS_LABEL_SIZE)
     fig_fi.savefig("feature_importance.svg", format="svg", bbox_inches="tight")
     saved_fi = True
 
