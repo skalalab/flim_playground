@@ -424,8 +424,10 @@ def classification_plot_widget(results, classification_method, threshold_method)
         with picker_col:
             fold = st.selectbox(
                 "Fold to plot", [None, *range(len(details))], key="classification_plot_fold",
-                format_func=lambda k: "All folds (pooled)" if k is None else f"Fold {k + 1}: {details[k]['held_out']}",
-                help="One fold shows its own model on the rows it held out, with that fold's threshold.")
+                format_func=lambda k: "All folds" if k is None else f"Fold {k + 1}: {details[k]['held_out']}",
+                help="All folds: the ROC curve is the mean ± SD of the folds' curves, and the confusion matrix "
+                     "counts every held-out row. One fold shows its own model on the rows it held out, "
+                     "with that fold's threshold.")
         with fonts_col:
             plot_config_widget(point_based=False)
     else:
@@ -438,7 +440,8 @@ def classification_plot_widget(results, classification_method, threshold_method)
     cols = st.columns(2)
     with cols[0]:
         show(plot_roc_curve(y_test, y_score, axis_label_size=axis_label_size,
-                            legend_size=legend_size, metrics=plot_metrics, threshold_value=threshold_value))
+                            legend_size=legend_size, metrics=plot_metrics, threshold_value=threshold_value,
+                            folds=results.get("folds") if fold is None else None))
     with cols[1]:
         show(plot_confusion_matrix(y_test, y_pred, axis_label_size=axis_label_size, legend_size=legend_size))
 

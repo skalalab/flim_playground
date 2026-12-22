@@ -32,6 +32,7 @@ def _build_classification(state: dict) -> str:
         _build_classifier,
         calculate_metrics,
         calculate_roc_curve,
+        mean_roc_curve,
         plot_confusion_matrix,
         plot_feature_importance,
         plot_roc_curve,
@@ -48,7 +49,7 @@ def _build_classification(state: dict) -> str:
     # Inlined from the app so the script computes exactly what the page did.
     computation_src = _extract_source(
         _sampler, prepare_data, _build_classifier, calculate_metrics, _print_classification_statistics,
-        calculate_roc_curve, plot_roc_curve, plot_confusion_matrix, plot_feature_importance,
+        calculate_roc_curve, mean_roc_curve, plot_roc_curve, plot_confusion_matrix, plot_feature_importance,
         TunedThresholdClassifierCV, _fit_predict, _auc, overall_metric_rows, per_group_metric_rows,
         run_classification,
     )
@@ -106,7 +107,8 @@ if result["per_group"]:
 
 # --- Plots ---
 fig_roc = plot_roc_curve(y_test, y_score, axis_label_size=AXIS_LABEL_SIZE,
-                         legend_size=LEGEND_SIZE, metrics=metrics, threshold_value=threshold_values)
+                         legend_size=LEGEND_SIZE, metrics=metrics, threshold_value=threshold_values,
+                         folds=result["folds"])
 fig_roc.savefig("roc_curve.svg", format="svg", bbox_inches="tight")
 
 fig_cm = plot_confusion_matrix(y_test, y_pred, axis_label_size=AXIS_LABEL_SIZE, legend_size=LEGEND_SIZE)

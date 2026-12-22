@@ -53,11 +53,46 @@ def calculate_roc_curve(num_classes, y_test, y_score, classes=None):
             roc_auc[i] = auc(fpr[i], tpr[i])
         return fpr, tpr, roc_auc, classes
 
-def plot_roc_curve(y_test, y_score, axis_label_size=12, legend_size=12, metrics=None, threshold_value=None):
+def mean_roc_curve(curves):
+    """Average ROC curves, each ``(fpr, tpr)``: (fpr, mean tpr, SD of tpr).
+
+    The heights are averaged at each false positive rate, so the area under the mean
+    curve is the mean of the curves' areas.
+    """
+    grid = np.linspace(0, 1, 1001)
+    heights = [np.interp(grid, fpr, tpr) for fpr, tpr in curves]
+    # Every curve starts at (0, 0), but may already rise at a false positive rate of 0.
+    return np.r_[0, grid], np.r_[0, np.mean(heights, axis=0)], np.r_[0, np.std(heights, axis=0, ddof=1)]
+
+def plot_roc_curve(y_test, y_score, axis_label_size=12, legend_size=12, metrics=None, threshold_value=None,
+                   folds=None):
+    """Plot the ROC curve of these rows, one curve per class when there are more than two.
+
+    With ``folds`` (each row's fold) it plots the mean ± SD of the folds' own curves, whose
+    area is the mean AUC of the Overall Metrics table. One curve of all rows pooled would also
+    compare scores that came from different models. No operating point is marked then: each
+    fold has its own, on its own curve, and their mean falls off the mean curve.
+    """
     classes = np.unique(y_test)
     num_classes = len(classes)
     result = calculate_roc_curve(num_classes, y_test, y_score, classes=classes)
+    fold_curves = []
+    if folds is not None:
+        parts = [np.flatnonzero(folds == fold) for fold in np.unique(folds)]
+        y_test = np.asarray(y_test)
+        fold_curves = [calculate_roc_curve(num_classes, y_test[rows], y_score[rows], classes=classes) for rows in parts]
+        metrics = None
+
     fig, ax = plt.subplots()
+
+    def curve_and_auc(curve, per_fold, color, equals):
+        """The line to draw and its AUC text; with folds, their mean, over its ± SD band."""
+        if not per_fold:
+            return curve[0], curve[1], f"AUC{equals}{curve[2]:.2f}"
+        fpr, tpr, sd = mean_roc_curve([fold[:2] for fold in per_fold])
+        ax.fill_between(fpr, np.maximum(tpr - sd, 0), np.minimum(tpr + sd, 1), color=color, alpha=0.2, linewidth=0)
+        aucs = [fold[2] for fold in per_fold]
+        return fpr, tpr, f"AUC{equals}{np.mean(aucs):.2f} ± {np.std(aucs, ddof=1):.2f}"
     
     if num_classes <= 10:
         colors = plt.cm.tab10(np.linspace(0, 1, num_classes))
@@ -65,9 +100,10 @@ def plot_roc_curve(y_test, y_score, axis_label_size=12, legend_size=12, metrics=
         colors = plt.cm.tab20(np.linspace(0, 1, num_classes))
     
     if num_classes == 2:
-        fpr, tpr, roc_auc, positive_class = result
+        positive_class = result[3]
+        fpr, tpr, auc_text = curve_and_auc(result, fold_curves, colors[0], " = ")
         # Show which class the ROC represents
-        ax.plot(fpr, tpr, label=f"{positive_class} (AUC = {roc_auc:.2f})", color=colors[0])
+        ax.plot(fpr, tpr, label=f"{positive_class} ({auc_text})", color=colors[0])
         
         if metrics is not None and 'per_class' in metrics:
             # Per-class metrics use string keys; this ROC represents class 0.
@@ -84,8 +120,6 @@ def plot_roc_curve(y_test, y_score, axis_label_size=12, legend_size=12, metrics=
                 
                 ax.scatter(op_fpr, op_tpr, c='red', s=100, zorder=5, label=threshold_label)
     else:
-        fpr, tpr, roc_auc, classes = result
-        
         # Extract threshold values for label display only
         threshold_array = None
         if threshold_value is not None:
@@ -93,11 +127,14 @@ def plot_roc_curve(y_test, y_score, axis_label_size=12, legend_size=12, metrics=
         
         for i in range(num_classes):
             # Build label with AUC and normalization factor if available
+            fpr, tpr, class_auc = curve_and_auc(
+                [part[i] for part in result[:3]], [[part[i] for part in fold[:3]] for fold in fold_curves],
+                colors[i], "=")
             if threshold_array is not None and len(threshold_array) == num_classes and threshold_array[i] is not None:
-                label = f"{classes[i]} (AUC={roc_auc[i]:.2f}, norm={threshold_array[i]:.2f})"
+                label = f"{classes[i]} ({class_auc}, norm={threshold_array[i]:.2f})"
             else:
-                label = f"{classes[i]} (AUC={roc_auc[i]:.2f})"
-            ax.plot(fpr[i], tpr[i], label=label, color=colors[i])
+                label = f"{classes[i]} ({class_auc})"
+            ax.plot(fpr, tpr, label=label, color=colors[i])
 
             if metrics is not None and 'per_class' in metrics:
                 class_str = str(classes[i])
@@ -114,10 +151,15 @@ def plot_roc_curve(y_test, y_score, axis_label_size=12, legend_size=12, metrics=
     ax.set_xlabel("False Positive Rate", fontsize=axis_label_size)
     ax.set_ylabel("True Positive Rate", fontsize=axis_label_size)
     ax.set_title("ROC Curve", fontsize=axis_label_size)
-    ax.legend(loc="lower right", fontsize=legend_size)
     ax.tick_params(axis='both', labelsize=legend_size)
     ax.set_aspect('equal', adjustable='box')
     fig.tight_layout()
+    ax.apply_aspect()
+    legend = ax.legend(loc="lower right", fontsize=legend_size)
+    # A legend wider than the plot would cover the y-axis, so its text shrinks to fit (0.95 leaves the margin).
+    fit = 0.95 * ax.get_window_extent().width / legend.get_window_extent().width
+    if fit < 1:
+        ax.legend(loc="lower right", fontsize=legend_size * fit)
     return fig
 
 def plot_confusion_matrix(y_test, y_pred, axis_label_size=12, legend_size=12):

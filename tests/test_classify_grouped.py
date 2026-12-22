@@ -333,7 +333,7 @@ def test_the_fold_picker_redraws_the_plots_for_one_fold():
     at = AppTest.from_function(_grouped_results_app).run(timeout=60)
     assert not at.exception
     picker = at.selectbox(key="classification_plot_fold")
-    assert picker.options == ["All folds (pooled)", "Fold 1: P0", "Fold 2: P1", "Fold 3: P2"]
+    assert picker.options == ["All folds", "Fold 1: P0", "Fold 2: P1", "Fold 3: P2"]
     pooled = [img.proto.imgs[0].url for img in at.get("image")]
     picker.set_value(1).run(timeout=60)
     assert not at.exception

@@ -12,6 +12,7 @@ import pandas as pd
 import pytest
 
 from src.classify import (
+    calculate_metrics,
     overall_metric_rows,
     per_class_metric_rows,
     plot_confusion_matrix,
@@ -153,7 +154,8 @@ def test_reporting_preserves_model_outputs_and_saved_figures(classification_case
 
     styles = dict(axis_label_size=state["axis_label_size"], legend_size=state["legend_size"])
     app_roc = plot_roc_curve(expected["y_test"], expected["y_score"], **styles,
-                              metrics=expected["metrics"], threshold_value=expected["threshold_values"])
+                              metrics=expected["metrics"], threshold_value=expected["threshold_values"],
+                              folds=expected["folds"])
     app_cm = plot_confusion_matrix(expected["y_test"], expected["y_pred"], **styles)
     assert len(namespace["fig_roc"].axes[0].lines) == len(app_roc.axes[0].lines)
     for actual, reference in zip(namespace["fig_roc"].axes[0].lines, app_roc.axes[0].lines):
@@ -206,3 +208,59 @@ def test_confusion_matrix_shows_and_shades_the_share_of_each_true_label():
     np.testing.assert_allclose(ax.images[0].get_array(), [[.75, .25], [.1, .9]])
     assert ax.images[0].get_clim() == (0, 1)   # one colour scale, whatever the class sizes
     plt.close(fig)
+
+
+def test_grouped_roc_is_the_mean_of_the_folds_curves():
+    # Fold 0 ranks 3 of its 4 pairs right and fold 1 only 2: areas 0.75 and 0.50.
+    y_test = np.array(["a", "a", "b", "b"] * 2)
+    score = np.array([.9, .6, .7, .2, .125, .075, .175, .025])
+    y_score = np.column_stack([score, 1 - score])
+    y_pred = np.where(score > .5, "a", "b")
+    folds = np.repeat([0, 1], 4)
+
+    def drawn(*args, **kwargs):
+        fig = plot_roc_curve(*args, **kwargs)
+        plt.close(fig)
+        return fig.axes[0]
+
+    def legend(*args, **kwargs):
+        return [text.get_text() for text in drawn(*args, **kwargs).get_legend().get_texts()]
+
+    # A Series with a shuffled index, as run_classification returns it.
+    ax = drawn(pd.Series(y_test, index=range(8, 0, -1)), y_score, folds=folds,
+               metrics=calculate_metrics(y_test, y_pred))
+    assert ax.get_legend().get_texts()[0].get_text() == "a (AUC = 0.62 ± 0.18)"
+    fpr, tpr = ax.lines[0].get_xydata().T
+    np.testing.assert_allclose(np.interp([.25, .75], fpr, tpr), [.25, 1])   # (0.5 + 0) / 2, (1 + 1) / 2
+    assert (fpr[0], tpr[0]) == (0, 0)
+    assert np.trapezoid(tpr, fpr) == pytest.approx(.625, abs=.001)
+    assert len(ax.collections) == 1   # the SD band only: no operating point beside the mean curve
+    assert len(drawn(y_test, y_score, metrics=calculate_metrics(y_test, y_pred)).collections) == 1   # the point only
+    # One curve of the same rows pooled ranks only 9 of 16 pairs right.
+    assert legend(y_test, y_score)[0] == "a (AUC = 0.56)"
+
+    # Three classes: the legend's means average to the table's one-vs-rest AUC.
+    rng = np.random.default_rng(0)
+    y_test = np.tile(["a", "b", "c"], 40)
+    y_score = rng.dirichlet([1, 1, 1], 120) + .3 * (y_test[:, None] == ["a", "b", "c"])
+    y_score /= y_score.sum(axis=1, keepdims=True)
+    folds = np.repeat([0, 1], 60)
+    labels = legend(y_test, y_score, folds=folds)[:3]
+    means = [float(re.fullmatch(r"[abc] \(AUC=(\S+) ± \S+\)", label)[1]) for label in labels]
+    table = overall_metric_rows({"y_test": y_test, "y_pred": y_test, "y_score": y_score, "folds": folds})
+    assert np.mean(means) == pytest.approx(float(table[3][1].split(" ± ")[0]), abs=.005)
+
+
+@pytest.mark.parametrize("names", [["a", "b"], ["control", "treated"], ["a long treatment name", "b", "c"]])
+def test_roc_legend_stays_inside_the_plot(names):
+    y_test = np.tile(names, 40)
+    y_score = np.random.default_rng(0).dirichlet(np.ones(len(names)), len(y_test))
+    for folds in (None, np.repeat([0, 1], len(y_test) // 2)):
+        fig = plot_roc_curve(y_test, y_score, axis_label_size=24, legend_size=18, folds=folds)
+        fig.canvas.draw()
+        ax = fig.axes[0]
+        legend, plot = ax.get_legend(), ax.get_window_extent()
+        assert plot.x0 <= legend.get_window_extent().x0 and legend.get_window_extent().x1 <= plot.x1
+        if names == ["a", "b"] and folds is None:   # fits as it is, so it keeps the chosen size
+            assert legend.get_texts()[0].get_fontsize() == 18
+        plt.close(fig)
