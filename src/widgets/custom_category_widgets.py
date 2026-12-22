@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from src.column_roles import code_span
+from src.column_roles import code_span, plain_number
 from src.custom_categories import add_custom_categories, band_labels, parse_cuts
 from src.natural_sort import natural_tuple_sort
 from src.widgets.multiselect_modes import ALL_LABEL, EXCEPT_LABEL
@@ -333,8 +333,8 @@ def _number_form(state, df, features):
         "Split at (one or more numbers)", key=_key(state, "cuts"), placeholder="e.g. 2.5 or 2.5, 3", **_KEPT,
         help="Separate several numbers with commas, spaces or semicolons: 2.5, 3 gives three ranges.")
     values = df[feature]
-    st.caption(f"{code_span(feature)}: min {values.min():.4g} · median {values.median():.4g} · "
-               f"max {values.max():.4g}")
+    st.caption(f"{code_span(feature)}: min {plain_number(values.min())} · "
+               f"median {plain_number(values.median())} · max {plain_number(values.max())}")
     cuts, error = parse_cuts(text or "")
     if error:
         return

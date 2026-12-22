@@ -237,13 +237,13 @@ def hierarchical_clustering_plot(frame, features, color_by, method, *, distance=
 
     # 2D float32 arrays, never lists: Plotly then sends binary and skips checking each of
     # the n x p numbers (2.8 s and 45 MB a redraw at 14k cells x 46 features, as lists).
-    # float32 keeps 7 significant digits; hover shows 4.
+    # float32 keeps 7 significant digits; hover shows those, never as an exponent.
     z32, raw32 = z[rows].astype(np.float32), values[rows].astype(np.float32)
     for position, f in enumerate(columns):
         fig.add_trace(go.Heatmap(
             z=z32[None, :, f], x=xs, y=[position], text=ids[None, :], customdata=raw32[None, :, f],
             coloraxis="coloraxis", meta={"feature": features[f]},
-            hovertemplate=(hover_field(row_id_label, "%{text}") + hover_field(features[f], "%{customdata:.4g}")
+            hovertemplate=(hover_field(row_id_label, "%{text}") + hover_field(features[f], "%{customdata:.7~r}")
                            + hover_field("Z score", "%{z:.2f}") + "<extra></extra>")),
             row=heat_row, col=1)
     labels = []

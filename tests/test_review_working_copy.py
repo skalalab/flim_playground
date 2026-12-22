@@ -12,6 +12,7 @@ from src.column_roles import (
     column_preview,
     detect_column_groups,
     enforce_role_invariants,
+    plain_number,
     row_id_notice,
     validate_roles,
 )
@@ -22,6 +23,13 @@ from src.analysis_config import (
 )
 
 # ------------------------------------------------------------------ column_preview
+
+@pytest.mark.parametrize("value,text", [
+    (40123.7, "40124"), (1234567.8, "1234568"), (0.41234, "0.4123"),
+    (1.2345e-05, "0.00001234"), (-2.5, "-2.5"), (0, "0"), (float("nan"), "nan")])
+def test_plain_number_never_uses_an_exponent_or_rounds_whole_digits(value, text):
+    assert plain_number(value) == text
+
 
 def test_preview_of_an_empty_column_says_it_will_be_dropped():
     assert column_preview(pd.Series([None, None], dtype=object)) == "empty — will be dropped"

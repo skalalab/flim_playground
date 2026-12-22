@@ -3,6 +3,7 @@
 Keep this module free of internal imports: both dataset_io and the review
 widget import it.
 """
+import math
 import re
 from collections import Counter
 
@@ -201,6 +202,16 @@ def code_span(text):
     fence = "`" * (longest + 1)
     pad = " " if text.startswith("`") or text.endswith("`") else ""
     return f"{fence}{pad}{text}{pad}{fence}"
+
+
+def plain_number(value, digits=4):
+    """A measurement in plain notation: `digits` significant figures, but never an exponent
+    and never a whole-number digit rounded away (40123.7 gives 40124, 0.41234 gives 0.4123)."""
+    value = float(value)
+    if not math.isfinite(value) or value == 0:
+        return f"{value:g}"
+    text = f"{value:.{max(0, digits - 1 - math.floor(math.log10(abs(value))))}f}"
+    return text.rstrip("0").rstrip(".") if "." in text else text
 
 
 def _number(value):

@@ -6,7 +6,7 @@ import json
 import pandas as pd
 import streamlit as st
 
-from src.column_roles import code_span
+from src.column_roles import code_span, plain_number
 from src.export_labels import normalize_export_labels
 from src.natural_sort import natural_tuple_sort
 from src.widgets.analysis_widget_state import control_default
@@ -84,7 +84,7 @@ def export_labels_widget(df, source_column, *, method, context, component_tables
                 help_text = None
                 if features:
                     help_text = "Mean of assigned rows\n\n" + "\n\n".join(
-                        f"{label}: {means.loc[original, feature]:.4g}"
+                        f"{label}: {plain_number(means.loc[original, feature])}"
                         for feature, label in zip(features, feature_labels))
                 with column:
                     value_names[original] = st.text_input(
