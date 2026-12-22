@@ -5,6 +5,7 @@ import plotly.graph_objects as go
 import streamlit as st
 from sklearn.mixture import GaussianMixture
 
+from src.column_roles import code_span
 from src.emojis import sad_emoji
 from src.natural_sort import natural_tuple_sort
 from src.vis.plot_defaults import (
@@ -17,24 +18,48 @@ from src.vis.plot_defaults import (
 )
 
 
-def log_negative_error(var_name):
-    return f"Cannot apply log to {var_name}: contains zero or negative values. {sad_emoji}"
+def log_dropped_note(dropped, total=None, quote=str):
+    """One sentence for the rows a log left out: ``dropped`` counts each feature's own zero or
+    negative rows, ``total`` the rows removed, which is fewer when two features share some."""
+    total = sum(dropped.values()) if total is None else total
+    if len(dropped) == 1:
+        return f"Log of {quote(next(iter(dropped)))} leaves out {total:,} row(s) with zero or negative values."
+    counts = ", ".join(f"{count:,} in {quote(column)}" for column, count in dropped.items())
+    shared = sum(dropped.values()) - total
+    return (f"Log leaves out {total:,} row(s) with zero or negative values: {counts}"
+            + (f" ({shared:,} in both)." if shared else "."))
+
+
+def show_log_messages(skipped, dropped, total=None):
+    """Report what ``log10_columns`` could not transform and the rows it left out."""
+    for column in skipped:
+        st.error(f"Cannot apply log to {code_span(column)}: no positive values remain. {sad_emoji}")
+    if dropped:
+        st.warning(f"{log_dropped_note(dropped, total, code_span)} "
+                   "The plot and its statistics use the remaining rows.")
 
 
 def log10_columns(df, columns):
-    """Return a copy with log10(x + 1e-6) applied to ``columns``, and the columns skipped.
+    """Return a copy with log10(x + 1e-6) applied to ``columns``, the columns skipped, and
+    the number of zero or negative rows in each transformed column that has any. A row can
+    count for two columns, so the counts may add up to more than the rows dropped.
 
-    A column holding a zero or negative value is left untouched and reported, so the caller
-    shows ``log_negative_error`` for it. Columns are handled in order.
+    Rows holding a zero or negative value are dropped: zero would become log10(1e-6) = -6,
+    an outlier in every statistic. A column with no positive value left is skipped and keeps
+    its scale and rows, so a nonempty frame never comes back empty. Columns are handled in order.
     """
-    df = df.copy()
-    skipped = []
+    source, df = df, df.copy()
+    skipped, dropped = [], {}
     for column in columns:
-        if (df[column] <= 0).any():  # zero would become log10(1e-6) = -6, an outlier in every statistic
+        unusable = df[column] <= 0
+        if not (df[column] > 0).any():
             skipped.append(column)
-        else:
-            df[column] = np.log10(df[column] + 1e-6)
-    return df, skipped
+            continue
+        if (source[column] <= 0).any():
+            dropped[column] = int((source[column] <= 0).sum())
+            df = df[~unusable].copy()
+        df[column] = np.log10(df[column] + 1e-6)
+    return df, skipped, dropped
 
 
 def hover_field(label, value_ref):

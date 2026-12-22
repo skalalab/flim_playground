@@ -725,7 +725,7 @@ def test_collapsed_pages_average_each_pair_over_rows_holding_both(page, monkeypa
 
 def test_a_log_the_plot_cannot_take_adds_no_note(page, monkeypatch):
     frame = _frame()
-    frame.loc[0, "area"] = 0.0      # Log X skips area, so the plot's r stays the cell's
+    frame["area"] = -frame["area"].abs()      # no positive value: Log X skips area, so the plot's r stays the cell's
     monkeypatch.setattr(dataset_io, "read_table", lambda _u: (frame.copy(), {}, ",", "", ""))
     clicks = [("area", "tau", 0.5, 12)]
     monkeypatch.setattr(correlation_matrix, "clicked_pair", lambda _event, _features: clicks.pop() if clicks else None)
@@ -738,6 +738,28 @@ def test_a_log_the_plot_cannot_take_adds_no_note(page, monkeypatch):
     at.checkbox(key="log_y_2d_area_tau").check()
     _run(at)
     assert any("In Explore mode" in str(c.value) for c in at.caption)
+
+
+def test_the_2d_log_warning_sits_between_the_controls_and_the_plot(page, monkeypatch):
+    frame = _frame()
+    frame.loc[0, "area"] = 0.0
+    monkeypatch.setattr(dataset_io, "read_table", lambda _u: (frame.copy(), {}, ",", "", ""))
+    at = _open("**Bivariate**", "2D Feature Distribution")
+    at.selectbox(key=_X_MENU).set_value("area")
+    _run(at)
+    at.selectbox(key=_Y_MENU).set_value("tau")
+    _run(at)
+    at.checkbox(key="log_x_2d_area_tau").check()
+    _run(at)
+    order = []
+    for element in at.main:
+        if getattr(element, "key", None) == "log_x_2d_area_tau":
+            order.append("control")
+        elif "leaves out 1 row(s)" in str(getattr(element, "value", "")):
+            order.append("warning")
+        elif getattr(element, "key", None) == "plot_point_size":
+            order.append("styling")
+    assert order == ["control", "warning", "styling"]
 
 
 def test_a_clicked_cell_opens_its_separate_by_panel(page, monkeypatch):

@@ -160,10 +160,12 @@ _PREPARATION = """
 # Histogram retains individual units to explore their variability and heterogeneity.
 """ + SEPARATE_BY_VALIDATION + """df = df[df[SELECTED_VAR].notna()].copy()
 if LOG_X:
-    df, _skipped_log = log10_columns(df, [SELECTED_VAR])
+    df, _skipped_log, _dropped_log = log10_columns(df, [SELECTED_VAR])
     if _skipped_log:
-        print("WARNING: Cannot apply log to " + str(SELECTED_VAR) + ": contains zero or negative values.")
+        print("WARNING: Cannot apply log to " + str(SELECTED_VAR) + ": no positive values remain.")
         LOG_X = False
+    elif _dropped_log:
+        print(f"WARNING: Log of {SELECTED_VAR} leaves out {_dropped_log[SELECTED_VAR]:,} row(s) with zero or negative values.")
 """
 
 

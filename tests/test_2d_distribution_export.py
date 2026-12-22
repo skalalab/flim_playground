@@ -230,6 +230,19 @@ def test_collapse_keeps_reused_replicates_distinct_by_category_before_logs(
         assert ns["ax_main"].get_ylabel() == "log₁₀(feature_y)"
 
 
+def test_two_logs_print_one_warning_with_each_features_count(tmp_path, monkeypatch, capsys):
+    source = _source()
+    complete = source.dropna(subset=["feature_x", "feature_y"]).index
+    source.loc[complete[:3], "feature_x"] = 0.0
+    source["feature_y"] = source["feature_y"].abs() + 1
+    source.loc[complete[2:4], "feature_y"] = -1.0
+    ns = _run(tmp_path, monkeypatch, _state(logged=True), source)
+    assert len(ns["df"]) == len(complete) - 4
+    out = capsys.readouterr().out
+    assert out.count("WARNING: Log") == 1
+    assert "leaves out 4 row(s) with zero or negative values: 3 in feature_x, 2 in feature_y (1 in both)." in out
+
+
 def _gmm_source():
     rng = np.random.default_rng(730)
     source = _source().dropna(subset=["feature_x", "feature_y"]).copy()

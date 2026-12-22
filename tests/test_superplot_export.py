@@ -176,18 +176,24 @@ def test_single_replicate_draws_mean_without_sem_and_explains_why(tmp_path, monk
     assert "SEM" in output and "one replicate" in output
 
 
-def test_source_negative_disables_log_for_both_layers_and_export_label(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("cells, replicates_kept", [([-2., 10.], 6), ([-20., 10.], 5)])
+def test_log_leaves_out_negative_cells_and_replicates_with_their_cells(
+    tmp_path, monkeypatch, capsys, cells, replicates_kept
+):
     source = _source(separate=False)
     idx = source.index[(source["treatment"] == "ctrl") & (source["dish"] == "D1")]
-    source.loc[idx, "value"] = [-2., 10.]
-    ns = _run(tmp_path, monkeypatch, _state(separate_by=None, logged=True), source)
-    assert ns["LOG_Y"] is False, "Raw negative values must refuse both layer transforms"
-    np.testing.assert_allclose(ns["source_df"]["value"], _retained(source)["value"])
-    expected = _retained(source).groupby(["dish", "treatment"], sort=False)["value"].mean()
-    np.testing.assert_allclose(ns["df"]["value"], expected)
-    assert ns["ax"].get_ylabel() == "value"
-    assert "log₁₀(value)" not in (tmp_path / "feature_comparison.svg").read_text(encoding="utf-8")
-    assert "Cannot apply log" in capsys.readouterr().out
+    source.loc[idx, "value"] = cells
+    state = _state(separate_by=None, logged=True)
+    state["opacity_by"] = "opacity"  # one level per dish and treatment pair must still map
+    ns = _run(tmp_path, monkeypatch, state, source)
+    retained = _retained(source)
+    means = retained.groupby(["dish", "treatment"], sort=False)["value"].mean()
+    np.testing.assert_allclose(ns["df"]["value"], np.log10(means[means > 0] + 1e-6))
+    assert len(ns["df"]) == replicates_kept
+    lost = ((retained["value"] <= 0) if replicates_kept == 6 else retained.index.isin(idx))
+    np.testing.assert_allclose(ns["source_df"]["value"], np.log10(retained.loc[~lost, "value"] + 1e-6))
+    assert ns["LOG_Y"] is True and ns["ax"].get_ylabel() == "log₁₀(value)"
+    assert f"{int(lost.sum())} observation(s) are not drawn" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("collapse_by", [None, "missing_column"])

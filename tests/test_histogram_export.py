@@ -322,18 +322,20 @@ def test_short_population_uses_the_same_validated_bin_width_as_the_app(
     assert ns["fig"].axes[0].get_title() == "Day 10"
 
 
-@pytest.mark.parametrize("values,logged", [([1., 3.], True), ([-1., 3.], False)])
+@pytest.mark.parametrize("values,kept", [([1., 3.], [1., 3.]), ([-1., 3.], [3.]), ([-1., 0.], None)])
 def test_log_guard_uses_individual_values_and_labels_only_an_applied_transform(
-    tmp_path, monkeypatch, values, logged
+    tmp_path, monkeypatch, capsys, values, kept
 ):
+    logged = kept is not None
     source = _source().iloc[:2].copy()
     source["value"] = values
     state = _state(logged=True)
     state["method_params"]["collapse_by"] = "dish"
     ns = _run(tmp_path, monkeypatch, state, source)
-    expected = np.log10(np.array(values) + 1e-6) if logged else values
+    expected = np.log10(np.array(kept) + 1e-6) if logged else values
     assert ns["df"]["value"].tolist() == pytest.approx(expected)
     assert ns["LOG_X"] is logged
+    assert ("leaves out 1 row(s)" in capsys.readouterr().out) is (kept == [3.])
     assert ns["fig"].axes[0].get_xlabel() == ("log₁₀(value)" if logged else "value")
 
 

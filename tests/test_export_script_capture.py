@@ -1217,16 +1217,23 @@ def test_2d_skips_constant_column_group_like_app(tmp_path, monkeypatch, capsys):
     assert "const: Pearson r and regression unavailable: constant X or Y." in out
 
 
-def test_feature_comparison_logy_refuses_negative_like_app(tmp_path, monkeypatch, capsys):
-    """App refuses Log Y on negative data (warns, plots raw); export must too — not silent NaN."""
-    df = _grouped_df({"ctrl": 1.0, "drug": -2.0})  # drug group is negative
+@pytest.mark.parametrize("ctrl", [1.0, -1.0])
+def test_feature_comparison_logy_leaves_out_negative_rows_like_app(tmp_path, monkeypatch, capsys, ctrl):
+    """Rows without a log are dropped and reported; with no positive row the raw scale stays."""
+    df = _grouped_df({"ctrl": ctrl, "drug": -2.0})  # drug group is negative
     state = _base_state(
         "Feature Comparison", categorical_cols=["treatment"], color_by=["treatment"],
         method_params=_feature_comparison_params(selected_var="feature_a", log_y=True))
     ns = _run_script(tmp_path, state, df, monkeypatch)
     out = capsys.readouterr().out
-    assert "Cannot apply log" in out
-    assert ns["df"]["feature_a"].notna().all()  # raw values preserved, no log-of-negative NaN
+    positive = df.loc[df["feature_a"] > 0, "feature_a"]
+    assert ns["LOG_Y"] is bool(len(positive))
+    if len(positive):
+        assert f"leaves out {len(df) - len(positive):,} row(s)" in out
+        np.testing.assert_allclose(ns["df"]["feature_a"], np.log10(positive + 1e-6))
+    else:
+        assert "Cannot apply log" in out
+        assert len(ns["df"]) == len(df)
 
 
 def test_classification_does_not_silently_drop_nan_feature_rows(tmp_path, monkeypatch):

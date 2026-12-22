@@ -102,7 +102,7 @@ def test_scale_named_features_do_not_inherit_another_features_width():
 def test_page_export_captures_the_active_scale_bin_width(monkeypatch, can_log, install_page_table):
     from src import dataset_io, export_script
 
-    values = np.linspace(1000., 1001., 50) if can_log else np.linspace(-1., 1., 50)
+    values = np.linspace(1000., 1001., 50) if can_log else np.linspace(-1., 0., 50)
     frame = pd.DataFrame({"cell_id": [f"id{i}" for i in range(50)], "Signal": values})
     install_page_table(frame, {"Uncategorized Features": ["Signal"]}, "cell_id", ",")
     captured = []

@@ -160,10 +160,10 @@ if SEPARATE_BY:
     df = normalize_dimension_categories(df, [*COLOR_BY, SHAPE_BY, OPACITY_BY])
 FD_GROUP_COLUMN = available_label_column(df.columns, "_color_group")
 """
-    from src.vis.helpers import log10_columns
+    from src.vis.helpers import log10_columns, log_dropped_note
 
     log_block = ("\n# Log transform (extracted from FLIM Playground source)\n"
-                 + _extract_source(log10_columns) + _LOG_2D_BLOCK)
+                 + _extract_source(log10_columns, log_dropped_note) + _LOG_2D_BLOCK)
     return (prepare_rows(state, _HEADER, ("SHAPE_BY", "OPACITY_BY"), log_block) + preparation
             + _build_visual_encoding(overlap_point=False,
                                      group_column_expr="FD_GROUP_COLUMN", interleave=True)
@@ -403,12 +403,17 @@ _HEADER = """
 """
 
 
-# Log transform after optional replicate aggregation; the flags stay set, as in the app.
+# Log transform after optional replicate aggregation, as in the app.
 _LOG_2D_BLOCK = """
-df, _skipped_log = log10_columns(
+_complete_rows = len(df)
+df, _skipped_log, _dropped_log = log10_columns(
     df, [column for column, enabled in ((SELECTED_X, LOG_X), (SELECTED_Y, LOG_Y)) if enabled])
 for _column in _skipped_log:
-    print(f"WARNING: Cannot apply log to {_column}: contains zero or negative values.")
+    print(f"WARNING: Cannot apply log to {_column}: no positive values remain.")
+if _dropped_log:
+    print("WARNING: " + log_dropped_note(_dropped_log, _complete_rows - len(df)))
+LOG_X = LOG_X and SELECTED_X not in _skipped_log
+LOG_Y = LOG_Y and SELECTED_Y not in _skipped_log
 """
 
 

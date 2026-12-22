@@ -30,8 +30,9 @@ from .helpers import (
     format_group_label,
     get_point_visual_mappings,
     hover_field,
-    log_negative_error,
+    log10_columns,
     point_trace_class,
+    show_log_messages,
 )
 from .plot_defaults import (
     SUPERPLOT_OBSERVATION_MIN_SIZE,
@@ -160,7 +161,7 @@ def feature_comparison_plot(df, unique_row_id_col, selected_var, color_by, opaci
         connect_means = st.checkbox("Connect means", value=False, key=f"connect_means_{selected_var}_{'_'.join(color_by)}_{separate_by or ''}")
 
     def read_columns(frame, row_id):
-        wanted = (row_id, selected_var, *color_by, shape_by, opacity_by, separate_by, subcolor_by)
+        wanted = (row_id, selected_var, collapse_by, *color_by, shape_by, opacity_by, separate_by, subcolor_by)
         return list(dict.fromkeys(column for column in wanted if column in frame.columns))
 
     # A working copy of only the columns the plot reads: copying a whole wide table
@@ -175,13 +176,19 @@ def feature_comparison_plot(df, unique_row_id_col, selected_var, color_by, opaci
 
     # Log transform consistent with distribution_2d.py.
     if log_y:
-        if (df[selected_var] <= 0).any() or (superplot and (source_df[selected_var] <= 0).any()):
-            st.error(log_negative_error(selected_var))
-            log_y = False
-        else:
-            df[selected_var] = np.log10(df[selected_var] + 1e-6)
-            if superplot:
-                source_df[selected_var] = np.log10(source_df[selected_var] + 1e-6)
+        df, skipped, dropped = log10_columns(df, [selected_var])
+        show_log_messages(skipped, dropped)
+        log_y = not skipped
+        if superplot and log_y:
+            # An observation goes with its replicate, whose mean the log may have dropped.
+            total = len(source_df)
+            keys = list(dict.fromkeys(filter(None, [collapse_by, *color_by, separate_by])))
+            source_df = source_df.merge(df[keys].drop_duplicates(), on=keys)
+            source_df = log10_columns(source_df, [selected_var])[0]
+            if len(source_df) < total:
+                st.warning(f"{total - len(source_df):,} observation(s) are not drawn on the log axis, because "
+                           "their value or their replicate's mean is zero or negative. "
+                           "Replicate means still average every observation.")
 
     fig = go.Figure()
     COLOR_GROUP_COL_NAME = 'compare_group'
@@ -596,7 +603,12 @@ def feature_comparison_plot(df, unique_row_id_col, selected_var, color_by, opaci
     # margin past it to whatever the rendered labels need.
     bottom_margin = 120
 
+    # The rotated y label (about half its font size per character) must fit the plot area,
+    # or it runs into the title. 450 is Plotly's default height.
+    label_px = 0.5 * st.session_state.get("plot_axis_label_size", 12) * len(y_axis_label)
+
     fig.update_layout(
+        height=max(450, round(label_px) + 50 + bottom_margin),
         title=dict(text=full_title, font=dict(color=theme_color)),
         xaxis=xaxis_config,
         yaxis=dict(

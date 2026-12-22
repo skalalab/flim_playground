@@ -28,7 +28,6 @@ from .helpers import (
     get_point_visual_mappings,
     hover_field,
     log10_columns,
-    log_negative_error,
 )
 from .plot_defaults import (
     OVERVIEW_MODEL_WIDTH,
@@ -291,18 +290,20 @@ def feature_2d_distribution_plot(df, unique_row_id_col, selected_x,
     label_column = available_label_column(df.columns, label_column or "2D_GMM_group")
     color_by = [color_by] if isinstance(color_by, str) else list(color_by or [])
     df = df.dropna(subset=[selected_x, selected_y]).copy()
-    panels = category_panel_rows(df, separate_by, color_by)
     if df.empty:
         raise ValueError('No complete X/Y observations remain for 2D Feature Distribution.')
     options = (distribution_controls(selected_x, selected_y, marginal_plot_type)
                if analysis_options is None else analysis_options)
     marginal = options.get('marginal_plot_type', marginal_plot_type)
     pretty_x, pretty_y = format_feature_label(selected_x), format_feature_label(selected_y)
-    df, skipped = log10_columns(df, [column for column, enabled in
-                                     [(selected_x, options.get('log_x')), (selected_y, options.get('log_y'))]
-                                     if enabled])
-    for column in skipped:
-        st.error(log_negative_error(column))
+    complete_rows = len(df)
+    df, skipped, dropped = log10_columns(
+        df, [column for column, enabled in
+             [(selected_x, options.get('log_x')), (selected_y, options.get('log_y'))] if enabled])
+    options = {**options, 'log_x': options.get('log_x') and selected_x not in skipped,
+               'log_y': options.get('log_y') and selected_y not in skipped}
+    # Row positions, so taken after the log has dropped its rows.
+    panels = category_panel_rows(df, separate_by, color_by)
     # Keep the returned metadata unchanged; normalize only the rendering copy.
     result_df = df.copy()
     if separate_by:
@@ -527,7 +528,10 @@ def feature_2d_distribution_plot(df, unique_row_id_col, selected_x,
         hovermode='closest', legend=dict(groupclick='togglegroup'), **axis_layout)
     statistics = _join_level_blocks(statistics_summaries, panels, separate_by)
     table_md = _join_level_blocks(summaries, panels, separate_by)
-    meta = dict(gmm_component_tables=component_tables, distribution_statistics=statistics)
+    # The page shows the log messages under its controls: it reserved the plot's place
+    # before this call, so a message drawn here would land below the whole plot.
+    meta = dict(gmm_component_tables=component_tables, distribution_statistics=statistics,
+                log_messages=(skipped, dropped, complete_rows - len(df)))
     if separate_by:
         # A promoted panel lists only its own level's lines.
         meta['distribution_level_statistics'] = statistics_summaries

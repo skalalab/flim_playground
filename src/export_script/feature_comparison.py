@@ -36,7 +36,7 @@ def get_effect_size_threshold_capture(session_state, effect_size_method, selecte
 def _build_feature_comparison(state: dict) -> str:
     from src.export_labels import available_label_column
     from src.vis import subcolor_palette
-    from src.vis.helpers import _sorted_levels
+    from src.vis.helpers import _sorted_levels, log10_columns
     from src.vis.feature_comparison import (
         _calculate_effect_size,
         _compute_bracket_position,
@@ -81,7 +81,8 @@ _fc_columns = list(df.columns) + (list(source_df.columns) if OVERLAY == "SuperPl
 FC_GROUP_COLUMN = available_label_column(_fc_columns, "_color_group")
 """
     return prepare_rows(state, _header(state), ("SHAPE_BY", "OPACITY_BY", "SUBCOLOR_BY"),
-                        _LOG_Y_BLOCK) + group_preparation + _build_visual_encoding(
+                        "\n# Log transform (extracted from FLIM Playground source)\n"
+                        + _extract_source(log10_columns) + _LOG_Y_BLOCK) + group_preparation + _build_visual_encoding(
         overlap_point=False, group_column_expr="FC_GROUP_COLUMN", byte_colors=False
     ) + f"""
 # ============================================================
@@ -392,15 +393,20 @@ if OVERLAY == "SuperPlot":
 # Log transform after optional replicate aggregation; SuperPlot logs its observations too.
 _LOG_Y_BLOCK = """
 if LOG_Y:
-    _log_values = source_df[SELECTED_VAR] if OVERLAY == "SuperPlot" else df[SELECTED_VAR]
-    if (_log_values <= 0).any():
-        print("WARNING: Cannot apply log to " + str(SELECTED_VAR) + ": contains zero or negative values.")
+    df, _skipped_log, _dropped_log = log10_columns(df, [SELECTED_VAR])
+    if _skipped_log:
+        print("WARNING: Cannot apply log to " + str(SELECTED_VAR) + ": no positive values remain.")
         LOG_Y = False
-    else:
-        df = df.copy()
-        df[SELECTED_VAR] = np.log10(df[SELECTED_VAR] + 1e-6)
-        if OVERLAY == "SuperPlot":
-            source_df[SELECTED_VAR] = np.log10(source_df[SELECTED_VAR] + 1e-6)
+    elif _dropped_log:
+        print(f"WARNING: Log of {SELECTED_VAR} leaves out {_dropped_log[SELECTED_VAR]:,} row(s) with zero or negative values.")
+    if LOG_Y and OVERLAY == "SuperPlot":
+        # An observation goes with its replicate, whose mean the log may have dropped.
+        _total = len(source_df)
+        _keys = list(dict.fromkeys(filter(None, [COLLAPSE_BY, *COLOR_BY, SEPARATE_BY])))
+        source_df = source_df.merge(df[_keys].drop_duplicates(), on=_keys)
+        source_df = log10_columns(source_df, [SELECTED_VAR])[0]
+        if len(source_df) < _total:
+            print(f"WARNING: {_total - len(source_df):,} observation(s) are not drawn on the log axis, because their value or their replicate's mean is zero or negative. Replicate means still average every observation.")
 """
 
 

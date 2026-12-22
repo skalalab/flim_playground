@@ -50,7 +50,7 @@ from src.vis.feature_histogram import (
     feature_histogram_plot,
     render_histogram_summaries,
 )
-from src.vis.helpers import apply_plot_styling, log10_columns, log_negative_error
+from src.vis.helpers import apply_plot_styling, log10_columns, show_log_messages
 from src.vis.hierarchical_clustering import hierarchical_clustering_plot
 from src.vis.phasor import (
     phasor_columns,
@@ -210,6 +210,15 @@ def _distribution_options(selected_x, selected_y):
         max_components=int(st.session_state.get("fit_gmm_max_components", 3)),
         min_weight_threshold=float(st.session_state.get("fit_gmm_min_weight_threshold", .1)),
     )
+
+
+def _applied_logs(plot_df, selected_x, selected_y):
+    """The logs the 2D plot really took: it skips a feature with no positive value left."""
+    options = _distribution_options(selected_x, selected_y)
+    wanted = {"log_x": selected_x, "log_y": selected_y}
+    _, skipped, _ = log10_columns(plot_df[[selected_x, selected_y]],
+                                  [column for flag, column in wanted.items() if options[flag]])
+    return {flag: options[flag] and column not in skipped for flag, column in wanted.items()}
 
 
 def _matrix_setup(rows, collapse_by, color_by, separate_by):
@@ -708,10 +717,9 @@ with col2:
 
                         # Log transform consistent with distribution_2d.py.
                         if log_x:
-                            plot_df, _skipped_log = log10_columns(plot_df, [selected_var])
-                            if _skipped_log:
-                                st.error(log_negative_error(selected_var))
-                                log_x = False
+                            plot_df, _skipped_log, _dropped_log = log10_columns(plot_df, [selected_var])
+                            show_log_messages(_skipped_log, _dropped_log)
+                            log_x = not _skipped_log
                         if apply_gmm:
                             fig, gmm_df = feature_gmm_plot(plot_df, selected_var, color_by, colormap=st.session_state.plot_colormap, log_x=log_x, separate_by=separate_by, label_column=label_column)
                             data_export_ready = True
@@ -841,12 +849,7 @@ with col2:
                     if method == "Feature Histogram":
                         fit_settings.update(log_x=log_x, intersection=st.session_state.get("intersection_threshold", False))
                     else:
-                        options = _distribution_options(selected_x, selected_y)
-                        # Zero or negative values make 2D skip the requested log transform.
-                        # Describe the scale actually used for these means.
-                        fit_settings.update(
-                            log_x=options["log_x"] and not (plot_df[selected_x] <= 0).any(),
-                            log_y=options["log_y"] and not (plot_df[selected_y] <= 0).any())
+                        fit_settings.update(_applied_logs(plot_df, selected_x, selected_y))
                     export_context = dict(
                         dataset=(getattr(uploaded_file, "name", None), getattr(uploaded_file, "file_id", None)),
                         features=selected_columns, color_by=color_by, separate_by=separate_by,
@@ -894,6 +897,7 @@ with col2:
                                     return render_distribution_component_tables(
                                         component_tables, separate_by, editor)
                         distribution_controls(selected_x, selected_y)
+                        show_log_messages(*meta.get("log_messages", ([], {})))
                     if method == "Phasor Plot" and separate_by:
                         phasor_category = phasor_category_widget(
                             fig.layout.meta["phasor_categories"], separate_by)
@@ -982,13 +986,9 @@ with col2:
                                 shown_df.index, collapse_by, color_by, separate_by)):
                             del st.session_state["_matrix_origin"]
                         elif _origin:
-                            _logs = _distribution_options(selected_x, selected_y)
-                            # Only a log the plot actually took: it skips a feature holding
-                            # zero or a negative value, whose r then stays the cell's.
                             _note = explore_r_note(
                                 _origin[2], _origin[3], collapse_by, _origin[4],
-                                logged=any(_logs[f"log_{axis}"] and not (plot_df[feature] <= 0).any()
-                                           for axis, feature in (("x", selected_x), ("y", selected_y))))
+                                logged=any(_applied_logs(plot_df, selected_x, selected_y).values()))
                             if _note:
                                 st.caption(_note)
                     if method == "2D Feature Distribution" and display_table:

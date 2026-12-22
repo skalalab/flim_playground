@@ -253,7 +253,7 @@ def test_2d_export_names_survive_histogram_hiding_collapse_by(grouping_page):
             captured[-1]["derived_export"]["column_name"]) == ("day", "Collapsed state", "Collapsed state")
 
 
-def test_2d_mean_help_uses_effective_scale_when_negative_values_prevent_log(grouping_page):
+def test_2d_mean_help_names_the_log_scale_when_it_leaves_out_a_negative_value(grouping_page):
     at, _ = grouping_page
     at.session_state["fit_gmm_2d_x_y"] = True
     at.session_state["log_x_2d_x_y"] = True
@@ -262,5 +262,4 @@ def test_2d_mean_help_uses_effective_scale_when_negative_values_prevent_log(grou
     assert not at.exception, [e.value for e in at.exception]
     assert at.checkbox(key="log_x_2d_x_y").value
     help_text = json.loads(at.dataframe[0].proto.columns)["X (mean ± SD)"]["help"]
-    assert help_text == "x"
-    assert "log₁₀" not in help_text
+    assert "log₁₀" in help_text

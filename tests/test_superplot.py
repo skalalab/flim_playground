@@ -120,16 +120,41 @@ def test_log_applies_after_collapse_and_to_each_source_cell(controls):
     assert "log₁₀" in fig.layout.yaxis.title.text
 
 
-def test_negative_source_rejects_log_even_when_dish_mean_is_positive(controls, monkeypatch):
+def test_a_long_y_label_makes_the_figure_taller_so_it_clears_the_title(controls):
+    assert render(sample_frame()).layout.height == 450
+    st.session_state["plot_axis_label_size"] = 100
+    controls["log_y"] = True
+    fig = render(sample_frame())
+    label_px = 50 * len(fig.layout.yaxis.title.text)
+    assert fig.layout.height - fig.layout.margin.t - fig.layout.margin.b >= label_px
+
+
+def test_log_hides_a_negative_cell_but_keeps_it_in_its_dish_mean(controls, monkeypatch):
     source = sample_frame()
     source.loc[0, "value"] = -1
     controls["log_y"] = True
-    errors = []
-    monkeypatch.setattr(st, "error", errors.append)
+    warnings = []
+    monkeypatch.setattr(st, "warning", warnings.append)
     fig = render(source)
-    assert errors and "negative" in errors[0]
-    assert min(y for t in layer(fig, "observation") for y in t.y) == -1
-    assert "log₁₀" not in fig.layout.yaxis.title.text
+    assert len(warnings) == 1 and warnings[0].startswith("1 observation(s)")
+    assert sorted(y for t in layer(fig, "observation") for y in t.y) == pytest.approx(
+        sorted(np.log10(source.value[1:] + 1e-6)))
+    assert np.log10(source.value[:4].mean() + 1e-6) == pytest.approx(
+        min((y for t in layer(fig, "replicate") for y in t.y),
+            key=lambda y: abs(y - np.log10(source.value[:4].mean() + 1e-6))))
+    assert "log₁₀" in fig.layout.yaxis.title.text
+
+
+def test_log_drops_the_cells_of_a_dish_whose_mean_is_negative(controls, monkeypatch):
+    source = sample_frame()
+    source.loc[0, "value"] = -1000
+    controls["log_y"] = True
+    warnings = []
+    monkeypatch.setattr(st, "warning", warnings.append)
+    fig = render(source)
+    assert "1 row(s)" in warnings[0] and warnings[1].startswith("4 observation(s)")
+    assert sum(len(t.y) for t in layer(fig, "replicate")) == 5
+    assert sum(len(t.y) for t in layer(fig, "observation")) == len(source) - 4
 
 
 def test_single_replicate_keeps_mean_without_inventing_sem(controls, monkeypatch):
