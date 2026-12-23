@@ -34,3 +34,6 @@ htmlcov/
 
 # Local test data (not for the repo)
 fp_data/
+
+# The leaderboard service's local test database (leaderboard/, `npx wrangler dev`)
+.wrangler/

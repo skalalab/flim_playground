@@ -41,10 +41,29 @@ def isolated_config_paths(tmp_path, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _isolated_stats(tmp_path, monkeypatch):
-    """Keep the progress counts out of the repository: pages count as they draw."""
-    from src import stats
+    """Keep the progress counts out of the repository: pages count as they draw.
+
+    And keep every test off the real leaderboard. A request nobody expected fails the test
+    here instead of passing as "can't be reached"; a test that expects one installs its own
+    ``requests.post`` and ``requests.delete``.
+    """
+    import requests
+
+    from src import leaderboard, stats
     monkeypatch.setattr(stats, "_STATS_PATH", tmp_path / "stats.toml")
     monkeypatch.setattr(stats, "_counted", set())   # one launch per test
+    monkeypatch.setattr(leaderboard, "URL", "http://127.0.0.1:9/")   # a closed port
+    unexpected = []
+
+    def refuse(*args, **kwargs):
+        # Recorded, not raised as a failure: the client treats any error as "unreachable",
+        # and a page run would swallow it.
+        unexpected.append((args, kwargs))
+        raise requests.ConnectionError("no test reaches the leaderboard")
+    monkeypatch.setattr(requests, "post", refuse)
+    monkeypatch.setattr(requests, "delete", refuse)
+    yield
+    assert not unexpected, f"a request to the leaderboard that the test did not expect: {unexpected}"
 
 
 @pytest.fixture(autouse=True)

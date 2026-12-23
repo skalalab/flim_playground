@@ -4,6 +4,7 @@ The file sits beside the two config files but is never one of them: the extracti
 watches config.toml's modified time, and a count must not rewrite the saved profiles.
 Streamlit-free.
 """
+import re
 import threading
 from datetime import date, datetime
 
@@ -87,6 +88,43 @@ def count_once(key, counts, module=None):
     before = earned(load())
     bump(counts, module)
     return [achievement[:2] for achievement in earned(load()) if achievement not in before]
+
+
+def member():
+    """The opt-in leaderboard membership: ``{"id", "name"}``, with ``leaving`` while a removal
+    is pending. ``None`` for everyone who has not joined.
+
+    It lives in this file's ``[leaderboard]`` table, beside the counts, so there is one file
+    to keep, move or back up. ``bump`` rewrites the whole file and so keeps the table;
+    ``load`` reads only the days.
+    """
+    try:
+        table = toml.load(_STATS_PATH).get("leaderboard")
+    except Exception:
+        return None
+    if isinstance(table, dict) and isinstance(table.get("name"), str) \
+            and re.fullmatch("[0-9a-f]{32}", str(table.get("id"))):
+        return table
+    return None
+
+
+def set_member(table):
+    """Save the membership, or remove it with ``None``. Raises when it cannot be saved.
+
+    Nothing is written unless the file would read back the same: the nickname ``C:\\x``
+    makes the toml library write a file it cannot parse, and counting would stop for good.
+    """
+    with _LOCK:
+        try:
+            cfg = toml.load(_STATS_PATH)
+        except FileNotFoundError:
+            cfg = {}
+        cfg.pop("leaderboard", None)
+        if table is not None:
+            cfg["leaderboard"] = table
+        if toml.loads(toml.dumps(cfg)) != cfg:
+            raise ValueError("stats.toml would not read back the same")
+        config.save_config(cfg, _STATS_PATH)
 
 
 def _whole(value):

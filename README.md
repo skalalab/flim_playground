@@ -71,7 +71,7 @@ Use the [live Data Analysis demo](https://flim-playground.skala-lab-vault.org/) 
 
 ### Option 1: Download from Releases
 
-The desktop application includes Data Extraction and Data Analysis and keeps your input data on your computer. Builds for macOS, Windows 11, and Ubuntu 24.04 LTS are published under [Releases](https://github.com/skalalab/flim_playground/releases). When it starts, the app asks GitHub for the latest release number so it can offer updates; nothing else is sent.
+The desktop application includes Data Extraction and Data Analysis and keeps your input data on your computer. Builds for macOS, Windows 11, and Ubuntu 24.04 LTS are published under [Releases](https://github.com/skalalab/flim_playground/releases). When it starts, the app asks GitHub for the latest release number so it can offer updates; nothing else is sent unless you opt in to the leaderboard (off by default), which sends a nickname, a random ID and four totals each time you open the progress page.
 
 <a id="install-macos"></a>
 <details>

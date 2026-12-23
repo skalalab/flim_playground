@@ -1,0 +1,47 @@
+# The opt-in leaderboard's service: a Cloudflare Worker (worker.js) over one D1 table (schema.sql).
+# The app never imports this folder and the installers do not bundle it. Its client is
+# src/leaderboard.py. Run every command below from this folder.
+#
+# Tests:           node --test
+#
+# Try it locally (nothing public; the database is a file under .wrangler/):
+#   npx wrangler d1 execute flim-playground-scores --local --file=schema.sql
+#   npx wrangler dev
+#
+# Set up once, after `npx wrangler login`:
+#   npx wrangler d1 create flim-playground-scores        # paste the id it prints below
+#   npx wrangler d1 execute flim-playground-scores --remote --file=schema.sql
+#   npx wrangler deploy
+#
+# Hide one entry. An update never clears `hidden`; a deleted entry would come back the next
+# time its owner opened the progress page:
+#   npx wrangler d1 execute flim-playground-scores --remote --command "UPDATE scores SET hidden = 1 WHERE name = 'the name'"
+#
+# Clear a flood of fake rows by when they arrived (UTC). Real entries deleted with them come
+# back when their owners next open the progress page:
+#   npx wrangler d1 execute flim-playground-scores --remote --command "DELETE FROM scores WHERE updated BETWEEN '2027-01-05 14:00:00' AND '2027-01-05 15:00:00'"
+
+name = "flim-playground-scores"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+routes = [{ pattern = "fp-scores.skala-lab-vault.org", custom_domain = true }]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "flim-playground-scores"
+database_id = "086f621d-d429-453c-9fb2-e1c552b69b87"
+
+# About 30 requests a minute per IP address. Needs Wrangler 4.36.0 or later; `period` must be 10
+# or 60. Cloudflare counts approximately, and separately in each of its locations. It advises
+# against IP keys, but an open address has no other key. The Worker runs without this block.
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 30
+  period = 60
+
+# Cloudflare's request logs can keep IP addresses.
+[observability]
+enabled = false

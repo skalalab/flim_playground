@@ -8,12 +8,14 @@ count earned.
 The pictures are plain HTML and CSS: ``st.html`` removes inline SVG, and nothing here needs
 a script.
 """
+import hashlib
 import html
+import sys
 from datetime import date, timedelta
 
 import streamlit as st
 
-from src import stats
+from src import config, leaderboard, stats
 from src.column_roles import code_span
 from src.emojis import sad_emoji
 from src.navigation import show_trophy
@@ -192,6 +194,7 @@ def render_progress():
     st.set_page_config(page_title="Your progress", page_icon="🏆")   # the tab is not the Home tab
     st.html("<h2>🏆 Your progress</h2>")
     _counts()
+    _leaderboard()
 
 
 # A scoreboard left open in its tab keeps up with the work going on in the other one.
@@ -226,3 +229,220 @@ def _counts():
     used = {name: uses for name, uses in totals["modules"].items() if uses}
     if used:
         st.html(_module_bars(used, _BAR[dark]))
+
+
+# The opt-in leaderboard (src/leaderboard.py). Session State, so per open tab:
+_ON = "leaderboard_on"          # the switch while not a member: on shows the join form
+_NAME = "leaderboard_name"      # the nickname box
+_BOARD = "leaderboard_board"    # (entry id, rows) this tab fetched; rows is None if unreachable
+_TRIED = "leaderboard_tried"    # this tab has asked for a removal: a pending one is retried once per open tab
+_NOTE = "leaderboard_note"      # (st function name, text) about the last click, until the next one
+_RANK = "leaderboard_rank"      # the "Rank by" control: the total the board is ordered by
+_LAST = "leaderboard_last"      # the nickname of the entry this tab removed, offered again in the form
+_SWITCH = "🌍 Leaderboard"
+_SWITCH_HELP = ("Turn on to join the leaderboard and view it. Turning it off deletes your entry. "
+                "Turn it on again to rejoin.")
+_BOARD_TOTALS = {"achievements": ("🏅", "Achievements"), "cells": ("🧫", "Cells"),
+                 "extractions": ("🔬", "Extractions"), "analyses": ("📈", "Analyses")}
+_MEDALS = ("🥇", "🥈", "🥉")
+# Read by a screen reader, not drawn.
+_UNSEEN = "position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap"
+_OWN_NAME = {False: "#c62828", True: "#ff6b6b"}    # a red that clears 4.5:1 on the light and the dark page
+
+
+def _remove_entry(switch=None):
+    """Ask the service to delete the entry, and note how that went. ``switch`` is the key clicked."""
+    state = st.session_state
+    state[_TRIED] = True
+    # The whole title is the switch: a stray click on it must cost one press, not the nickname.
+    state[_LAST] = (stats.member() or {}).get("name", "")
+    try:
+        left = leaderboard.leave()
+    except Exception:
+        if switch:
+            state[switch] = True    # still a member, and nothing was sent
+        state[_NOTE] = ("error", f"Your choice couldn't be saved in {code_span(stats._STATS_PATH)}, so your "
+                                 f"entry is still on the leaderboard. Turn the switch off again to retry. {sad_emoji}")
+        return
+    if left:
+        state[_ON] = False
+        state[_NOTE] = ("success", "Your entry has been deleted.")
+
+
+def _switched_off(switch, entry):
+    """A click on the switch drawn for ``entry``. Only this removes an entry, and only that one."""
+    state = st.session_state
+    state.pop(_NOTE, None)
+    member = stats.member()
+    if not state[switch] and member and member["id"] == entry:
+        _remove_entry(switch)
+
+
+def _switch(member):
+    """Draw the switch and return whether it is on.
+
+    Each state is its own widget, and a membership's switch is keyed to that one entry. A
+    browser can send a switch's old state again (an update that never arrived, a tab that
+    reconnects), and the server cannot tell that from a click. So an "off" must never be able
+    to name a switch that was drawn off for another reason: the switch of a tab opened before
+    joining elsewhere is a different widget from the entry's own, which is only ever drawn on.
+    """
+    state = st.session_state
+    if member is None:
+        return st.toggle(_SWITCH, key=_ON, help=_SWITCH_HELP, on_change=lambda: state.pop(_NOTE, None))
+    if member.get("leaving"):
+        return st.toggle(_SWITCH, value=False, disabled=True, key=f"{_ON}_leaving", help=_SWITCH_HELP)
+    # A short hash, so the entry's secret id stays out of the page.
+    switch = f"{_ON}_{hashlib.sha256(member['id'].encode()).hexdigest()[:8]}"
+    state.setdefault(switch, True)
+    return st.toggle(_SWITCH, key=switch, help=_SWITCH_HELP, on_change=_switched_off, args=(switch, member["id"]))
+
+
+def _join():
+    state = st.session_state
+    rows, why = leaderboard.join(state.get(_NAME, ""), stats.load() or {})
+    member = stats.member()
+    if member:
+        state[_BOARD] = (member["id"], rows)
+    state[_NOTE] = ("error", why)
+
+
+# Its own fragment: _counts reruns every 15 s, and the board is asked for once per open tab.
+@st.fragment
+def _leaderboard():
+    days = stats.load()
+    if not days:
+        return      # nothing counted yet, or an unreadable file: _counts has said so
+    state = st.session_state
+    member = stats.member()
+    if member and member.get("leaving") and not state.get(_TRIED):
+        _remove_entry()     # opening the page retries a removal the service never confirmed
+        member = stats.member()
+    # A section of its own: the switch's label is its title, drawn at the size of the page's.
+    # A switch cannot be a heading, so an undrawn one keeps the section in a screen reader's list.
+    st.html(f"<style>.fp-sr{{{_UNSEEN}}}.st-key-leaderboard_title label{{align-items:center}}"
+            ".st-key-leaderboard_title [data-testid='stWidgetLabel'] p{font-size:1.5rem;font-weight:700}</style>"
+            "<h2 class='fp-sr'>Leaderboard</h2>")
+    with st.container(key="leaderboard_title"):
+        on = _switch(member)
+    level, note = state.get(_NOTE, ("", ""))
+    # "Deleted" is about an entry that is gone: not shown beside one joined since in another tab.
+    if note and not (member and level == "success"):
+        getattr(st, level)(note)
+    if member and member.get("leaving"):
+        st.warning("Your entry couldn't be deleted yet. No more scores will be sent, and the app "
+                   "tries again each time you open this page.")
+    elif member:
+        # How to take the entry back stays in sight: the tooltip alone hid it.
+        st.caption("Turning the switch off deletes your entry.")
+        # Asked once per tab for each entry, never on a rerun.
+        if state.get(_BOARD, ("",))[0] != member["id"]:
+            state[_BOARD] = (member["id"], leaderboard.sync(days))
+        _board(state[_BOARD][1])
+    elif on:
+        sent = leaderboard.scores(days)
+        # The file holds the counts and the key to the entry. A Linux install keeps it in the
+        # per-user config folder, not beside the app, and there it must stay.
+        beside_app = not (sys.platform.startswith("linux")
+                          and stats._STATS_PATH.parent == config.get_persistent_dir())
+        state.setdefault(_NAME, state.get(_LAST, ""))
+        # A reading width: the text below is meant to be read in full before joining.
+        with st.form("leaderboard_join", border=False, enter_to_submit=False, width=460):
+            st.text_input("Nickname", max_chars=24, key=_NAME, width=320)
+            st.caption(
+                "Each time you open this page, the app sends this nickname, a random ID and four totals: "
+                + " · ".join(f"{label} {sent[key]:,}" for key, label in (
+                    ("cells", "🧫 Cells"), ("extractions", "🔬 Extractions"), ("analyses", "📈 Analyses"),
+                    ("achievements", "🏅 Achievements")))
+                + ". It never sends your data or file names.  \n"
+                "Anyone can read the board. It also stores the date of your last update. Cloudflare "
+                "hosts it and sees your IP address, as any website does.  \n"
+                "Turn the switch off at any time to delete your entry."
+                + (f" If you move the app, move {code_span(stats._STATS_PATH)} with it to keep your record."
+                   if beside_app else ""))
+            st.form_submit_button("Join", on_click=_join)
+    else:
+        st.caption("Opt in to a public board: a nickname and four totals. Nothing is sent until you press Join.")
+
+
+def _ranked(rows, by):
+    """The rows by one total, largest first. sorted is stable: people level on it keep the
+    service's order, which is by achievements and then by cells."""
+    return sorted(rows, key=lambda row: row[by], reverse=True)
+
+
+def _window(rows):
+    """The places to draw, so that a long board stays short: the first five, the viewer with a
+    neighbour on each side, and the last three."""
+    last = len(rows)
+    me = next((place for place, row in enumerate(rows) if row["you"]), None)
+    keep = {*range(5), *range(last - 3, last), *(() if me is None else range(me - 1, me + 2))}
+    # A marker for one left-out row would take that row's room: draw the row.
+    keep |= {place for place in range(last) if {place - 1, place + 1} <= keep}
+    return sorted(keep & set(range(last)))
+
+
+def _board_table(rows, by, dark):
+    """The ranked rows as a table. The app draws it: a Streamlit table would bring a search, a
+    download and menus that act on the drawn rows only, and would sort without the places.
+
+    Every nickname is a stranger's text and is escaped, so a name can draw no markup. The place
+    and the colour of the viewer's own name are not part of a name's text, so none can fake them.
+    """
+    me = next((place for place, row in enumerate(rows) if row["you"]), None)
+    body, last = "", -1
+    for place in _window(rows):
+        if place != last + 1:
+            body += (f"<tr class='fp-board-gap'><td aria-hidden='true'>⋮</td>"
+                     f"<td colspan='5'>{place - last - 1:,} more</td></tr>")
+        row, last = rows[place], place
+        # The place is where the row stands in this order: a medal for the first three.
+        cells = [_MEDALS[place] if place < 3 else f"{place + 1:,}",
+                 html.escape(row["name"]) + ("<span class='fp-sr'> (you)</span>" if row["you"] else ""),
+                 *(f"{row[key]:,}" for key in _BOARD_TOTALS)]
+        own = " class='fp-board-you'" if row["you"] else ""
+        body += f"<tr{own}>" + "".join(f"<td>{cell}</td>" for cell in cells) + "</tr>"
+    head = "<th scope='col'><span class='fp-sr'>Place</span></th><th scope='col'>Name</th>"
+    for key, (emoji, word) in _BOARD_TOTALS.items():
+        # Achievements is the one long word: drawn as its emoji, and named by "Rank by" above.
+        word_class = "fp-sr" if key == "achievements" else "fp-board-word"
+        ranked = " aria-sort='descending'" if key == by else ""
+        head += f"<th scope='col' title='{word}'{ranked}>{emoji}<span class='{word_class}'> {word}</span></th>"
+    stands = (f"{len(rows):,} on the board" if me is None
+              else f"Your place: <b>{me + 1:,}</b> of {len(rows):,}")
+    quiet = "color-mix(in srgb,currentColor 70%,transparent)"     # still 4.5:1 on the page
+    style = (
+        f".fp-sr{{{_UNSEEN}}}"
+        ".fp-board{width:100%;max-width:640px;border-collapse:collapse;font-variant-numeric:tabular-nums}"
+        ".fp-board caption{text-align:left;padding:0 0 8px}"
+        ".fp-board th,.fp-board td{padding:8px 10px;text-align:right;white-space:nowrap;"
+        "border-bottom:1px solid color-mix(in srgb,currentColor 12%,transparent)}"
+        f".fp-board th{{font-size:14px;font-weight:400;color:{quiet}}}"
+        ".fp-board th[aria-sort]{color:inherit;font-weight:600}.fp-board th[aria-sort]::after{content:' ↓'}"
+        ".fp-board :is(th,td):first-child{text-align:center}"
+        # A long nickname wraps: it is never cut.
+        ".fp-board :is(th,td):nth-child(2){text-align:left;white-space:normal;overflow-wrap:anywhere;width:100%}"
+        f".fp-board-you td:nth-child(2){{color:{_OWN_NAME[dark]};font-weight:700}}"
+        f".fp-board-gap td{{color:{quiet}}}"
+        # A narrow window keeps every column in sight: the titles shrink to their emoji.
+        f"@media (max-width:640px){{.fp-board-word{{{_UNSEEN}}}.fp-board th,.fp-board td{{padding:8px 6px}}}}")
+    return (f"<style>{style}</style><table class='fp-board'><caption>{stands}</caption>"
+            f"<thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>")
+
+
+def _board(rows):
+    if rows is None:
+        st.info("The leaderboard can't be reached right now. Reload this page to try again.")
+        return
+    if not rows:
+        st.caption("Nobody is on the board yet.")
+        return
+    # Ranking is a control of its own, reachable by keyboard, and the one place that says the order.
+    by = st.segmented_control(
+        "Rank by", list(_BOARD_TOTALS), default="achievements", required=True, key=_RANK,
+        format_func=lambda key: " ".join(_BOARD_TOTALS[key]),
+        help="People level on a total keep their order by 🏅 Achievements, then by 🧫 Cells.") or "achievements"
+    dark = get_context_theme_color() != "black"
+    # Streamlit writes the chosen option in its accent red, 2.9:1 on its own tint: the name's red reads.
+    st.html(f"<style>.st-key-{_RANK} [aria-checked='true'] p{{color:{_OWN_NAME[dark]}}}</style>"
+            + _board_table(_ranked(rows, by), by, dark))
