@@ -440,9 +440,11 @@ def _board(rows):
     # Ranking is a control of its own, reachable by keyboard, and the one place that says the order.
     by = st.segmented_control(
         "Rank by", list(_BOARD_TOTALS), default="achievements", required=True, key=_RANK,
-        format_func=lambda key: " ".join(_BOARD_TOTALS[key]),
-        help="People level on a total keep their order by 🏅 Achievements, then by 🧫 Cells.") or "achievements"
+        format_func=lambda key: " ".join(_BOARD_TOTALS[key])) or "achievements"
     dark = get_context_theme_color() != "black"
     # Streamlit writes the chosen option in its accent red, 2.9:1 on its own tint: the name's red reads.
-    st.html(f"<style>.st-key-{_RANK} [aria-checked='true'] p{{color:{_OWN_NAME[dark]}}}</style>"
+    # The label shares the options' row; where both do not fit, the options wrap under it as before.
+    st.html(f"<style>.st-key-{_RANK} [aria-checked='true'] p{{color:{_OWN_NAME[dark]}}}"
+            f".st-key-{_RANK} [data-testid='stButtonGroup']{{display:flex;flex-wrap:wrap;align-items:center;"
+            f"gap:.25rem .75rem}}.st-key-{_RANK} [data-testid='stButtonGroup']>*{{width:auto;margin-bottom:0}}</style>"
             + _board_table(_ranked(rows, by), by, dark))
