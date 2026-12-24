@@ -150,7 +150,7 @@ def test_classification_script_runs_after_editing_the_method(tmp_path, monkeypat
         namespace = runpy.run_path(str(tmp_path / "analysis.py"))
     finally:
         plt.close("all")
-    assert type(namespace["actual_clf"]).__name__ == "SVC"
+    assert type(namespace["actual_clf"]).__name__ == "DecisionSVC"
 
 
 def test_2d_script_panel_constants_come_from_plot_defaults():

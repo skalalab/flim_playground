@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np 
 import pandas as pd
+from scipy.special import softmax
 from sklearn.metrics import roc_curve, auc, roc_auc_score, confusion_matrix, ConfusionMatrixDisplay
 from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression
@@ -409,6 +410,24 @@ def _metric_table_html(table_rows, tuned=None):
             f"<thead>{head}</thead><tbody>{rows}</tbody></table></div>")
 
 
+class DecisionSVC(SVC):
+    """An SVC that scores each class with its own decision values, squashed so a row sums to 1.
+
+    SVC(probability=True) takes its probabilities from a second fit on internal folds. With a
+    rare class and a weak difference that fit can come out reversed, so the ROC curve mirrored
+    the model's own ranking (9 of 80 two-class runs, 16 of 240 three-class curves, 2026-12-23)
+    and threshold tuning cut the reversed scores. Here a higher decision value always gives a
+    higher score, so labels, thresholds and ROC curve follow one rule: untuned, the label is
+    the class with the highest score. The scores rank rows; they are not calibrated probabilities.
+    """
+
+    def predict_proba(self, X):
+        decision = self.decision_function(X)
+        if decision.ndim == 1:   # two classes: one value, positive for the second class
+            decision = np.column_stack([np.zeros_like(decision), decision])
+        return softmax(decision, axis=1)
+
+
 def _build_classifier(method, class_weight, classifier_params, random_state):
     params = dict(classifier_params or {})
 
@@ -428,12 +447,13 @@ def _build_classifier(method, class_weight, classifier_params, random_state):
         params.pop("random_state", None)
         svm_params = {
             "kernel": "linear",
-            "probability": True,
+            # With three or more classes, the label is then exactly the highest decision value.
+            "break_ties": True,
             "random_state": random_state,
             "class_weight": class_weight,
         }
         svm_params.update(params)
-        return make_pipeline(StandardScaler(), SVC(**svm_params))
+        return make_pipeline(StandardScaler(), DecisionSVC(**svm_params))
     if method == "Logistic Regression":
         params.pop("class_weight", None)
         params.pop("random_state", None)

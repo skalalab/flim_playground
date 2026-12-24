@@ -29,6 +29,7 @@ def _print_classification_statistics(overall_rows, metrics):
 
 def _build_classification(state: dict) -> str:
     from src.classify import (
+        DecisionSVC,
         _build_classifier,
         calculate_metrics,
         calculate_roc_curve,
@@ -48,7 +49,7 @@ def _build_classification(state: dict) -> str:
 
     # Inlined from the app so the script computes exactly what the page did.
     computation_src = _extract_source(
-        _sampler, prepare_data, _build_classifier, calculate_metrics, _print_classification_statistics,
+        _sampler, prepare_data, DecisionSVC, _build_classifier, calculate_metrics, _print_classification_statistics,
         calculate_roc_curve, mean_roc_curve, plot_roc_curve, plot_confusion_matrix, plot_feature_importance,
         TunedThresholdClassifierCV, _fit_predict, _auc, overall_metric_rows, per_group_metric_rows,
         run_classification,
@@ -158,6 +159,7 @@ def _imports(state: dict) -> list[str]:
         "from sklearn.metrics import roc_curve, auc, roc_auc_score, confusion_matrix, ConfusionMatrixDisplay, balanced_accuracy_score, f1_score, accuracy_score, get_scorer",
         "from sklearn.base import clone",
         "from scipy.optimize import minimize",
+        "from scipy.special import softmax",
         "from copy import deepcopy",
         # CLASSIFICATION_METHOD is read when the script runs, so every classifier
         # _build_classifier can name is imported; scikit-learn is always declared.

@@ -79,7 +79,7 @@ class ClassificationHyperparamTests(unittest.TestCase):
             },
             class_weight="Balanced",
         )
-        svc = results["classifier"].named_steps["svc"]
+        svc = results["classifier"][-1]
         self.assertEqual(svc.kernel, "rbf")
         self.assertAlmostEqual(svc.C, 2.5)
         self.assertEqual(svc.gamma, "auto")
