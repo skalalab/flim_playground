@@ -231,6 +231,8 @@ def render_top_menu(space_below="0"):
         """, unsafe_allow_html=True
     )
 
+    from src import training   # here, not at the top: training imports this module
+
     only = _only_page()
     trophy = None
     # The hidden progress view (src/widgets/progress_widgets.py), in the full app only.
@@ -241,8 +243,16 @@ def render_top_menu(space_below="0"):
     if only:
         # The page that rendered is the only place to be, whatever the URL says.
         # Offer the build that has the rest instead of links that lead back here.
+        training_on = bool(training.active())
         menu_html += f"""
-    <a href='/{only}' style='{_link_style(True)}'>{link_2_name(only)}</a>"""
+    <a href='/{only}' style='{_link_style(not training_on)}'>{link_2_name(only)}</a>"""
+        if only == page_2:
+            # A new tab: the same tab would reload and lose its table.
+            menu_html += (
+                "<a href='/?training=analyze' target='_blank' rel='noopener' "
+                "title='A guided tour of the controls (opens in a new tab)' "
+                f"style='{_link_style(training_on)}'>Training ground</a>"
+            )
         menu_html += (
             f"<a href='{DESKTOP_APP_URL}' target='_blank' rel='noopener' "
             "style='margin-left:auto; font-size:0.8em; color:#0054a3;'>"
@@ -334,3 +344,4 @@ def render_top_menu(space_below="0"):
 
         render_progress()
         st.stop()
+    training.render_card()

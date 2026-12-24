@@ -6,6 +6,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 sys.path.append(str(Path(__file__).resolve().parents[1]))
+from src import training
 from src.analysis_config import (
     working_copy_arguments,
 )
@@ -393,7 +394,8 @@ if _show_phasor:
 col1, col2 = st.columns([0.4, 1])
 col1 = col1.container(key="controls_panel")   # follows the scroll: navigation.render_top_menu
 with col1:
-    modules_row = st.container(horizontal=True)   # wraps instead of breaking words mid-way
+    # Wraps instead of breaking words mid-way. Keyed for the training ground's spotlight.
+    modules_row = st.container(horizontal=True, key="modules_row")
     with modules_row:
         # The nav bar names the page; this group is headed "Modules" once, on the left.
         analysis_type = st.radio(
@@ -418,6 +420,7 @@ with col1:
             # Hidden, not collapsed: the label's space keeps both option lists on the same rows.
             label_visibility="hidden",
         )
+    st.session_state["_analysis_method"] = method   # for the training ground's card, drawn above
     extraction_link = "/data_extraction" if data_extraction_available() else DESKTOP_APP_URL
     categorical_cols = []
     unique_row_id_col = ""
@@ -1111,3 +1114,4 @@ with col2:
 st.session_state.pop("_review_preserve_controls", None)
 # Show a save toast only now: a toast shown in a rerun-interrupted run unmounts unseen.
 show_review_toast()
+training.settle()   # last: its rerun would drop any widget not yet drawn

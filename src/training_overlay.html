@@ -1,0 +1,173 @@
+<style>
+/* The training card is a Streamlit container taken out of the page flow. It docks
+   bottom-right until the script below moves it beside the spotlit controls. Above
+   Streamlit's header (999990), below its menus and tooltips (1000060). */
+.st-key-training_card {
+    position: fixed; right: 1rem; bottom: 1rem; z-index: 999997;
+    width: min(20rem, calc(100vw - 2rem)); box-sizing: border-box; padding: 1rem;
+    background: #fff; border: 1px solid rgba(128, 128, 128, 0.45); border-radius: 0.75rem;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+}
+/* Its wrapper stays in the flow: without this it would hold a gap above the page. The
+   same for this element inside the card, which would add a gap under the buttons. */
+[data-testid="stLayoutWrapper"]:has(> .st-key-training_card),
+.st-key-training_card [data-testid="stElementContainer"]:has(#fp-tour) { position: absolute; }
+/* The dim covers the window, with a hole cut over each spotlit control. Neither it nor
+   the rings ever take a click. */
+#fp-dim, .fp-ring { position: fixed; pointer-events: none; }
+#fp-dim { inset: 0; display: none; z-index: 999995; background: rgba(0, 0, 0, 0.55); }
+.fp-ring {
+    z-index: 999996; box-sizing: border-box; border: 2px solid #fff; border-radius: 8px;
+    --tone: #fff;
+}
+/* One colour per idea, the same in every step. Each holds 5:1 against the white tag text. */
+.fp-ring[data-kind="numerical"] { --tone: #0b6bcb; }
+.fp-ring[data-kind="categorical"] { --tone: #c2410c; }
+.fp-ring[data-kind="shared"] { --tone: #0f766e; }
+.fp-ring[data-kind="module"] { --tone: #7c3aed; }
+.fp-ring[data-kind] { border-color: var(--tone); }
+.fp-ring[data-kind]::before {
+    content: attr(data-tag); position: absolute; left: -2px; bottom: 100%;
+    padding: 0 0.5rem; border-radius: 6px 6px 0 0; background: var(--tone); color: #fff;
+    font: 600 0.8rem/1.5rem "Source Sans", "Source Sans Pro", sans-serif; white-space: nowrap;
+}
+</style>
+<div id="fp-tour" data-target="__TARGET__" data-kind="__KIND__" data-tag="__TAG__" hidden></div>
+<script>
+(() => {
+    // Installed once per page load; every later run of this script only asks for a re-place.
+    if (!window.fpTour) {
+        const CARD = ".st-key-training_card", PAD = 6, GAP = 12, EDGE = 8, HEADER = 60, RADIUS = 8, TAG = 24;
+        const dim = document.createElement("div");
+        dim.id = "fp-dim";
+        dim.setAttribute("aria-hidden", "true");
+        document.body.appendChild(dim);
+        const rings = [];
+        let shown = null;     // the target the page is on
+        let hands = false;    // the visitor has scrolled, typed or clicked since it was set
+
+        const touches = (a, b) => a.left <= b.right && b.left <= a.right && a.top <= b.bottom && b.top <= a.bottom;
+
+        // One padded box per control; boxes that touch (neighbours in a row or a grid) become one.
+        const holes = (elements) => {
+            const boxes = elements.map((el) => el.getBoundingClientRect())
+                .filter((box) => box.width && box.height)
+                .map((box) => ({left: box.left - PAD, top: box.top - PAD, right: box.right + PAD, bottom: box.bottom + PAD}));
+            for (let i = 0; i < boxes.length; i++) {
+                for (let j = i + 1; j < boxes.length; j++) {
+                    const a = boxes[i], b = boxes[j];
+                    if (touches({...a, right: a.right + GAP, bottom: a.bottom + GAP}, b)) {
+                        boxes[i] = {left: Math.min(a.left, b.left), top: Math.min(a.top, b.top),
+                                    right: Math.max(a.right, b.right), bottom: Math.max(a.bottom, b.bottom)};
+                        boxes.splice(j, 1);
+                        j = i;   // the grown box may now reach ones it missed
+                    }
+                }
+            }
+            return boxes;
+        };
+
+        const hide = (card) => {
+            dim.style.display = "none";
+            rings.forEach((ring) => { ring.style.display = "none"; });
+            if (card) Object.assign(card.style, {left: "", top: "", right: "", bottom: ""});
+        };
+
+        // ``settled``: the page has been quiet for a moment, so the controls are where they will stay.
+        const place = (settled) => {
+            const tour = document.getElementById("fp-tour"), card = document.querySelector(CARD);
+            const target = tour && card ? tour.dataset.target : "";
+            const found = target ? [...document.querySelectorAll(target)].filter((el) => !el.closest(CARD)) : [];
+            const boxes = holes(found);
+            if (card) {
+                // The page's own background, so the card follows the light and dark themes.
+                card.style.background = getComputedStyle(document.querySelector(".stApp") || document.body).backgroundColor;
+                card.setAttribute("role", "region");
+                card.setAttribute("aria-label", "Training ground");
+            }
+            if (!boxes.length) { hide(card); shown = null; return; }
+            if (shown !== target) { shown = target; hands = false; }
+            const first = boxes[0];
+
+            // The dim: the whole window, then each hole, filled even-odd.
+            const corner = `a${RADIUS} ${RADIUS} 0 0 1 `;
+            dim.style.clipPath = `path(evenodd, "M0 0H${innerWidth}V${innerHeight}H0Z` + boxes.map((box) => {
+                const w = box.right - box.left - 2 * RADIUS, h = box.bottom - box.top - 2 * RADIUS;
+                return `M${box.left + RADIUS} ${box.top}h${w}${corner}${RADIUS} ${RADIUS}v${h}${corner}-${RADIUS} ${RADIUS}` +
+                       `h-${w}${corner}-${RADIUS} -${RADIUS}v-${h}${corner}${RADIUS} -${RADIUS}Z`;
+            }).join("") + `")`;
+            dim.style.display = "block";
+            const kind = tour.dataset.kind;
+            boxes.forEach((box, i) => {
+                if (!rings[i]) {
+                    rings[i] = document.createElement("div");
+                    rings[i].className = "fp-ring";
+                    rings[i].setAttribute("aria-hidden", "true");
+                    document.body.appendChild(rings[i]);
+                }
+                Object.assign(rings[i].style, {
+                    display: "block", left: box.left + "px", top: box.top + "px",
+                    width: box.right - box.left + "px", height: box.bottom - box.top + "px",
+                });
+                if (kind) {
+                    rings[i].dataset.kind = kind;
+                    rings[i].dataset.tag = tour.dataset.tag;
+                } else {
+                    delete rings[i].dataset.kind;
+                }
+            });
+            rings.slice(boxes.length).forEach((ring) => { ring.style.display = "none"; });
+
+            // The card goes beside the first box (right, left, below, above) or into a bottom
+            // corner, each kept inside the window: the first place that covers the least of
+            // the spotlit controls. In a small window that may not be none.
+            const width = card.offsetWidth, height = card.offsetHeight;
+            const clamp = (value, size, limit) => Math.max(EDGE, Math.min(value, limit - size - EDGE));
+            const covered = ([x, y]) => boxes.reduce((area, box) => area
+                + Math.max(0, Math.min(box.right, x + width) - Math.max(box.left, x))
+                * Math.max(0, Math.min(box.bottom, y + height) - Math.max(box.top, y)), 0);
+            const spot = [
+                [first.right + GAP, first.top], [first.left - GAP - width, first.top],
+                [first.left, first.bottom + GAP], [first.left, first.top - (kind ? TAG : 0) - GAP - height],
+                [0, innerHeight], [innerWidth, innerHeight],
+            ].map(([x, y]) => [clamp(x, width, innerWidth), clamp(y, height, innerHeight)])
+                .reduce((best, next) => (covered(next) < covered(best) ? next : best));
+            Object.assign(card.style, {left: spot[0] + "px", top: spot[1] + "px", right: "auto", bottom: "auto"});
+
+            // Bring the first control to the top of the window, and keep it there while a
+            // rerun shifts the page, until the visitor takes over. The top, not the middle:
+            // it shows the most of a tall group and leaves the most room for the card. Not
+            // animated: Streamlit's redraws cut a smooth scroll short. The scroll's own
+            // event asks for the next placement.
+            if (settled && !hands && (covered(spot) || first.top < HEADER || first.bottom > innerHeight)) {
+                const control = found.find((el) => el.getBoundingClientRect().height);
+                control.style.scrollMarginTop = HEADER + TAG + GAP + "px";   // clear of the header and the tag
+                control.scrollIntoView();
+                control.style.scrollMarginTop = "";
+            }
+        };
+
+        let queued = false, late = null;
+        window.fpTour = () => {
+            if (!queued) {
+                queued = true;
+                requestAnimationFrame(() => { queued = false; place(false); });
+            }
+            // Once more when the page has stopped changing: only then is it safe to scroll.
+            clearTimeout(late);
+            late = setTimeout(() => place(true), 400);
+        };
+        // Only the tree and what opens or closes in it: the styles written above are not
+        // watched, and the dim and the rings are added to the body once each.
+        new MutationObserver(window.fpTour).observe(document.body, {
+            childList: true, subtree: true, attributes: true, attributeFilter: ["open", "aria-expanded"],
+        });
+        for (const type of ["wheel", "touchmove", "keydown", "pointerdown"]) {
+            addEventListener(type, () => { hands = true; }, {capture: true, passive: true});
+        }
+        addEventListener("scroll", window.fpTour, true);
+        addEventListener("resize", window.fpTour);
+    }
+    window.fpTour();
+})();
+</script>
