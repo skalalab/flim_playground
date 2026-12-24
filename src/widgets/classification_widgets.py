@@ -407,7 +407,7 @@ def classification_plot_widget(results, classification_method, threshold_method)
                 st.html(create_per_class_metrics_table(results['metrics'], threshold_method))
         if results.get("folds") is not None:
             st.caption("Mean ± SD across folds. The AUC in this table is the average of each fold's AUC. With "
-                       "all folds plotted, the AUC in the ROC plot is calculated once, from all held-out rows "
+                       "all folds plotted, the AUC in the ROC plot is calculated from all held-out rows "
                        "together, so the two numbers can differ.")
         if results.get("per_group"):
             header, *rows = results["per_group"]

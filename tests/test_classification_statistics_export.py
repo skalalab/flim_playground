@@ -250,7 +250,7 @@ def test_grouped_roc_pools_the_held_out_rows_over_each_folds_own_curve():
                metrics=calculate_metrics(y_test, y_pred))
     # All eight rows as one curve ranks 13 of the 16 pairs right; the folds' mean area would be 0.83.
     assert [text.get_text() for text in ax.get_legend().get_texts()] == [
-        "a (AUC = 0.81)", "Each fold (AUC 0.67–1.00)", "Each fold's own threshold", "Random Chance"]
+        "a (AUC = 0.81)", "Each fold (AUC 0.67–1.00)", "Operating point", "Random Chance"]
     pooled, *each_fold = ax.lines[:-1]   # the last line is the chance diagonal
     np.testing.assert_array_equal(pooled.get_xydata(), drawn(y_test, y_score).lines[0].get_xydata())
     # At a cutoff of 0.65 fold 0 finds 2 of its 3 "a" and fold 1 its only one: 3 of 4, weighted
@@ -320,7 +320,7 @@ def test_all_folds_plots_keep_the_labels_each_tuned_fold_gave():
     control = metrics["per_class"]["control"]
     np.testing.assert_allclose(point.get_offsets(), [[1 - control["specificity"], control["recall"]]])
     legend = [text.get_text() for text in ax.get_legend().get_texts()]
-    assert "Each fold's own threshold" in legend and not any("≥" in text for text in legend)
+    assert "Operating point" in legend and not any("≥" in text for text in legend)
     plt.close(fig)
 
     # One fold has one threshold, and its point keeps naming it.
@@ -356,7 +356,7 @@ def test_axis_font_size_sets_the_tick_labels_and_legend_font_size_does_not():
                     plot_confusion_matrix(y, y, axis_label_size=16, legend_size=legend_size),
                     plot_feature_importance(model, ["f1", "f2"], axis_label_size=16)):
             ax = fig.axes[0]
-            assert ax.xaxis.label.get_fontsize() == 16
+            assert ax.yaxis.label.get_fontsize() == 16   # the importance plot has no x-axis title
             # 2 points under the axis titles, as in every other method
             assert {label.get_fontsize() for label in [*ax.get_xticklabels(), *ax.get_yticklabels()]} == {14}
             plt.close(fig)

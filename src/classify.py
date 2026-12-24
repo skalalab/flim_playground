@@ -124,8 +124,9 @@ def plot_roc_curve(y_test, y_score, axis_label_size=12, legend_size=12, metrics=
                     # Convert the classifier's class-1 threshold to class-0 probability.
                     threshold_label += f'Threshold ≥ {1 - threshold_value:.2f}'
                 elif folds is not None:
-                    # All folds share no one threshold to name, tuned or not.
-                    threshold_label = "Each fold's own threshold"
+                    # All folds share no one threshold to name, so the point takes its usual
+                    # name on a ROC plot: the two rates the predicted labels actually reached.
+                    threshold_label = "Operating point"
                 
                 ax.scatter(op_fpr, op_tpr, c='red', s=100, zorder=5, label=threshold_label)
     else:
@@ -215,7 +216,8 @@ def plot_feature_importance(classifier, feature_names, axis_label_size=12):
         edgecolor="black",
         height=0.8
     )
-    ax.set_xlabel("Feature Importance", fontsize=axis_label_size)
+    # No x-axis label, as in scikit-learn's own gradient boosting example: the title names the
+    # bars (impurity-based importances, which sum to 1).
     ax.set_ylabel("Features", fontsize=axis_label_size)
     ax.set_title('Feature Importances', fontsize=axis_label_size)
     for label in ax.get_xticklabels():
