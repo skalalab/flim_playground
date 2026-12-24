@@ -250,7 +250,7 @@ def test_grouped_roc_pools_the_held_out_rows_over_each_folds_own_curve():
                metrics=calculate_metrics(y_test, y_pred))
     # All eight rows as one curve ranks 13 of the 16 pairs right; the folds' mean area would be 0.83.
     assert [text.get_text() for text in ax.get_legend().get_texts()] == [
-        "a (AUC = 0.81)", "Each fold (AUC 0.67–1.00)", "Random Chance"]
+        "a (AUC = 0.81)", "Each fold (AUC 0.67–1.00)", "Each fold's own threshold", "Random Chance"]
     pooled, *each_fold = ax.lines[:-1]   # the last line is the chance diagonal
     np.testing.assert_array_equal(pooled.get_xydata(), drawn(y_test, y_score).lines[0].get_xydata())
     # At a cutoff of 0.65 fold 0 finds 2 of its 3 "a" and fold 1 its only one: 3 of 4, weighted
@@ -311,14 +311,24 @@ def test_all_folds_plots_keep_the_labels_each_tuned_fold_gave():
     _, y_pred, _, metrics, threshold, _ = fold_plot_inputs(result)
     assert y_pred is result["y_pred"] and metrics is result["metrics"] and threshold is None
 
-    # The marked point is that confusion matrix's, and names no threshold: the folds share none.
+    # The marked point is that confusion matrix's. The folds share no threshold, so its legend
+    # entry names none, and still says what the point is.
     fig = plot_roc_curve(result["y_test"], result["y_score"], metrics=metrics, threshold_value=threshold,
                          folds=result["folds"])
     ax = fig.axes[0]
     (point,) = ax.collections
     control = metrics["per_class"]["control"]
     np.testing.assert_allclose(point.get_offsets(), [[1 - control["specificity"], control["recall"]]])
-    assert not any("Threshold" in text.get_text() for text in ax.get_legend().get_texts())
+    legend = [text.get_text() for text in ax.get_legend().get_texts()]
+    assert "Each fold's own threshold" in legend and not any("≥" in text for text in legend)
+    plt.close(fig)
+
+    # One fold has one threshold, and its point keeps naming it.
+    _, _, _, fold_metrics, fold_threshold, _ = fold_plot_inputs(result, 0)
+    rows = result["folds"] == 0
+    fig = plot_roc_curve(result["y_test"][rows], result["y_score"][rows], metrics=fold_metrics,
+                         threshold_value=fold_threshold)
+    assert f"Threshold ≥ {1 - cuts[0]:.2f}" in [text.get_text() for text in fig.axes[0].get_legend().get_texts()]
     plt.close(fig)
 
 

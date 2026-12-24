@@ -195,8 +195,11 @@ def render_top_menu(space_below="0"):
         /* Data Analysis, 2D Feature Distribution: each statistics line names its group in
            code spans, which keep file values literal, shown here as plain text so the Color
            by group takes its plot colour. If Streamlit renames this element, the names only
-           look like code again. */
-        .st-key-distribution_statistics [data-testid="stMarkdownContainer"] code {
+           look like code again.
+           Classification: an error from run_classification is plain text that names columns
+           and classes from the file, so the page shows it whole as one code span. */
+        .st-key-distribution_statistics [data-testid="stMarkdownContainer"] code,
+        .st-key-classification_error [data-testid="stMarkdownContainer"] code {
             color: inherit; background: none; padding: 0;
             font-family: inherit; font-size: inherit; font-weight: inherit;}
         /* Data Analysis: the uploader's own "+" (Add files) sits beside the loaded table

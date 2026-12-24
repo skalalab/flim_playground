@@ -26,7 +26,12 @@ from src.export_labels import (
 )
 from src.export_script import generate_script, get_effect_size_threshold_capture
 from src.navigation import DESKTOP_APP_URL, data_extraction_available, render_top_menu
-from src.table_session import clear_table_session, current_interpretation, current_read, upload_key
+from src.table_session import (
+    clear_table_session,
+    current_interpretation,
+    current_read,
+    upload_key,
+)
 from src.vis.correlation_matrix import (
     clicked_pair,
     correlation_matrix_plot,
@@ -810,7 +815,10 @@ with col2:
                             sampling_method, apply_class_weight, threshold_method, classifier_params,
                             group_by=split_by, n_folds=n_folds)
                         if error_msg:
-                            st.error(f"{error_msg} {sad_emoji}")
+                            # Plain text naming the file's columns and classes: `cost ($)` three
+                            # times would otherwise be drawn as a formula.
+                            with st.container(key="classification_error"):
+                                st.error(f"{code_span(error_msg)} {sad_emoji}")
                         else:
                             _count_module(uploaded_file, method)   # Classification never sets fig
 

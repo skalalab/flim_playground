@@ -331,3 +331,37 @@ def test_class_names_stay_literal_in_the_per_class_table():
     # The tuned metric is marked on its heading, every class cell, and the Average cell.
     assert table.count('class="fp-tuned"') == 1 + len(metrics["per_class"]) + 1
     assert 'class="fp-tuned"' not in create_per_class_metrics_table(metrics, "None")
+
+
+def test_a_classification_error_is_shown_as_one_literal_span(install_page_table):
+    """run_classification writes plain text that names the split column: `cost ($)` three
+    times was drawn as a formula between its dollar signs."""
+    from pathlib import Path
+
+    from streamlit.testing.v1 import AppTest
+
+    frame = pd.DataFrame({"cell_id": [f"c{i}" for i in range(40)],
+                          "treatment": ["A", "B"] * 20,
+                          "cost ($)": ["low"] * 20 + ["high"] * 20,
+                          "feature_x": [float(i % 7) for i in range(40)],
+                          "feature_y": [float(i % 5) for i in range(40)]})
+    install_page_table(frame, {"Uncategorized Features": ["feature_x", "feature_y"]})
+    at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "pages" / "data_analysis.py"))
+
+    def run():
+        at.run(timeout=90)
+        assert not at.exception, [e.value for e in at.exception]
+
+    run()
+    for choose in (lambda: at.radio[0].set_value("**Multivariate**"),
+                   lambda: at.radio[1].set_value("Classification"),
+                   lambda: at.multiselect(key="ms_Uncategorized Features").set_value(["All"]),
+                   lambda: at.multiselect(key="classify_by_multiselect").set_value(["treatment"]),
+                   lambda: at.selectbox(key="analysis_control_split_by").set_value("cost ($)"),
+                   # Two values leave one to train on, so tuning refuses and names the column.
+                   lambda: at.selectbox(key="analysis_control_threshold_method").set_value("Balanced Accuracy")):
+        choose()
+        run()
+
+    (shown,) = [str(box.value) for box in at.error]
+    assert shown.count("cost ($)") == 3 and "$" not in _prose(shown)

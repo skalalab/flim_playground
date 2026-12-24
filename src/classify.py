@@ -123,6 +123,9 @@ def plot_roc_curve(y_test, y_score, axis_label_size=12, legend_size=12, metrics=
                 if threshold_value is not None:
                     # Convert the classifier's class-1 threshold to class-0 probability.
                     threshold_label += f'Threshold ≥ {1 - threshold_value:.2f}'
+                elif folds is not None:
+                    # All folds share no one threshold to name, tuned or not.
+                    threshold_label = "Each fold's own threshold"
                 
                 ax.scatter(op_fpr, op_tpr, c='red', s=100, zorder=5, label=threshold_label)
     else:
@@ -214,7 +217,7 @@ def plot_feature_importance(classifier, feature_names, axis_label_size=12):
     )
     ax.set_xlabel("Feature Importance", fontsize=axis_label_size)
     ax.set_ylabel("Features", fontsize=axis_label_size)
-    ax.set_title('Feature Importances from Random Forest', fontsize=axis_label_size)
+    ax.set_title('Feature Importances', fontsize=axis_label_size)
     for label in ax.get_xticklabels():
         label.set(rotation=45, ha='right', fontsize=axis_label_size - 2)
     for label in ax.get_yticklabels():
