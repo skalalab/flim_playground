@@ -30,18 +30,17 @@ def _print_classification_statistics(overall_rows, metrics):
 def _build_classification(state: dict) -> str:
     from src.classify import (
         DecisionSVC,
+        _auc,
         _build_classifier,
+        _fit_predict,
+        _sampler,
         calculate_metrics,
         calculate_roc_curve,
-        mean_roc_curve,
+        overall_metric_rows,
+        per_group_metric_rows,
         plot_confusion_matrix,
         plot_feature_importance,
         plot_roc_curve,
-        _auc,
-        _fit_predict,
-        _sampler,
-        overall_metric_rows,
-        per_group_metric_rows,
         prepare_data,
         run_classification,
     )
@@ -50,7 +49,7 @@ def _build_classification(state: dict) -> str:
     # Inlined from the app so the script computes exactly what the page did.
     computation_src = _extract_source(
         _sampler, prepare_data, DecisionSVC, _build_classifier, calculate_metrics, _print_classification_statistics,
-        calculate_roc_curve, mean_roc_curve, plot_roc_curve, plot_confusion_matrix, plot_feature_importance,
+        calculate_roc_curve, plot_roc_curve, plot_confusion_matrix, plot_feature_importance,
         TunedThresholdClassifierCV, _fit_predict, _auc, overall_metric_rows, per_group_metric_rows,
         run_classification,
     )

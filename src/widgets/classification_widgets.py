@@ -406,7 +406,9 @@ def classification_plot_widget(results, classification_method, threshold_method)
                 st.markdown("**Per-Class Metrics**")
                 st.html(create_per_class_metrics_table(results['metrics'], threshold_method))
         if results.get("folds") is not None:
-            st.caption("Mean ± SD across folds.")
+            st.caption("Mean ± SD across folds. The AUC in this table is the average of each fold's AUC. With "
+                       "all folds plotted, the AUC in the ROC plot is calculated once, from all held-out rows "
+                       "together, so the two numbers can differ.")
         if results.get("per_group"):
             header, *rows = results["per_group"]
             # Named after the split column, so it is not mistaken for the Per-Class table.
@@ -426,9 +428,13 @@ def classification_plot_widget(results, classification_method, threshold_method)
             fold = st.selectbox(
                 "Fold to plot", [None, *range(len(details))], key="classification_plot_fold",
                 format_func=lambda k: "All folds" if k is None else f"Fold {k + 1}: {details[k]['held_out']}",
-                help="All folds: the ROC curve is the mean ± SD of the folds' curves, and the confusion matrix "
-                     "counts every held-out row. One fold shows its own model on the rows it held out, "
-                     "with that fold's threshold.")
+                # Two spaces before a newline break the line without the empty line a new paragraph adds.
+                help="**All folds:** the plots use every held-out row. The thick ROC curve is all rows "
+                     "together, and each thin curve is one fold.  \n"
+                     "**One fold:** the plots use only that fold's held-out rows, with its own model and "
+                     "threshold.  \n"
+                     "**With threshold tuning:** each fold uses its own threshold, so the marked point "
+                     "can sit off the thick curve.")
         with fonts_col:
             plot_config_widget(point_based=False)
     else:

@@ -65,10 +65,24 @@ def test_a_group_missing_a_class_is_refused():
     assert result is None and error == "Every patient must contain every class: P1 has no B"
 
 
-def test_threshold_tuning_needs_two_training_groups_per_fold():
+def test_threshold_tuning_on_a_two_value_column_does_not_suggest_more_folds():
+    """Two values leave one to train on in every fold, whatever the fold count."""
     error, result = run_classification(_memorisable(n_patients=2), "Logistic Regression", .7, "None",
                                        "None", "F1 Score", {}, 42, group_by="patient")
-    assert result is None and "at least 2 patient groups" in error
+    # It starts from the split, then says what that leaves a model to train on.
+    assert result is None and "Splitting by patient gives 2 folds" in error
+    assert "each model trains on only 1 patient value" in error
+    assert "set Folds" not in error and "random rows" in error
+
+
+def test_threshold_tuning_with_too_few_folds_names_a_fold_count_that_works():
+    def run(n_folds):
+        return run_classification(_memorisable(n_patients=3), "Logistic Regression", .7, "None",
+                                  "None", "F1 Score", {}, 42, group_by="patient", n_folds=n_folds)
+    error, result = run(2)
+    assert result is None and "cannot run with 2 folds" in error and "set Folds to 3" in error
+    assert "Splitting the 3 patient values into 2 folds leaves one model only 1 patient value" in error
+    assert not run(3)[0]
 
 
 def test_threshold_tuning_folds_hold_out_whole_groups():
@@ -106,6 +120,7 @@ def test_split_choices_are_columns_where_every_value_has_every_class():
 def _options_app():
     import pandas as pd
     import streamlit as st
+
     from src.widgets.classification_widgets import classifier_options_widget
 
     frame = pd.DataFrame({
@@ -176,6 +191,7 @@ def test_status_line_gives_the_same_fold_size_as_the_help(isolated_config_paths)
 def _two_split_columns_app():
     import pandas as pd
     import streamlit as st
+
     from src.widgets.classification_widgets import classifier_options_widget
 
     frame = pd.DataFrame({
@@ -241,6 +257,7 @@ def _results_app():
     matplotlib.use("Agg")   # the Streamlit server does this itself; AppTest does not
     import numpy as np
     import pandas as pd
+
     from src.classify import run_classification
     from src.widgets.classification_widgets import classification_plot_widget
 
@@ -318,13 +335,24 @@ def _grouped_results_app():
     import matplotlib
     matplotlib.use("Agg")
     import streamlit as st
-    from tests.test_classify_grouped import _memorisable
+
+    from src import classify
     from src.classify import run_classification
     from src.widgets.classification_widgets import classification_plot_widget
+    from tests.test_classify_grouped import _memorisable
 
     _, result = run_classification(_memorisable(n_patients=3), "Random Forest", .7, "None", "None", "None",
                                    {"n_estimators": 10}, 42, group_by="patient")
-    classification_plot_widget(result, "Random Forest", "None")
+    drawn = classify.plot_roc_curve
+
+    def recorded(*args, folds, **kwargs):
+        st.session_state["roc_folds"] = folds   # what the widget hands the ROC plot
+        return drawn(*args, folds=folds, **kwargs)
+    classify.plot_roc_curve = recorded
+    try:
+        classification_plot_widget(result, "Random Forest", "None")
+    finally:
+        classify.plot_roc_curve = drawn
 
 
 def test_the_fold_picker_redraws_the_plots_for_one_fold():
@@ -335,7 +363,10 @@ def test_the_fold_picker_redraws_the_plots_for_one_fold():
     picker = at.selectbox(key="classification_plot_fold")
     assert picker.options == ["All folds", "Fold 1: P0", "Fold 2: P1", "Fold 3: P2"]
     pooled = [img.proto.imgs[0].url for img in at.get("image")]
+    # Without each row's fold the app would draw no thin curves while the exported script still did.
+    assert sorted(set(at.session_state["roc_folds"])) == [0, 1, 2]
     picker.set_value(1).run(timeout=60)
     assert not at.exception
+    assert at.session_state["roc_folds"] is None, "one fold has no other folds to draw"
     assert len(at.get("image")) == 3
     assert [img.proto.imgs[0].url for img in at.get("image")] != pooled

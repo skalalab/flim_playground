@@ -1,5 +1,6 @@
 """Classification exports report every app metric without changing the analysis."""
 
+import itertools
 import re
 import runpy
 from types import SimpleNamespace
@@ -11,9 +12,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import pytest
+from sklearn.metrics import roc_curve
 
 from src.classify import (
     calculate_metrics,
+    fold_plot_inputs,
     overall_metric_rows,
     per_class_metric_rows,
     plot_confusion_matrix,
@@ -153,7 +156,7 @@ def test_reporting_preserves_model_outputs_and_saved_figures(classification_case
     np.testing.assert_array_equal(namespace["metrics"]["confusion_matrix"],
                                   expected["metrics"]["confusion_matrix"])
 
-    styles = dict(axis_label_size=state["axis_label_size"], legend_size=state["legend_size"])
+    styles = {"axis_label_size": state["axis_label_size"], "legend_size": state["legend_size"]}
     app_roc = plot_roc_curve(expected["y_test"], expected["y_score"], **styles,
                               metrics=expected["metrics"], threshold_value=expected["threshold_values"],
                               folds=expected["folds"])
@@ -225,13 +228,14 @@ def test_confusion_matrix_text_follows_the_font_size_until_it_fills_the_square(c
     plt.close(fig)
 
 
-def test_grouped_roc_is_the_mean_of_the_folds_curves():
-    # Fold 0 ranks 3 of its 4 pairs right and fold 1 only 2: areas 0.75 and 0.50.
-    y_test = np.array(["a", "a", "b", "b"] * 2)
-    score = np.array([.9, .6, .7, .2, .125, .075, .175, .025])
+def test_grouped_roc_pools_the_held_out_rows_over_each_folds_own_curve():
+    # The first four rows hold three "a" and one "b", the last four one "a" and three "b". Their own
+    # areas are 2/3 and 1. The better four are fold 0, so the legend's range is not the folds' order.
+    y_test = np.array(["a", "a", "a", "b", "a", "b", "b", "b"])
+    score = np.array([.9, .8, .15, .6, .7, .4, .2, .1])
     y_score = np.column_stack([score, 1 - score])
     y_pred = np.where(score > .5, "a", "b")
-    folds = np.repeat([0, 1], 4)
+    folds = np.repeat([1, 0], 4)
 
     def drawn(*args, **kwargs):
         fig = plot_roc_curve(*args, **kwargs)
@@ -244,26 +248,78 @@ def test_grouped_roc_is_the_mean_of_the_folds_curves():
     # A Series with a shuffled index, as run_classification returns it.
     ax = drawn(pd.Series(y_test, index=range(8, 0, -1)), y_score, folds=folds,
                metrics=calculate_metrics(y_test, y_pred))
-    assert ax.get_legend().get_texts()[0].get_text() == "a (AUC = 0.62 ± 0.18)"
-    fpr, tpr = ax.lines[0].get_xydata().T
-    np.testing.assert_allclose(np.interp([.25, .75], fpr, tpr), [.25, 1])   # (0.5 + 0) / 2, (1 + 1) / 2
-    assert (fpr[0], tpr[0]) == (0, 0)
-    assert np.trapezoid(tpr, fpr) == pytest.approx(.625, abs=.001)
-    assert len(ax.collections) == 1   # the SD band only: no operating point beside the mean curve
+    # All eight rows as one curve ranks 13 of the 16 pairs right; the folds' mean area would be 0.83.
+    assert [text.get_text() for text in ax.get_legend().get_texts()] == [
+        "a (AUC = 0.81)", "Each fold (AUC 0.67–1.00)", "Random Chance"]
+    pooled, *each_fold = ax.lines[:-1]   # the last line is the chance diagonal
+    np.testing.assert_array_equal(pooled.get_xydata(), drawn(y_test, y_score).lines[0].get_xydata())
+    # At a cutoff of 0.65 fold 0 finds 2 of its 3 "a" and fold 1 its only one: 3 of 4, weighted
+    # by each fold's "a" count. The plain mean of the two rates would be 5/6.
+    assert (0, .75) in map(tuple, pooled.get_xydata())
+    assert len(each_fold) == 2
+    np.testing.assert_array_equal(each_fold[0].get_xydata(), [[0, 0], [0, 1], [1, 1]])
+    assert all(line.get_linewidth() < pooled.get_linewidth() and line.get_zorder() < pooled.get_zorder()
+               for line in each_fold)
+    assert pooled.get_linewidth() > drawn(y_test, y_score).lines[0].get_linewidth()   # heavier than alone
+    # No band. One operating point, at the pooled matrix's rates: 3 of 4 "a" found, 1 of 4 "b" called "a".
+    (point,) = ax.collections
+    np.testing.assert_allclose(point.get_offsets(), [[.25, .75]])
     assert len(drawn(y_test, y_score, metrics=calculate_metrics(y_test, y_pred)).collections) == 1   # the point only
-    # One curve of the same rows pooled ranks only 9 of 16 pairs right.
-    assert legend(y_test, y_score)[0] == "a (AUC = 0.56)"
 
-    # Three classes: the legend's means average to the table's one-vs-rest AUC.
+    # Three classes: each keeps its pooled curve, legend entry and square, over its own two thin
+    # curves in its own colour.
     rng = np.random.default_rng(0)
     y_test = np.tile(["a", "b", "c"], 40)
     y_score = rng.dirichlet([1, 1, 1], 120) + .3 * (y_test[:, None] == ["a", "b", "c"])
     y_score /= y_score.sum(axis=1, keepdims=True)
     folds = np.repeat([0, 1], 60)
-    labels = legend(y_test, y_score, folds=folds)[:3]
-    means = [float(re.fullmatch(r"[abc] \(AUC=(\S+) ± \S+\)", label)[1]) for label in labels]
-    table = overall_metric_rows({"y_test": y_test, "y_pred": y_test, "y_score": y_score, "folds": folds})
-    assert np.mean(means) == pytest.approx(float(table[3][1].split(" ± ")[0]), abs=.005)
+    assert legend(y_test, y_score, folds=folds) == legend(y_test, y_score)
+    ax = drawn(y_test, y_score, folds=folds,
+               metrics=calculate_metrics(y_test, np.array(["a", "b", "c"])[y_score.argmax(axis=1)]))
+    assert len(ax.lines) == 3 * (1 + 2) + 1 and len(ax.collections) == 3
+    for i, name in enumerate("abc"):
+        pooled, *each_fold = ax.lines[3 * i:3 * i + 3]
+        for fold, line in enumerate(each_fold):
+            rows = folds == fold
+            fpr, tpr, _ = roc_curve(y_test[rows] == name, y_score[rows, i])
+            np.testing.assert_array_equal(line.get_xydata(), np.column_stack([fpr, tpr]))
+            np.testing.assert_array_equal(line.get_color(), pooled.get_color())
+
+
+def test_all_folds_plots_keep_the_labels_each_tuned_fold_gave():
+    """No threshold is picked again on the held-out rows, so the plots agree with the tables."""
+    rng = np.random.default_rng(7)
+    n = 400
+    patient = rng.integers(0, 4, n)
+    label = rng.integers(0, 2, n)
+    df = pd.DataFrame({
+        # Each patient sits at its own baseline, so the folds tune different thresholds.
+        "x": rng.normal(size=n) + label + np.array([0, .8, -.6, .3])[patient],
+        "y": rng.normal(size=n),
+        "patient": [f"P{p}" for p in patient],
+        "classes": np.array(["control", "treated"])[label],
+    })
+    error, result = run_classification(df, "Logistic Regression", .7, "None", "None", "Balanced Accuracy", {}, 42,
+                                       group_by="patient")
+    assert not error, error
+    cuts = [detail["threshold_values"] for detail in result["fold_details"]]
+    assert len(set(cuts)) > 1
+    for fold, cut in enumerate(cuts):
+        rows = result["folds"] == fold
+        np.testing.assert_array_equal(result["y_pred"][rows],
+                                      np.where(result["y_score"][rows, 1] >= cut, "treated", "control"))
+    _, y_pred, _, metrics, threshold, _ = fold_plot_inputs(result)
+    assert y_pred is result["y_pred"] and metrics is result["metrics"] and threshold is None
+
+    # The marked point is that confusion matrix's, and names no threshold: the folds share none.
+    fig = plot_roc_curve(result["y_test"], result["y_score"], metrics=metrics, threshold_value=threshold,
+                         folds=result["folds"])
+    ax = fig.axes[0]
+    (point,) = ax.collections
+    control = metrics["per_class"]["control"]
+    np.testing.assert_allclose(point.get_offsets(), [[1 - control["specificity"], control["recall"]]])
+    assert not any("Threshold" in text.get_text() for text in ax.get_legend().get_texts())
+    plt.close(fig)
 
 
 @pytest.mark.parametrize("names", [["a", "b"], ["control", "treated"], ["a long treatment name", "b", "c"]])
@@ -312,5 +368,5 @@ def test_many_feature_names_stay_inside_their_rows():
     fig = plot_feature_importance(model, [f"Lifetime fit_nadh: g{i}" for i in range(60)], axis_label_size=24)
     fig.canvas.draw()
     boxes = [label.get_window_extent() for label in fig.axes[0].get_yticklabels()]
-    assert all(upper.y0 >= lower.y1 for upper, lower in zip(boxes, boxes[1:]))
+    assert all(upper.y0 >= lower.y1 for upper, lower in itertools.pairwise(boxes))
     plt.close(fig)

@@ -1,23 +1,35 @@
 import html
+from copy import deepcopy
 from types import SimpleNamespace
 
-import numpy as np 
-import pandas as pd
-from scipy.special import softmax
-from sklearn.metrics import roc_curve, auc, roc_auc_score, confusion_matrix, ConfusionMatrixDisplay
-from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
-from sklearn.linear_model import LogisticRegression
-from sklearn.svm import SVC
-from sklearn.preprocessing import label_binarize, StandardScaler
-from sklearn.pipeline import make_pipeline
-from sklearn.model_selection import train_test_split, LeaveOneGroupOut, StratifiedGroupKFold
-from sklearn.base import clone
-from imblearn.over_sampling import RandomOverSampler
-from imblearn.under_sampling import RandomUnderSampler
-from imblearn.pipeline import Pipeline as ImbPipeline
 import matplotlib.pyplot as plt
-from copy import deepcopy
+import numpy as np
+import pandas as pd
+from imblearn.over_sampling import RandomOverSampler
+from imblearn.pipeline import Pipeline as ImbPipeline
+from imblearn.under_sampling import RandomUnderSampler
+from scipy.special import softmax
+from sklearn.base import clone
+from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import (
+    ConfusionMatrixDisplay,
+    auc,
+    confusion_matrix,
+    roc_auc_score,
+    roc_curve,
+)
+from sklearn.model_selection import (
+    LeaveOneGroupOut,
+    StratifiedGroupKFold,
+    train_test_split,
+)
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler, label_binarize
+from sklearn.svm import SVC
+
 from src.tuned_threshold_classifier import TunedThresholdClassifierCV
+
 
 def _sampler(sampling_method, random_state):
     if sampling_method == "Undersampling":
@@ -54,25 +66,17 @@ def calculate_roc_curve(num_classes, y_test, y_score, classes=None):
             roc_auc[i] = auc(fpr[i], tpr[i])
         return fpr, tpr, roc_auc, classes
 
-def mean_roc_curve(curves):
-    """Average ROC curves, each ``(fpr, tpr)``: (fpr, mean tpr, SD of tpr).
-
-    The heights are averaged at each false positive rate, so the area under the mean
-    curve is the mean of the curves' areas.
-    """
-    grid = np.linspace(0, 1, 1001)
-    heights = [np.interp(grid, fpr, tpr) for fpr, tpr in curves]
-    # Every curve starts at (0, 0), but may already rise at a false positive rate of 0.
-    return np.r_[0, grid], np.r_[0, np.mean(heights, axis=0)], np.r_[0, np.std(heights, axis=0, ddof=1)]
-
 def plot_roc_curve(y_test, y_score, axis_label_size=12, legend_size=12, metrics=None, threshold_value=None,
                    folds=None):
     """Plot the ROC curve of these rows, one curve per class when there are more than two.
 
-    With ``folds`` (each row's fold) it plots the mean ± SD of the folds' own curves, whose
-    area is the mean AUC of the Overall Metrics table. One curve of all rows pooled would also
-    compare scores that came from different models. No operating point is marked then: each
-    fold has its own, on its own curve, and their mean falls off the mean curve.
+    With ``folds`` (each row's fold) the curve pools every fold's rows: each row has one score,
+    from the model that never saw its fold, and one cutoff applies to them all. Each fold's own
+    curve is drawn thin behind it. The pooled AUC also compares rows of different folds, so it
+    is not the mean AUC of the Overall Metrics table. The operating point is one dot, at the rates
+    of the pooled confusion matrix. With two classes it lies on the pooled curve when every fold
+    used the same threshold, and may sit beside it when each fold tuned its own. With more classes
+    a label compares every class's score, so a point may sit beside its one-against-the-rest curve.
     """
     classes = np.unique(y_test)
     num_classes = len(classes)
@@ -82,29 +86,30 @@ def plot_roc_curve(y_test, y_score, axis_label_size=12, legend_size=12, metrics=
         parts = [np.flatnonzero(folds == fold) for fold in np.unique(folds)]
         y_test = np.asarray(y_test)
         fold_curves = [calculate_roc_curve(num_classes, y_test[rows], y_score[rows], classes=classes) for rows in parts]
-        metrics = None
 
     fig, ax = plt.subplots()
 
-    def curve_and_auc(curve, per_fold, color, equals):
-        """The line to draw and its AUC text; with folds, their mean, over its ± SD band."""
-        if not per_fold:
-            return curve[0], curve[1], f"AUC{equals}{curve[2]:.2f}"
-        fpr, tpr, sd = mean_roc_curve([fold[:2] for fold in per_fold])
-        ax.fill_between(fpr, np.maximum(tpr - sd, 0), np.minimum(tpr + sd, 1), color=color, alpha=0.2, linewidth=0)
-        aucs = [fold[2] for fold in per_fold]
-        return fpr, tpr, f"AUC{equals}{np.mean(aucs):.2f} ± {np.std(aucs, ddof=1):.2f}"
-    
+    def plot_folds(curves, **style):
+        """Each fold's own ``(fpr, tpr)`` curve, thin, behind the pooled one."""
+        for fpr, tpr in curves:
+            ax.plot(fpr, tpr, linewidth=0.8, zorder=1, **style)
+            style.pop("label", None)   # one legend entry for them all
+
+    pooled_width = 2.5 if fold_curves else None   # heavier than the folds' curves behind it
+
     if num_classes <= 10:
         colors = plt.cm.tab10(np.linspace(0, 1, num_classes))
     else:
         colors = plt.cm.tab20(np.linspace(0, 1, num_classes))
     
     if num_classes == 2:
-        positive_class = result[3]
-        fpr, tpr, auc_text = curve_and_auc(result, fold_curves, colors[0], " = ")
+        fpr, tpr, roc_auc, positive_class = result
         # Show which class the ROC represents
-        ax.plot(fpr, tpr, label=f"{positive_class} ({auc_text})", color=colors[0])
+        ax.plot(fpr, tpr, label=f"{positive_class} (AUC = {roc_auc:.2f})", color=colors[0], linewidth=pooled_width)
+        if fold_curves:
+            aucs = [fold[2] for fold in fold_curves]
+            plot_folds([fold[:2] for fold in fold_curves], color="0.6",
+                       label=f"Each fold (AUC {min(aucs):.2f}–{max(aucs):.2f})")
         
         if metrics is not None and 'per_class' in metrics:
             # Per-class metrics use string keys; this ROC represents class 0.
@@ -121,6 +126,8 @@ def plot_roc_curve(y_test, y_score, axis_label_size=12, legend_size=12, metrics=
                 
                 ax.scatter(op_fpr, op_tpr, c='red', s=100, zorder=5, label=threshold_label)
     else:
+        fpr, tpr, roc_auc, classes = result
+
         # Extract threshold values for label display only
         threshold_array = None
         if threshold_value is not None:
@@ -128,14 +135,13 @@ def plot_roc_curve(y_test, y_score, axis_label_size=12, legend_size=12, metrics=
         
         for i in range(num_classes):
             # Build label with AUC and normalization factor if available
-            fpr, tpr, class_auc = curve_and_auc(
-                [part[i] for part in result[:3]], [[part[i] for part in fold[:3]] for fold in fold_curves],
-                colors[i], "=")
             if threshold_array is not None and len(threshold_array) == num_classes and threshold_array[i] is not None:
-                label = f"{classes[i]} ({class_auc}, norm={threshold_array[i]:.2f})"
+                label = f"{classes[i]} (AUC={roc_auc[i]:.2f}, norm={threshold_array[i]:.2f})"
             else:
-                label = f"{classes[i]} ({class_auc})"
-            ax.plot(fpr, tpr, label=label, color=colors[i])
+                label = f"{classes[i]} (AUC={roc_auc[i]:.2f})"
+            ax.plot(fpr[i], tpr[i], label=label, color=colors[i], linewidth=pooled_width)
+            # In the class's own colour: grey lines could not be told apart between classes.
+            plot_folds([(fold[0][i], fold[1][i]) for fold in fold_curves], color=colors[i], alpha=0.4)
 
             if metrics is not None and 'per_class' in metrics:
                 class_str = str(classes[i])
@@ -550,7 +556,12 @@ def per_group_metric_rows(group_by, groups, folds, y_test, y_pred, y_score):
 
 def fold_plot_inputs(result, fold=None):
     """What the plots draw: (y_test, y_pred, y_score, metrics, threshold_values, classifier)
-    for every fold pooled (fold=None) or for one fold's held-out rows and its own model."""
+    for every fold pooled (fold=None) or for one fold's held-out rows and its own model.
+
+    Every fold pooled keeps the labels each fold gave with its own threshold. No threshold is
+    picked again on the held-out rows (the user's decision), so the matrix and the marked points
+    agree with the Per-Class table.
+    """
     if fold is None:
         return (result["y_test"], result["y_pred"], result["y_score"], result["metrics"],
                 result["threshold_values"], result["classifier"])
@@ -611,8 +622,20 @@ def run_classification(df, method, splits, sampling_method, class_weight, thresh
             parts = []
             for fold, (train_idx, test_idx) in enumerate(group_folds):
                 if threshold_method != "None" and len(np.unique(groups[train_idx])) < 2:
-                    return (f"Threshold tuning needs at least 2 {group_by} groups to train on in every "
-                            "fold: use more folds or no threshold tuning"), None
+                    # With two values every fold trains on one, so more folds is no way out.
+                    # The message goes from the split, to what it leaves a model, to why tuning needs more.
+                    why = (f"Threshold tuning needs at least 2 {group_by} values there: it trains on some and "
+                           "chooses the threshold on the others. ")
+                    if n_groups == 2:
+                        return (f"Threshold tuning cannot run with this split. Splitting by {group_by} gives "
+                                f"2 folds, one for each of its 2 values, so each model trains on only 1 "
+                                f'{group_by} value. {why}To fix this, set "Threshold tuning based on" to '
+                                'None, or set "Split train/test by" to None (random rows) or to a column '
+                                "with 3 or more values"), None
+                    return (f"Threshold tuning cannot run with {n_folds} folds. Splitting the {n_groups} "
+                            f"{group_by} values into {n_folds} folds leaves one model only 1 {group_by} value "
+                            f'to train on. {why}To fix this, set Folds to {n_groups}, or set "Threshold '
+                            'tuning based on" to None'), None
                 model, fold_pred, fold_score, fold_threshold = _fit_predict(
                     clone(classifier), threshold_method, sampling_method, X.iloc[train_idx],
                     y.iloc[train_idx], X.iloc[test_idx], random_state, groups[train_idx])
